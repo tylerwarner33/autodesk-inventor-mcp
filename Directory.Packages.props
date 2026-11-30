@@ -22,7 +22,7 @@
 		which matters for the add-in loader. xunit.v3 brings xunit.analyzers itself.
 	-->
 	<ItemGroup>
-		<GlobalPackageReference Include="Meziantou.Analyzer" Version="3.0.342" />
+		<GlobalPackageReference Include="Meziantou.Analyzer" Version="3.0.343" />
 		<GlobalPackageReference Include="Roslynator.Analyzers" Version="5.0.1" />
 		<GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" />
 	</ItemGroup>
