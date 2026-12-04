@@ -54,7 +54,7 @@
 
 	<!--
 		Everything that follows from the release.
-		AddInTargetFramework is Inventor's hosted runtime, not a preference.
+		AddInTargetFramework is the lowest runtime that the release's updates host, not a preference.
 		InventorSoftwareVersion is what the .addin manifest filters on, not the release year.
 		UseAddInLoader marks releases that ignore UseInventorAssemblyContext, so InventorMcp.AddIn.Loader isolates the add-in.
 		See Docs/Architecture.md.

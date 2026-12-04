@@ -686,19 +686,34 @@ release year.
 One `AppDomain` binds one version of each assembly name, so iLogic's Roslyn and the execution tools' Roslyn cannot
 both load. Measure whether the execution tools can work there at all before promising support.
 
-#### When Inventor 2025 and 2026 move to .NET 10
+#### Inventor 2025 and 2026 moved to .NET 10 in an update
 
-Autodesk plans this for later in 2026. Confirm the host runtime first, rather than going by the release note:
+The runtime changes inside a release, so the target framework follows the lowest runtime among the supported updates:
 
-```csharp
-Log(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
-```
+| Release | Updates on .NET 8 | Updates on .NET 10 |
+| --- | --- | --- |
+| 2025 | 2025.0 to 2025.4 | 2025.5 and later |
+| 2026 | 2026.0 to 2026.3 | 2026.4 and later |
 
+Autodesk's [announcement](https://blog.autodesk.io/autodesk-desktop-products-2025-2026-net-10-updates/) names
+2025.5 and 2026.4, and says that the API does not change. Measured on 2026-12-04: Inventor 2026.4 reported
+.NET 10.0.15 from `RuntimeInformation.FrameworkDescription`, and its `Bin\*.runtimeconfig.json` files target
+`net10.0`. Inventor 2025.4 (`Inventor.exe` 29.40.40700) still has `net8.0` files.
+
+**The 2025 and 2026 add-in stays on `net8.0-windows`.** A runtime rolls forward but never back:
+
+- A `net8.0` add-in runs on a .NET 10 host. On 2026.4 the add-in built for `net8.0-windows` loaded through the loader,
+	and its snippets ran.
+- A `net10.0` add-in cannot load on a .NET 8 host, so it would drop 2025.0 to 2025.4 and 2026.0 to 2026.3.
+	That works against the RTM floor of the interop (see "The interop comes from a package").
+
+Move these releases to `net10.0-windows` only when the project decides to support 2025.5 and 2026.4 and later only.
 Then:
 
-1. Delete the `AddInTargetFramework` rows from the `Choose` block in `Directory.Build.props`.
+1. Delete the `AddInTargetFramework` rows of 2025 and 2026 from the `Choose` block in `Directory.Build.props`.
 2. Delete the explicit `net8.0` from `InventorMcp.Contracts.csproj`, so it inherits `net10.0` again.
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
+4. Write the minimum update of 2025 and 2026 in `README.md`.
 
 Keep the interop package per release and keep the loader.
 `UseInventorAssemblyContext` is an Inventor 2027 feature, not a runtime feature, so 2025 and 2026 still ignore it.
