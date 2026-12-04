@@ -15,7 +15,7 @@ live session you are working in.
 - Autodesk Inventor 2025, 2026 or 2027
 - .NET 10 SDK
 
-Inventor is needed to run, but not to build. The interop assemblies are kept in `Libs/Inventor/<version>`.
+Inventor is needed to run, but not to build. The interop assemblies come from the NuGet package `TylerWarner.Inventor.Api.Interop`.
 
 ## Install
 

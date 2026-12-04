@@ -21,13 +21,12 @@
 		<AssemblyMetadata Include="AutodeskVersion" Value="$(AutodeskVersion)" />
 	</ItemGroup>
 
-	<!-- BCL and interop only. Anything more would load into the default context and could conflict. -->
+	<!--
+		BCL and interop only. Anything more would load into the default context and could conflict.
+		The interop package is compile time only, so the loader uses the copy that Inventor loaded.
+	-->
 	<ItemGroup>
-		<Reference Include="Autodesk.Inventor.Interop">
-			<HintPath>$(InventorInteropDir)\Autodesk.Inventor.Interop.dll</HintPath>
-			<EmbedInteropTypes>false</EmbedInteropTypes>
-			<Private>false</Private>
-		</Reference>
+		<PackageReference Include="TylerWarner.Inventor.Api.Interop" PrivateAssets="all" />
 	</ItemGroup>
 
 </Project>

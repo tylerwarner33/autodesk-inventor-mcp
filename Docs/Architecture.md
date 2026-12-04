@@ -37,7 +37,6 @@ Two protocols are on the two links:
 | `InventorMcp.AddIn` | Runs inside Inventor. Owns the pipe listener and main thread dispatch only. |
 | `InventorMcp.AddIn.Loader` | Inventor 2025 and 2026 only. The one assembly loaded into the default context; loads the add-in from `App\` in isolation. |
 | `InventorMcp.Server` | Owns every tool. |
-| `Libs/Inventor/<version>` | The vendored interop assembly per release, so a machine without Inventor can still build. |
 
 ## Decisions
 
@@ -635,10 +634,25 @@ client declared elicitation for that request before the check in `Docs/Tasks/Liv
 After the start the tool only connects to the pipe and sends no request, because a request can block on a sign-in or
 recovery dialog, and a canceled read would leave the stream out of step.
 
-### The interop assembly is vendored
+### The interop comes from a package
 
-`Autodesk.Inventor.Interop.dll` and its documentation live in `Libs/Inventor/<version>` rather than being referenced
-from Program Files, so the repository builds on a machine with no Inventor installed.
+`Autodesk.Inventor.Interop.dll` and its documentation come from the NuGet package
+[`TylerWarner.Inventor.Api.Interop`](https://www.nuget.org/packages/TylerWarner.Inventor.Api.Interop), not from
+Program Files, so the repository builds on a machine with no Inventor installed.
+`InventorInteropPackageVersion` in `Directory.Build.props` selects the version for the release being built.
+
+- **Always the first build of the release (`<year>.0.0`).** The add-in does not ship the interop. It binds to the copy
+	that Inventor loaded, and .NET refuses a loaded assembly with a lower version than the compiled one. An add-in
+	built against a later update would not load in the earlier updates of the same release. The RTM versions are
+	29.0.0.0 (2025), 30.0.17500.0 (2026) and 31.0.19200.0 (2027). The DLLs that the repository kept before were
+	29.3.0.0 and 30.20.29800.0 for 2025 and 2026, so this change also lowers the floor for those releases.
+	The build also fails if the code uses a member that only a later update has. Dependabot ignores the package.
+- **Compile time only.** The package holds only a `ref/` assembly, so nothing reaches the output folder or
+	`deps.json`, and `AddInLoadContext` defers the interop to Inventor's copy. The types are not embedded, because
+	embedded types cannot carry the event interfaces that the activity feed subscribes to.
+- **The server gets the documentation through `PackageDownload`.** One project cannot reference one package three
+	times, so the server downloads each release's RTM package and copies its `.xml` to `InventorApi\<year>.xml`.
+
 The same documentation file backs the `inventor_api_lookup` tool, which selects the file that matches the connected
 session's release. A lookup answered from the 2027 file would name members that do not exist in 2025.
 
@@ -686,7 +700,7 @@ Then:
 2. Delete the explicit `net8.0` from `InventorMcp.Contracts.csproj`, so it inherits `net10.0` again.
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
 
-Keep the vendored interop per release and keep the loader.
+Keep the interop package per release and keep the loader.
 `UseInventorAssemblyContext` is an Inventor 2027 feature, not a runtime feature, so 2025 and 2026 still ignore it.
 
 ### Telemetry is optional, and goes through a Collector

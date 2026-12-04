@@ -83,18 +83,30 @@
 		Autodesk's own documentation for the interop assembly, used by inventor_api_lookup.
 		Every supported release ships, because the server is built once and serves whichever session answers.
 		Copied here so the server can answer API questions with Inventor closed.
+		The XML comes from the RTM interop package of each release, the same one the add-in compiles against.
+		PackageDownload restores each version without a reference, because one project cannot reference one package three times.
 		Pack="false" keeps only the copy beside the tool's DLL. Without it the package holds the XML three times.
 	-->
 	<ItemGroup>
 		<InventorApiRelease Include="$(SupportedAutodeskVersions.Split(';'))">
 			<Release>%(Identity)</Release>
 		</InventorApiRelease>
-		<Content Include="@(InventorApiRelease->'$(RepoRootDir)Libs\Inventor\%(Release)\Autodesk.Inventor.Interop.xml')"
-		         Link="InventorApi\%(Release).xml"
-		         Pack="false">
-			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-		</Content>
+		<PackageDownload Include="TylerWarner.Inventor.Api.Interop" Version="[$(SupportedAutodeskVersions.Replace(';', '.0.0];[')).0.0]" />
 	</ItemGroup>
+
+	<!-- A target, because the package folder exists only after restore, and the framework folder differs by release. -->
+	<Target Name="AddInventorApiDocumentation" BeforeTargets="AssignTargetPaths">
+		<ItemGroup>
+			<InventorApiDocumentation Include="$(NuGetPackageRoot)tylerwarner.inventor.api.interop\%(InventorApiRelease.Release).0.0\ref\*\Autodesk.Inventor.Interop.xml"
+			                          Release="%(InventorApiRelease.Release)" />
+			<Content Include="@(InventorApiDocumentation)"
+			         Link="InventorApi\%(InventorApiDocumentation.Release).xml"
+			         Pack="false"
+			         CopyToOutputDirectory="PreserveNewest" />
+		</ItemGroup>
+		<Error Condition="'@(InventorApiDocumentation->Count())' != '@(InventorApiRelease->Count())'"
+		       Text="Found the interop documentation of @(InventorApiDocumentation->Count()) of @(InventorApiRelease->Count()) releases under $(NuGetPackageRoot)tylerwarner.inventor.api.interop. Run a restore." />
+	</Target>
 
 	<Import Project="LocalFeed.targets" />
 
