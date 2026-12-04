@@ -63,7 +63,7 @@ The same tool can run a plugin under development inside the live session, with n
 `inventor_run_plugin` packages that loop as one call. See `Docs/Plugin-Development-Loop.md`.
 
 `inventor_api_lookup` answers what a member is called and what it takes, before a snippet is written.
-It reads the vendored documentation file, so it needs no Inventor session.
+It reads the documentation file of the interop package, so it needs no Inventor session.
 
 <details>
 <summary><b>Safeguards</b> (arbitrary execution inside a CAD process is bounded)</summary>

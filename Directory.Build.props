@@ -5,7 +5,7 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>2.3.1</Version>
+		<Version>2.3.2</Version>
 
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
@@ -35,7 +35,6 @@
 
 	<!--
 		The Inventor release being built. Override with -p:AutodeskVersion=2025.
-		The interop is vendored under Libs so an agent with no Inventor installed can still build.
 		Only the add-in is version bound; the server is built once.
 	-->
 	<PropertyGroup>
@@ -43,11 +42,19 @@
 
 		<!-- Every supported release, so one command can loop them. -->
 		<SupportedAutodeskVersions>2025;2026;2027</SupportedAutodeskVersions>
+
+		<!--
+			The interop comes from the TylerWarner.Inventor.Api.Interop package, so a machine without Inventor can build.
+			Always the first build of the release (<year>.0.0): the add-in binds to the interop that Inventor loaded,
+			and .NET refuses a loaded version lower than the compiled one, so a later update would raise the floor.
+			See Docs/Architecture.md, "The interop comes from a package".
+		-->
+		<InventorInteropPackageVersion>$(AutodeskVersion).0.0</InventorInteropPackageVersion>
 	</PropertyGroup>
 
 	<!--
 		Everything that follows from the release.
-		AddInTargetFramework is Inventor's hosted runtime, not a preference.
+		AddInTargetFramework is the lowest runtime that the release's updates host, not a preference.
 		InventorSoftwareVersion is what the .addin manifest filters on, not the release year.
 		UseAddInLoader marks releases that ignore UseInventorAssemblyContext, so InventorMcp.AddIn.Loader isolates the add-in.
 		See Docs/Architecture.md.
@@ -84,7 +91,6 @@
 
 	<PropertyGroup>
 		<InventorInstallDir>$(ProgramFiles)\Autodesk\Inventor $(AutodeskVersion)</InventorInstallDir>
-		<InventorInteropDir>$(RepoRootDir)Libs\Inventor\$(AutodeskVersion)</InventorInteropDir>
 
 		<!-- Read by the development deployment target, which writes to a version specific folder. -->
 		<IsInventorInstalled Condition="Exists('$(InventorInstallDir)\Bin\Inventor.exe')">true</IsInventorInstalled>

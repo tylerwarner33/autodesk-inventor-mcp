@@ -1,5 +1,5 @@
 # Builds every project with the analyzers as errors, builds the add-in for each Inventor release, and runs the unit
-# tests. The interop is vendored under Libs, so the runner needs no Inventor. See .agents/rules/build.md.
+# tests. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
 name: Build
 
 on:

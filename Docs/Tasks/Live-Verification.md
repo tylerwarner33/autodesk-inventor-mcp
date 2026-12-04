@@ -74,6 +74,14 @@ bridge items, then the dialog items, then the checks of the other plans.
 
 ## Bridge and results
 
+- [ ] The add-in built against the RTM interop package loads in an early update of each release.
+	See `Docs/Architecture.md`, "The interop comes from a package".
+	- **Do:** deploy the add-in for each release, and start the oldest update of that release that you have installed.
+		Then call `inventor_health`.
+	- **Expect:** the add-in loads and the bridge answers. `<year>ddin-startup.log` shows no `FileLoadException`
+		for `Autodesk.Inventor.Interop`.
+	- **If not:** record the update and the interop version that Inventor loaded.
+
 - [ ] The `inventor-busy` result for `RPC_E_CALL_REJECTED` and `RPC_E_SERVERCALL_RETRYLATER`. Open a modal dialog
 	(ex. Parameters) or start a large rebuild, then call any tool except `inventor_activity`. A hang or an
 	unhandled `COMException` is a defect. If rejections occur, add a retry in `BridgeClient` first, because that

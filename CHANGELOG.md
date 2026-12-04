@@ -6,6 +6,16 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.3.2] - 2026-12-04
+
+### Changed
+- The add-in for each Inventor release now compiles against the first build of that release, from the NuGet package `TylerWarner.Inventor.Api.Interop`. The add-in can then load in each update of the release. Before, the 2025 and 2026 add-ins compiled against later updates. ([PR #54](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/54))
+- `inventor_api_lookup` reads the documentation of the first build of each release, so it does not name members that only a later update has. ([PR #54](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/54))
+- `Docs/Architecture.md` records that Inventor 2025.5 and 2026.4 moved to .NET 10, and why the add-in for 2025 and 2026 stays on .NET 8, so that it loads in each update. ([PR #54](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/54))
+
+### Removed
+- The `Libs` folder with the copied interop assemblies. A build gets them from NuGet. Inventor is still not necessary to build. ([PR #54](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/54))
+
 ## [2.3.1] - 2026-11-30
 
 ### Changed
