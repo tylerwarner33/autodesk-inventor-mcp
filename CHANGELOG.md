@@ -14,6 +14,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - Update the NuGet package `Serilog.Sinks.File` from 7.0.0 to 8.0.0. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
 - Update the NuGet package `SonarAnalyzer.CSharp` from 10.37.0.15768 to 10.38.0.16364. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
 - Update the NuGet package `xunit.v3` from 4.0.3 to 4.0.4. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+- Change `DialogSnapshot.ClickableButtons` from a property to the method `GetClickableButtons()`, because Sonar 10.38 reports a property that copies a collection (S2365). ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
 
 ## [2.3.2] - 2026-12-04
 

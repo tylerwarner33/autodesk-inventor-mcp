@@ -40,7 +40,7 @@ public sealed class BlockingDialogsTests
 		Assert.Equal("Test OK", dialog.Title);
 		Assert.Equal("#32770", dialog.ClassName);
 		Assert.Contains("Test message", dialog.Text);
-		Assert.Equal(["OK"], dialog.ClickableButtons);
+		Assert.Equal(["OK"], dialog.GetClickableButtons());
 		Assert.Contains(dialog.Buttons, button => button.IsWindowFrame);
 		Assert.Equal("messageBox", DialogPolicy.Classify(dialog));
 		Assert.True(DialogPolicy.ShouldClose(dialog, DialogSettings.Defaults));
@@ -55,7 +55,7 @@ public sealed class BlockingDialogsTests
 
 		// A WinForms tab that is not selected has no window until it opens, so only the live test can check the
 		// second tab of the real DevExpress dialog. See Docs/Research/Blocking-Dialog-Detection.md.
-		Assert.Equal(["OK"], dialog.ClickableButtons);
+		Assert.Equal(["OK"], dialog.GetClickableButtons());
 		Assert.Contains(dialog.Buttons, button => button.IsWindowFrame && button.Name == "Line down");
 		Assert.Contains("Cannot find an external rule file", dialog.Text);
 		Assert.Equal("iLogicError", DialogPolicy.Classify(dialog));
@@ -71,7 +71,7 @@ public sealed class BlockingDialogsTests
 
 		Assert.Equal("WPF", dialog.Framework);
 		Assert.Contains("WPF message text", dialog.Text);
-		Assert.Equal(["OK"], dialog.ClickableButtons);
+		Assert.Equal(["OK"], dialog.GetClickableButtons());
 
 		// Not in the catalog, so it stays open.
 		Assert.False(DialogPolicy.ShouldClose(dialog, DialogSettings.Defaults));
@@ -99,7 +99,7 @@ public sealed class BlockingDialogsTests
 
 		DialogSnapshot dialog = Assert.Single(_detector.Detect(fixture.ProcessId).Dialogs);
 
-		Assert.Equal(buttons, dialog.ClickableButtons);
+		Assert.Equal(buttons, dialog.GetClickableButtons());
 		Assert.False(DialogPolicy.ShouldClose(dialog, DialogSettings.Defaults));
 		Assert.False(fixture.HasExited);
 	}

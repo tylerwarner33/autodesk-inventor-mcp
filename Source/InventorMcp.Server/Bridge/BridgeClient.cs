@@ -705,12 +705,12 @@ internal sealed partial class BridgeClient(
 			dialog.Framework ?? "not read",
 			type ?? "not in the catalog",
 			dialog.ClassName,
-			string.Join(", ", dialog.ClickableButtons),
+			string.Join(", ", dialog.GetClickableButtons()),
 			action,
 			dialog.ReadError is null ? string.Empty : dialog.ReadError + " ",
 			dialog.Text);
 
-		DialogReports.Add(new DialogReport(dialog.Title, type, dialog.Text, dialog.ClickableButtons, action));
+		DialogReports.Add(new DialogReport(dialog.Title, type, dialog.Text, dialog.GetClickableButtons(), action));
 		ServerTelemetry.RecordDialog(type, telemetryAction);
 	}
 
@@ -723,7 +723,7 @@ internal sealed partial class BridgeClient(
 			"Inventor is blocked by a modal dialog. The call cannot run until the dialog is closed." + Environment.NewLine +
 			$"Dialog: '{dialog.Title}' ({dialog.Framework ?? "not read"}, {type ?? "not in the catalog"})" + Environment.NewLine +
 			(dialog.ReadError ?? $"Text: {text}") + Environment.NewLine +
-			$"Visible buttons: {string.Join(", ", dialog.ClickableButtons)}" + Environment.NewLine +
+			$"Visible buttons: {string.Join(", ", dialog.GetClickableButtons())}" + Environment.NewLine +
 			(dialog.Options.Count == 0 ? string.Empty : $"Options: {DescribeOptions(dialog.Options)}" + Environment.NewLine) +
 			"Do not close a dialog that asks a question without asking the user. Read it with inventor_dialogs, and close it " +
 			"with inventor_dialog_click only after the user chose the button.";

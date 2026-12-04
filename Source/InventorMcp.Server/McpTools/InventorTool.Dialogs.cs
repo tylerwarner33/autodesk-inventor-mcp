@@ -126,7 +126,7 @@ internal static partial class InventorTool
 		framework = dialog.Framework,
 		className = dialog.ClassName,
 		text = dialog.Text,
-		buttons = dialog.ClickableButtons,
+		buttons = dialog.GetClickableButtons(),
 		hiddenOrDisabledButtons = dialog.Buttons.Where(button => button.IsClickable is false && button.IsWindowFrame is false).Select(button => button.Name),
 		options = dialog.Options.Count > 0 ? dialog.Options.Select(option => new { name = option.Name, kind = option.Kind, selected = option.IsSelected }) : null,
 		readError = dialog.ReadError,
