@@ -6,6 +6,15 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.3.3] - 2026-12-04
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.343 to 3.0.344. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+- Update the NuGet package `Serilog.Extensions.Logging` from 11.0.0 to 11.0.1. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+- Update the NuGet package `Serilog.Sinks.File` from 7.0.0 to 8.0.0. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+- Update the NuGet package `SonarAnalyzer.CSharp` from 10.37.0.15768 to 10.38.0.16364. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+- Update the NuGet package `xunit.v3` from 4.0.3 to 4.0.4. ([PR #55](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/55))
+
 ## [2.3.2] - 2026-12-04
 
 ### Changed
