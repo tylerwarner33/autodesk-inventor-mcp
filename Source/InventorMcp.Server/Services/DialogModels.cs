@@ -68,7 +68,7 @@ internal sealed record DialogSnapshot(
 	/// <summary>
 	/// 	The names of the buttons a user can click.
 	/// </summary>
-	public IReadOnlyList<string> ClickableButtons => [.. Buttons.Where(button => button.IsClickable).Select(button => button.Name)];
+	public IReadOnlyList<string> GetClickableButtons() => [.. Buttons.Where(button => button.IsClickable).Select(button => button.Name)];
 
 	/// <summary>
 	/// 	The visible radio buttons and check boxes. A click on OK confirms the selected ones.

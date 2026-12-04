@@ -207,7 +207,7 @@ internal static partial class DialogPolicy
 		if (button == WaitValue)
 			return null;
 
-		IReadOnlyList<string> buttons = dialog.ClickableButtons;
+		IReadOnlyList<string> buttons = dialog.GetClickableButtons();
 
 		bool asRead = type switch
 		{
@@ -245,7 +245,7 @@ internal static partial class DialogPolicy
 		dialog.ReadError is null
 		&& Classify(dialog) is VaultDownloadProgressType
 		&& settings.ButtonFor(VaultDownloadProgressType) == WaitValue
-		&& dialog.ClickableButtons is [CancelButton];
+		&& dialog.GetClickableButtons() is [CancelButton];
 
 	/// <summary>
 	/// 	What a click changed, for the tool result, or an empty text when it only closed the dialog.
