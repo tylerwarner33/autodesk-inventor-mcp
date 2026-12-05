@@ -39,8 +39,9 @@ Consequences:
 ## Inventor 2025 and 2026 isolate the add-in through a loader shim
 
 Those releases ignore `UseInventorAssemblyContext`. There, the manifest names `InventorMcp.AddIn.Loader`, the only
-assembly loaded into the default context. It loads the add-in from an `App\` subfolder into an isolated context,
-so exactly one copy of the add-in exists in the process.
+assembly loaded into the default context. It loads the add-in from `App\<target framework>\` into an isolated context,
+so exactly one copy of the add-in exists in the process. The add-in builds for `net8.0-windows` and `net10.0-windows`
+there, and the loader picks the highest build that the running runtime can run.
 
 Do not replace this with a self isolating add-in that reloads its own DLL. That leaves a copy in the default
 context, and the rule above then breaks the execution tools. It was tried and failed.

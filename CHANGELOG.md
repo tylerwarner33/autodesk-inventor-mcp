@@ -6,6 +6,12 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.3.4] - 2026-12-05
+
+### Changed
+- The add-in for Inventor 2025 and 2026 builds for .NET 8 and for .NET 10, and the loader picks the build for the runtime that Inventor starts. Inventor 2025.5 and 2026.4 moved to .NET 10, and the earlier updates of those releases use .NET 8. On .NET 10 the add-in now uses the runtime's own `System.Text.Json` and other system assemblies, as the 2027 add-in does. Rebuild the bundle to get the new layout.
+- `Docs/Architecture.md` records that Inventor 2025 is the oldest supported release, and how Inventor changes its runtime in an update.
+
 ## [2.3.3] - 2026-12-04
 
 ### Changed

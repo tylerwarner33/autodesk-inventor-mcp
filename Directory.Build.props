@@ -5,7 +5,7 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>2.3.3</Version>
+		<Version>2.3.4</Version>
 
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
@@ -54,7 +54,10 @@
 
 	<!--
 		Everything that follows from the release.
-		AddInTargetFramework is the lowest runtime that the release's updates host, not a preference.
+		AddInTargetFramework is the lowest runtime that the release's updates host, not a preference. The loader uses it.
+		AddInTargetFrameworks is each runtime that the release's updates host. The add-in builds once for each,
+		and the loader picks the build for the runtime that Inventor started. See Docs/Architecture.md,
+		"Inventor 2025 and 2026 moved to .NET 10 in an update".
 		InventorSoftwareVersion is what the .addin manifest filters on, not the release year.
 		UseAddInLoader marks releases that ignore UseInventorAssemblyContext, so InventorMcp.AddIn.Loader isolates the add-in.
 		See Docs/Architecture.md.
@@ -63,6 +66,7 @@
 		<When Condition="'$(AutodeskVersion)' == '2025'">
 			<PropertyGroup>
 				<AddInTargetFramework>net8.0-windows</AddInTargetFramework>
+				<AddInTargetFrameworks>net8.0-windows;net10.0-windows</AddInTargetFrameworks>
 				<InventorSoftwareVersion>29</InventorSoftwareVersion>
 				<UseAddInLoader>true</UseAddInLoader>
 			</PropertyGroup>
@@ -70,6 +74,7 @@
 		<When Condition="'$(AutodeskVersion)' == '2026'">
 			<PropertyGroup>
 				<AddInTargetFramework>net8.0-windows</AddInTargetFramework>
+				<AddInTargetFrameworks>net8.0-windows;net10.0-windows</AddInTargetFrameworks>
 				<InventorSoftwareVersion>30</InventorSoftwareVersion>
 				<UseAddInLoader>true</UseAddInLoader>
 			</PropertyGroup>
@@ -77,6 +82,7 @@
 		<When Condition="'$(AutodeskVersion)' == '2027'">
 			<PropertyGroup>
 				<AddInTargetFramework>net10.0-windows</AddInTargetFramework>
+				<AddInTargetFrameworks>net10.0-windows</AddInTargetFrameworks>
 				<InventorSoftwareVersion>31</InventorSoftwareVersion>
 			</PropertyGroup>
 		</When>
@@ -84,6 +90,7 @@
 			<PropertyGroup>
 				<!-- Still a valid framework, so the failure is the error below and not a confusing SDK message. -->
 				<AddInTargetFramework>net10.0-windows</AddInTargetFramework>
+				<AddInTargetFrameworks>net10.0-windows</AddInTargetFrameworks>
 				<UnsupportedAutodeskVersion>true</UnsupportedAutodeskVersion>
 			</PropertyGroup>
 		</Otherwise>

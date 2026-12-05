@@ -13,7 +13,7 @@ How the server is built, and how to work on it.
 | Server to add-in | Named pipe `InventorMcp.Bridge.v3.<year>.<process id>`, one for each Inventor process | Only the current Windows user can connect, and a client from another computer is refused. |
 | Add-in to Inventor | In-process COM | Every call runs on Inventor's main thread. |
 
-The server targets `net10.0`. The add-in targets `net8.0-windows` on Inventor 2025 and 2026, and `net10.0-windows` on 2027.
+The server targets `net10.0`. The add-in builds for `net8.0-windows` and `net10.0-windows` on Inventor 2025 and 2026, because their updates host either runtime, and for `net10.0-windows` on 2027.
 The server holds every MCP tool. The add-in is only a thin bridge: pipe listener, dispatch, and main thread marshaling.
 
 The add-in stays thin on purpose.
