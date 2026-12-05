@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 namespace InventorMcp.AddIn.Loader;
 
 /// <summary>
-/// 	Isolated dependency container for the add-in on Inventor releases that cannot isolate it themselves.
+/// 	Isolated dependency container for the add-in on Inventor 2025 and 2026, whose early updates cannot isolate it.
 /// </summary>
 /// <remarks>
 /// 	The add-in and its dependencies load here, and only here, so exactly one copy exists in the process.
