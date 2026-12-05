@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.3.5] - 2026-12-05
 
 ### Changed
-- `Docs/Architecture.md` and `.agents/rules/addin-isolation.md` record that Inventor 2026.4 honors `UseInventorAssemblyContext`, and loads `InventorMcp.AddIn.Loader` into a context of its own. Inventor 2025.4 still loads the loader into the default context. The add-in works on both, so the loader stays for 2026.
+- `Docs/Architecture.md` and `.agents/rules/addin-isolation.md` record that Inventor 2026.4 honors `UseInventorAssemblyContext`, and loads `InventorMcp.AddIn.Loader` into a context of its own. Inventor 2025.4 still loads the loader into the default context. The add-in works on both, so the loader stays for 2026. ([PR #57](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/57))
 
 ## [2.3.4] - 2026-12-05
 
