@@ -12,7 +12,8 @@ namespace InventorMcp.Server.Services;
 /// 	Searches Autodesk's own documentation for the Inventor interop assembly.
 /// </summary>
 /// <remarks>
-/// 	The source is Autodesk.Inventor.Interop.xml from the first build of each release, copied beside the server.
+/// 	The source is Autodesk.Inventor.Interop.xml from the latest update of each release, copied beside the server.
+/// 	A snippet compiles against the running Inventor's interop, so it can use the members that an update added.
 /// 	It is roughly 12 MB, far more than fits in a model's context, so it is indexed once and queried on demand.
 /// 	One file ships per supported release, because a member added in a later release does not exist in an
 /// 	earlier one, and a confident answer about a member that is not there is the worst result this tool can give.

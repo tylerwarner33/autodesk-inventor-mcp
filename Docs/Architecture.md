@@ -651,7 +651,14 @@ Program Files, so the repository builds on a machine with no Inventor installed.
 	`deps.json`, and `AddInLoadContext` defers the interop to Inventor's copy. The types are not embedded, because
 	embedded types cannot carry the event interfaces that the activity feed subscribes to.
 - **The server gets the documentation through `PackageDownload`.** One project cannot reference one package three
-	times, so the server downloads each release's RTM package and copies its `.xml` to `InventorApi\<year>.xml`.
+	times, so the server downloads one package for each release and copies its `.xml` to `InventorApi\<year>.xml`.
+- **The documentation is the latest update, not the first build.** An update adds members: the latest update package
+	documents about 336 more members than the first build for 2025, 60 for 2026 and 361 for 2027 (counted on 2026-12-05).
+	A snippet compiles against the interop of the running Inventor, so it can use them, and `inventor_api_lookup` must
+	find them. `InventorApiDocumentationVersions` in `InventorMcp.Server.csproj` names the packages (2025.5.0,
+	2026.4.1 and 2027.2.0). Raise a version by hand when a newer update package is published. The build fails when a
+	supported release has no package. On an earlier update a member can be missing: the snippet then fails to compile,
+	with a HINT that names the near members.
 
 The same documentation file backs the `inventor_api_lookup` tool, which selects the file that matches the connected
 session's release. A lookup answered from the 2027 file would name members that do not exist in 2025.
