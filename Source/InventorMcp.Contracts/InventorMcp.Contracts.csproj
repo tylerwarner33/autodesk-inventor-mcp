@@ -8,14 +8,18 @@
 		<RootNamespace>InventorMcp.Contracts</RootNamespace>
 
 		<!--
-			The add-in targets net8.0-windows for Inventor 2025 and 2026, because their early updates host .NET 8,
-			so the shared contract has to sit at or below that. The net10.0 server references it happily.
+			The add-in for Inventor 2025 and 2026 also builds for net8.0-windows, because their early updates host .NET 8.
+			So the contract builds for net8.0 too. The server and the net10.0 add-in builds take the net10.0 build.
 			Not netstandard2.0: that only earns its place when net48 is a target, and it never is here.
-			Delete this line when the add-in for 2025 and 2026 moves to net10.0-windows, so the project inherits
-			TargetFramework from Directory.Build.props again.
+			Delete net8.0 when the add-in for 2025 and 2026 stops building for net8.0-windows.
 			See Docs/Architecture.md, "Inventor 2025 and 2026 moved to .NET 10 in an update".
 		-->
-		<TargetFramework>net8.0</TargetFramework>
+		<TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+		<!-- Clears the one that Directory.Build.props sets, which would hide TargetFrameworks. -->
+		<TargetFramework></TargetFramework>
+
+		<!-- The two builds need their own output folders. Directory.Build.props turns this off for the other projects. -->
+		<AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
 	</PropertyGroup>
 
 </Project>

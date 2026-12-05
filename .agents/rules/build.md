@@ -43,7 +43,7 @@ The build runs the .NET analyzers (`AnalysisMode` `Recommended`), `Meziantou.Ana
 	from the index with LF, and the staged changes stay.
 - Give a new style rule the severity `warning` only when the code obeys it. Build first with
 	`-p:TreatWarningsAsErrors=false` to count the findings.
-- Build the add-in for 2025 too after a change to the add-in. It targets .NET 8, so a .NET 9 or later API breaks only
+- Build the add-in for 2025 too after a change to the add-in. It also builds for .NET 8, so a .NET 9 or later API breaks only
 	that build (ex. `System.Threading.Lock`, which `GlobalUsings.cs` maps to `object` there).
 
 The decisions and the measurements are in `Docs/Architecture.md`, "The build enforces the code rules".

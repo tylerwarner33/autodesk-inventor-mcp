@@ -651,7 +651,14 @@ Program Files, so the repository builds on a machine with no Inventor installed.
 	`deps.json`, and `AddInLoadContext` defers the interop to Inventor's copy. The types are not embedded, because
 	embedded types cannot carry the event interfaces that the activity feed subscribes to.
 - **The server gets the documentation through `PackageDownload`.** One project cannot reference one package three
-	times, so the server downloads each release's RTM package and copies its `.xml` to `InventorApi\<year>.xml`.
+	times, so the server downloads one package for each release and copies its `.xml` to `InventorApi\<year>.xml`.
+- **The documentation is the latest update, not the first build.** An update adds members: the latest update package
+	documents about 336 more members than the first build for 2025, 60 for 2026 and 361 for 2027 (counted on 2026-12-05).
+	A snippet compiles against the interop of the running Inventor, so it can use them, and `inventor_api_lookup` must
+	find them. `InventorApiDocumentationVersions` in `InventorMcp.Server.csproj` names the packages (2025.5.0,
+	2026.4.1 and 2027.2.0). Raise a version by hand when a newer update package is published. The build fails when a
+	supported release has no package. On an earlier update a member can be missing: the snippet then fails to compile,
+	with a HINT that names the near members.
 
 The same documentation file backs the `inventor_api_lookup` tool, which selects the file that matches the connected
 session's release. A lookup answered from the 2027 file would name members that do not exist in 2025.
@@ -664,13 +671,14 @@ that follows from the release:
 
 | Inventor | Software version | Target framework | Isolation |
 | --- | --- | --- | --- |
-| 2025 | 29 | `net8.0-windows` | `InventorMcp.AddIn.Loader` |
-| 2026 | 30 | `net8.0-windows` | `InventorMcp.AddIn.Loader` |
+| 2025 | 29 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
+| 2026 | 30 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
 | 2027 | 31 | `net10.0-windows` | Inventor's own, through `UseInventorAssemblyContext` |
 
 An add-in loads into Inventor's already running CLR, so the target framework is a hard requirement.
 
-The add-in builds to `bin\<configuration>\<version>`. With a shared output path the three builds overwrite each
+The add-in builds to `bin\<configuration>\<version>`, and for 2025 and 2026 to
+`bin\<configuration>\<version>\App\<target framework>`. With a shared output path the three builds overwrite each
 other, and a manifest then loads a build made for a different runtime, which fails inside `Activate` with a type
 load error that does not name the cause.
 
@@ -682,9 +690,11 @@ The server does not search for a session. Each Inventor process has its own pipe
 pipe of the selected release and process (see "A named pipe rather than a local HTTP port"). The handshake reports the
 release year.
 
-**Inventor 2023 and 2024 are out of scope.** They run on .NET Framework 4.8, which has no `AssemblyLoadContext`.
-One `AppDomain` binds one version of each assembly name, so iLogic's Roslyn and the execution tools' Roslyn cannot
-both load. Measure whether the execution tools can work there at all before promising support.
+**Inventor 2025 is the oldest supported release. Inventor 2020 to 2024 are out of scope, by decision.** They run on
+.NET Framework 4.8, which has no `AssemblyLoadContext`. One `AppDomain` binds one version of each assembly name, so
+iLogic's Roslyn and the execution tools' Roslyn cannot both load. Inventor 2024 leaves Autodesk support when 2028
+releases, so a port would serve a release that is near its end. The interop package has versions for 2020 to 2024,
+so the package is not the obstacle.
 
 #### Inventor 2025 and 2026 moved to .NET 10 in an update
 
@@ -700,18 +710,36 @@ Autodesk's [announcement](https://blog.autodesk.io/autodesk-desktop-products-202
 .NET 10.0.15 from `RuntimeInformation.FrameworkDescription`, and its `Bin\*.runtimeconfig.json` files target
 `net10.0`. Inventor 2025.4 (`Inventor.exe` 29.40.40700) still has `net8.0` files.
 
-**The 2025 and 2026 add-in stays on `net8.0-windows`.** A runtime rolls forward but never back:
+**How the runtime can change inside a release.** `Inventor.exe` is a native program, and a process holds one .NET
+runtime. Inventor's native CLR host starts it one time, from `Bin\ClrAddinLoader.runtimeconfig.json`. Each add-in
+then loads as an assembly into that runtime, and nothing reads the add-in's own target framework or
+`runtimeconfig.json`. Update 2026.4 changed `ClrAddinLoader` and `WpfHost` to `net10.0`, and left other files (ex.
+`adapplicationframe`) on `net8.0`. So:
 
-- A `net8.0` add-in runs on a .NET 10 host. On 2026.4 the add-in built for `net8.0-windows` loaded through the loader,
-	and its snippets ran.
-- A `net10.0` add-in cannot load on a .NET 8 host, so it would drop 2025.0 to 2025.4 and 2026.0 to 2026.3.
-	That works against the RTM floor of the interop (see "The interop comes from a package").
+- A `net8.0` add-in runs on a .NET 10 host: its `System.Runtime` 8.0 references resolve to the 10.0 assemblies.
+- A `net10.0` add-in cannot load on a .NET 8 host: it needs `System.Runtime` 10.0.0.0, which .NET 8 does not have.
 
-Move these releases to `net10.0-windows` only when the project decides to support 2025.5 and 2026.4 and later only.
-Then:
+**The 2025 and 2026 add-in builds for both runtimes, and the loader picks one.** The loader targets `net8.0-windows`,
+so it loads in every update. It loads the add-in from `App\<target framework>\`, the highest build whose major version
+is not above `Environment.Version` (`AddInLoadContext.FindAddInAssemblyPath`). `AddInTargetFrameworks` in
+`Directory.Build.props` lists the builds, and `InventorMcp.Contracts` builds for `net8.0` and `net10.0` to match.
 
-1. Delete the `AddInTargetFramework` rows of 2025 and 2026 from the `Choose` block in `Directory.Build.props`.
-2. Delete the explicit `net8.0` from `InventorMcp.Contracts.csproj`, so it inherits `net10.0` again.
+A single `net8.0` build also runs on .NET 10, and did on 2026.4. It was replaced because on a .NET 10 host it ran
+with its own copies of `System.Text.Json`, `System.Collections.Immutable`, `System.Reflection.Metadata`,
+`System.Diagnostics.DiagnosticSource` and other out of band packages. `AddInLoadContext` resolves those from
+`deps.json` before the default context. The `net10.0` build ships none of them and uses the runtime's own, as the
+2027 add-in does. Autodesk also tells add-in developers to rebuild for .NET 10.
+Measured on 2026-12-05, after an iLogic rule run: Inventor 2026.4 (.NET 10.0.15) loaded `App
+et10.0-windows`, with
+`System.Text.Json` only from the runtime. Inventor 2025.4 (.NET 8.0.34) loaded `App
+et8.0-windows`. On each, the
+add-in was in its own context, the interop was once in the default context, and snippets ran.
+
+Delete the `net8.0` build when the project supports 2025.5 and 2026.4 and later only:
+
+1. Delete the `AddInTargetFrameworks` value `net8.0-windows` of 2025 and 2026 in `Directory.Build.props`, and set
+	their `AddInTargetFramework`, which the loader uses, to `net10.0-windows`.
+2. Delete `net8.0` from `InventorMcp.Contracts.csproj`.
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
 4. Write the minimum update of 2025 and 2026 in `README.md`.
 

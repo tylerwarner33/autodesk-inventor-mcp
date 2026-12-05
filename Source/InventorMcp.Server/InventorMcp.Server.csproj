@@ -83,29 +83,38 @@
 		Autodesk's own documentation for the interop assembly, used by inventor_api_lookup.
 		Every supported release ships, because the server is built once and serves whichever session answers.
 		Copied here so the server can answer API questions with Inventor closed.
-		The XML comes from the RTM interop package of each release, the same one the add-in compiles against.
+		The XML comes from the interop package of the latest update of each release, not from the first build that the
+		add-in compiles against: an update adds members, and a snippet compiles against the interop of the running
+		Inventor. Raise a version when a newer update package is published. Dependabot ignores the package.
 		PackageDownload restores each version without a reference, because one project cannot reference one package three times.
 		Pack="false" keeps only the copy beside the tool's DLL. Without it the package holds the XML three times.
+		IfDifferent, not PreserveNewest: a package file keeps its publish date, so a newer version can be older than the copy.
+		See Docs/Architecture.md, "The interop comes from a package".
 	-->
+	<PropertyGroup>
+		<InventorApiDocumentationVersions>2025.5.0;2026.4.1;2027.2.0</InventorApiDocumentationVersions>
+	</PropertyGroup>
 	<ItemGroup>
-		<InventorApiRelease Include="$(SupportedAutodeskVersions.Split(';'))">
-			<Release>%(Identity)</Release>
-		</InventorApiRelease>
-		<PackageDownload Include="TylerWarner.Inventor.Api.Interop" Version="[$(SupportedAutodeskVersions.Replace(';', '.0.0];[')).0.0]" />
+		<InventorApiRelease Include="$(SupportedAutodeskVersions.Split(';'))" />
+		<InventorApiDocumentationPackage Include="$(InventorApiDocumentationVersions.Split(';'))" />
+		<PackageDownload Include="TylerWarner.Inventor.Api.Interop" Version="[$(InventorApiDocumentationVersions.Replace(';', '];['))]" />
 	</ItemGroup>
 
 	<!-- A target, because the package folder exists only after restore, and the framework folder differs by release. -->
 	<Target Name="AddInventorApiDocumentation" BeforeTargets="AssignTargetPaths">
 		<ItemGroup>
-			<InventorApiDocumentation Include="$(NuGetPackageRoot)tylerwarner.inventor.api.interop\%(InventorApiRelease.Release).0.0\ref\*\Autodesk.Inventor.Interop.xml"
-			                          Release="%(InventorApiRelease.Release)" />
+			<InventorApiDocumentation Include="$(NuGetPackageRoot)tylerwarner.inventor.api.interop\%(InventorApiDocumentationPackage.Identity)\ref\*\Autodesk.Inventor.Interop.xml"
+			                          Release="$([System.String]::Copy('%(InventorApiDocumentationPackage.Identity)').Substring(0, 4))" />
 			<Content Include="@(InventorApiDocumentation)"
 			         Link="InventorApi\%(InventorApiDocumentation.Release).xml"
 			         Pack="false"
-			         CopyToOutputDirectory="PreserveNewest" />
+			         CopyToOutputDirectory="IfDifferent" />
+			<MissingInventorApiRelease Include="@(InventorApiRelease)" Exclude="@(InventorApiDocumentation->'%(Release)')" />
 		</ItemGroup>
-		<Error Condition="'@(InventorApiDocumentation->Count())' != '@(InventorApiRelease->Count())'"
-		       Text="Found the interop documentation of @(InventorApiDocumentation->Count()) of @(InventorApiRelease->Count()) releases under $(NuGetPackageRoot)tylerwarner.inventor.api.interop. Run a restore." />
+		<Error Condition="'@(InventorApiDocumentation->Count())' != '@(InventorApiDocumentationPackage->Count())'"
+		       Text="Found the interop documentation of @(InventorApiDocumentation->Count()) of @(InventorApiDocumentationPackage->Count()) packages under $(NuGetPackageRoot)tylerwarner.inventor.api.interop. Run a restore." />
+		<Error Condition="'@(MissingInventorApiRelease)' != ''"
+		       Text="InventorApiDocumentationVersions has no package for the supported release @(MissingInventorApiRelease). Add the latest update package of that release." />
 	</Target>
 
 	<Import Project="LocalFeed.targets" />

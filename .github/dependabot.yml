@@ -23,8 +23,9 @@ updates:
       # A version 11 package is for .NET 11. Change this rule when the projects target a newer framework.
       - dependency-name: Microsoft.Extensions.*
         update-types: ["version-update:semver-major"]
-      # The interop is the first build of each release (<year>.0.0), so the add-in loads in every update of that
-      # release. A newer version would raise that floor. See Directory.Build.props.
+      # The add-in compiles against the first build of each release (<year>.0.0), so it loads in every update of that
+      # release. A newer version would raise that floor. See Directory.Build.props. The server's API documentation
+      # names its versions by hand in InventorMcp.Server.csproj.
       - dependency-name: TylerWarner.Inventor.Api.Interop
 
   # Keeps the commit of each action in the workflows up to date. The actions are pinned to a commit, not to a tag,

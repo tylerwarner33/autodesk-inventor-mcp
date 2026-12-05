@@ -2,7 +2,9 @@
 
 	<!--
 		The only assembly Inventor 2025 and 2026 load into the default context.
-		It loads the real add-in from App\ into an isolated context, so the add-in exists once in the process.
+		It loads the real add-in from App\<target framework>\ into an isolated context, so the add-in exists once in the
+		process. It targets the lowest runtime of the release, so it loads in every update, and picks the add-in build
+		for the runtime that Inventor started.
 		Inventor 2027 isolates the add-in itself through the manifest and does not use this.
 		Delete this project when 2025 and 2026 support ends.
 	-->

@@ -1,8 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<!-- Selected by AutodeskVersion. The -windows suffix is needed for the COM interop surface. -->
-		<TargetFramework>$(AddInTargetFramework)</TargetFramework>
+		<!--
+			Selected by AutodeskVersion. The -windows suffix is needed for the COM interop surface.
+			A release whose updates host more than one runtime builds once for each, and the loader picks one.
+		-->
+		<TargetFrameworks>$(AddInTargetFrameworks)</TargetFrameworks>
+		<!-- Clears the one that Directory.Build.props sets, which would hide TargetFrameworks. -->
+		<TargetFramework></TargetFramework>
 
 		<!--
 			Three releases build from one project, so the output path must separate them.
@@ -11,9 +16,19 @@
 		-->
 		<AddInVersionOutputDir>$(ProjectDir)bin\$(Configuration)\$(AutodeskVersion)\</AddInVersionOutputDir>
 
-		<!-- With the loader, the add-in sits one level below it, out of reach of the default context. -->
+		<!--
+			With the loader, the add-in sits below it, out of reach of the default context, in App\<target framework>\.
+			The loader reads the folder names, so keep the target framework in them.
+		-->
 		<OutputPath Condition="'$(UseAddInLoader)' == 'true'">$(AddInVersionOutputDir)App\</OutputPath>
+		<AppendTargetFrameworkToOutputPath Condition="'$(UseAddInLoader)' == 'true'">true</AppendTargetFrameworkToOutputPath>
 		<OutputPath Condition="'$(UseAddInLoader)' != 'true'">$(AddInVersionOutputDir)</OutputPath>
+
+		<!--
+			The deployment targets run after Build. TargetFrameworks makes Build run once for each framework, and once more
+			after them with no TargetFramework. They run only in that last build, when every framework's output exists.
+		-->
+		<IsLastAddInBuild Condition="'$(TargetFramework)' == ''">true</IsLastAddInBuild>
 
 		<!-- The assembly the manifest names: the loader where one is used, otherwise the add-in itself. -->
 		<ManifestAssemblyFileName Condition="'$(UseAddInLoader)' == 'true'">InventorMcp.AddIn.Loader.dll</ManifestAssemblyFileName>
@@ -86,15 +101,23 @@
 	<!--
 		Places the loader beside App\, and removes anything else from that level.
 		A stale add-in DLL beside the loader could load into the default context and defeat the isolation.
+		Also removes from App\ all that is not a target framework folder, which an earlier layout left there,
+		so the bundle does not carry it.
 	-->
-	<Target Name="StageAddInLoader" AfterTargets="Build" Condition="'$(UseAddInLoader)' == 'true'">
+	<Target Name="StageAddInLoader" AfterTargets="Build" Condition="'$(UseAddInLoader)' == 'true' and '$(IsLastAddInBuild)' == 'true'">
 		<PropertyGroup>
 			<LoaderOutputDir>$(ProjectDir)..\InventorMcp.AddIn.Loader\bin\$(Configuration)\$(AutodeskVersion)\</LoaderOutputDir>
+			<AddInFrameworksDir>$(AddInVersionOutputDir)App\</AddInFrameworksDir>
 		</PropertyGroup>
 		<ItemGroup>
 			<StaleLoaderLevelFile Include="$(AddInVersionOutputDir)*.*" Exclude="$(AddInVersionOutputDir)$(ManifestAssemblyFileName)" />
+			<StaleLoaderLevelFile Include="$(AddInFrameworksDir)*.*" />
+			<AddInFramework Include="$(AddInTargetFrameworks)" />
+			<AddInFrameworkDir Include="@(AddInFramework->'$(AddInFrameworksDir)%(Identity)')" />
+			<StaleAddInDir Include="$([System.IO.Directory]::GetDirectories('$(AddInFrameworksDir)'))" Exclude="@(AddInFrameworkDir)" />
 		</ItemGroup>
 		<Delete Files="@(StaleLoaderLevelFile)" />
+		<RemoveDir Directories="@(StaleAddInDir)" />
 		<Copy SourceFiles="$(LoaderOutputDir)$(ManifestAssemblyFileName)" DestinationFolder="$(AddInVersionOutputDir)" />
 	</Target>
 
@@ -104,7 +127,7 @@
 		It points straight at the build output, so a rebuild needs no redeployment.
 		The output path carries the version, so several releases can be installed at once.
 	-->
-	<Target Name="DeployAddInManifest" AfterTargets="Build;StageAddInLoader" Condition="'$(DeployAddIn)' == 'true'">
+	<Target Name="DeployAddInManifest" AfterTargets="Build;StageAddInLoader" Condition="'$(DeployAddIn)' == 'true' and '$(IsLastAddInBuild)' == 'true'">
 		<Warning
 			Condition="'$(IsInventorInstalled)' != 'true'"
 			Text="Inventor $(AutodeskVersion) is not installed at $(InventorInstallDir). The manifest was still written, and it will be ignored until that release is installed." />
@@ -126,7 +149,7 @@
 		Produces the self contained bundle layout under ApplicationPlugins.
 		Run once per release: each run adds its own manifest and Contents subfolder, leaving the others alone.
 	-->
-	<Target Name="DeployAddInBundle" AfterTargets="Build;StageAddInLoader" Condition="'$(DeployBundle)' == 'true'">
+	<Target Name="DeployAddInBundle" AfterTargets="Build;StageAddInLoader" Condition="'$(DeployBundle)' == 'true' and '$(IsLastAddInBuild)' == 'true'">
 		<PropertyGroup>
 			<!-- Relative to the manifest at the bundle root, the form Autodesk's own bundles use. -->
 			<BundleAssemblyPath>.\Contents\$(AutodeskVersion)\$(ManifestAssemblyFileName)</BundleAssemblyPath>
@@ -149,7 +172,7 @@
 	</Target>
 
 	<!-- Removes only this release's share, so cleaning 2025 leaves the 2027 build in the same bundle. -->
-	<Target Name="CleanAddInDeployment" AfterTargets="Clean">
+	<Target Name="CleanAddInDeployment" AfterTargets="Clean" Condition="'$(IsLastAddInBuild)' == 'true'">
 		<Delete Files="$(InventorAddinsDir)\$(AssemblyName).addin" />
 		<Delete Files="$(InventorBundleDir)\$(AssemblyName).$(AutodeskVersion).addin" />
 		<RemoveDir Directories="$(InventorBundleContentsDir)" />
