@@ -5,7 +5,7 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>2.3.4</Version>
+		<Version>2.3.5</Version>
 
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
@@ -59,7 +59,7 @@
 		and the loader picks the build for the runtime that Inventor started. See Docs/Architecture.md,
 		"Inventor 2025 and 2026 moved to .NET 10 in an update".
 		InventorSoftwareVersion is what the .addin manifest filters on, not the release year.
-		UseAddInLoader marks releases that ignore UseInventorAssemblyContext, so InventorMcp.AddIn.Loader isolates the add-in.
+		UseAddInLoader marks releases whose early updates ignore UseInventorAssemblyContext, so InventorMcp.AddIn.Loader isolates the add-in.
 		See Docs/Architecture.md.
 	-->
 	<Choose>

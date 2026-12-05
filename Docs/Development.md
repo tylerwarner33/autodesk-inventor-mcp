@@ -28,7 +28,7 @@ Changing it costs an Inventor restart, while the tool surface changes constantly
 | --- | --- |
 | `Source/InventorMcp.Contracts` | The pipe wire contract. Holds no Inventor interop, so the server builds without Inventor installed. |
 | `Source/InventorMcp.AddIn` | The Inventor add-in. Owns the pipe listener and main thread dispatch only. |
-| `Source/InventorMcp.AddIn.Loader` | Isolates the add-in on Inventor 2025 and 2026, which cannot do it themselves. Unused on 2027. |
+| `Source/InventorMcp.AddIn.Loader` | Isolates the add-in on Inventor 2025 and 2026, because their early updates cannot do it themselves. Unused on 2027. |
 | `Source/InventorMcp.Server` | The MCP server. Owns every tool. |
 
 </details>

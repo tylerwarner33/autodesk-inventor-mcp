@@ -35,7 +35,7 @@ Two protocols are on the two links:
 | --- | --- |
 | `InventorMcp.Contracts` | The wire contract. Holds no Inventor interop, so the server builds without Inventor installed. |
 | `InventorMcp.AddIn` | Runs inside Inventor. Owns the pipe listener and main thread dispatch only. |
-| `InventorMcp.AddIn.Loader` | Inventor 2025 and 2026 only. The one assembly loaded into the default context; loads the add-in from `App\` in isolation. |
+| `InventorMcp.AddIn.Loader` | Inventor 2025 and 2026 only. The one assembly that Inventor loads; loads the add-in from `App\<target framework>\` in isolation. |
 | `InventorMcp.Server` | Owns every tool. |
 
 ## Decisions
@@ -743,8 +743,8 @@ Delete the `net8.0` build when the project supports 2025.5 and 2026.4 and later 
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
 4. Write the minimum update of 2025 and 2026 in `README.md`.
 
-Keep the interop package per release and keep the loader.
-`UseInventorAssemblyContext` is an Inventor 2027 feature, not a runtime feature, so 2025 and 2026 still ignore it.
+Keep the interop package per release and keep the loader. Inventor 2026.4 honors `UseInventorAssemblyContext`, but
+the earlier updates of 2026, and 2025.4, do not (see "The add-in runs in its own assembly load context").
 
 ### Telemetry is optional, and goes through a Collector
 
@@ -1049,15 +1049,30 @@ This is not precautionary. iLogic is built on Roslyn, so Inventor loads 4.6 on 2
 while this add-in's scripting brings 4.14. Both are loaded at once in separate contexts.
 Isolation is what keeps them from having to agree.
 
-Inventor 2025 and 2026 ignore that element, so `InventorMcp.AddIn.Loader` does the same job there. It must leave no
-copy of the add-in in the default context, because Roslyn resolves a script's globals type from the default context
-first.
+Inventor 2025 and the early updates of 2026 ignore that element, so `InventorMcp.AddIn.Loader` does the same job
+there. It must leave no copy of the add-in in the default context, because Roslyn resolves a script's globals type from
+the default context first.
+
+**Inventor 2026.4 honors the element.** Measured on 2026-12-05 with the bundle, after an iLogic rule run:
+
+| Inventor | Context of `InventorMcp.AddIn.Loader` | Context of `InventorMcp.AddIn` |
+| --- | --- | --- |
+| 2025.4 | `Default` | `InventorMcp.AddIn` (the loader's) |
+| 2026.4 | `ClrAddinLoaderContext.AddinLoadContext` (Inventor's) | `InventorMcp.AddIn` (the loader's) |
+| 2027.2 | Not used | `ClrAddinLoaderContext.AddinLoadContext` (Inventor's) |
+
+On 2026.4 the add-in is isolated two times: Inventor's context holds the loader, and the loader's context holds the
+add-in. Both contexts fall back to the default context for the interop, so the interop is still loaded once, and the
+snippets ran. The 2026 update that brought the change is not known: 2026.4 is also the update that moved
+`ClrAddinLoader` to .NET 10. Keep the loader for 2026 until the project supports 2026.4 and later only. Then 2026 can
+name the add-in in its manifest, as 2027 does: set `UseAddInLoader` to false for 2026 in `Directory.Build.props`, and
+build one target framework for it.
 
 A self isolating add-in, which reloads its own DLL into a second context, was tried first and failed for exactly
 that reason: its forwarding copy stays in the default context, so `inventor_eval_csharp` failed with
 `InventorScriptGlobals from context "InventorMcp.AddIn" cannot be cast to InventorScriptGlobals from context "Default"`.
-The loader instead sits alone at its level and loads the add-in from an `App\` subfolder, so exactly one copy of the
-add-in exists in the process.
+The loader instead sits alone at its level and loads the add-in from `App\<target framework>\`, so exactly one copy of
+the add-in exists in the process.
 
 ### Units
 

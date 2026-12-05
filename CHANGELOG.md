@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.3.5] - 2026-12-05
+
+### Changed
+- `Docs/Architecture.md` and `.agents/rules/addin-isolation.md` record that Inventor 2026.4 honors `UseInventorAssemblyContext`, and loads `InventorMcp.AddIn.Loader` into a context of its own. Inventor 2025.4 still loads the loader into the default context. The add-in works on both, so the loader stays for 2026.
+
 ## [2.3.4] - 2026-12-05
 
 ### Changed

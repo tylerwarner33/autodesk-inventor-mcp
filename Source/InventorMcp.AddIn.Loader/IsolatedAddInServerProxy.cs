@@ -8,8 +8,9 @@ namespace InventorMcp.AddIn.Loader;
 /// 	What the Inventor 2025 and 2026 manifests name, forwarding every call to the add-in in its isolated context.
 /// </summary>
 /// <remarks>
-/// 	Inventor creates add-in servers by class id, always in the default context, so the manifest names this proxy
-/// 	rather than the add-in. The class id matches the add-in's; only one manifest is live in a given process.
+/// 	Inventor creates add-in servers by class id, in the default context on 2025 and the early updates of 2026.
+/// 	So the manifest names this proxy rather than the add-in.
+/// 	The class id matches the add-in's; only one manifest is live in a given process.
 /// 	The isolated instance is used through a direct interface cast, because the interop resolves from the default
 /// 	context on both sides and <see cref="ApplicationAddInServer" /> is therefore one type.
 /// </remarks>

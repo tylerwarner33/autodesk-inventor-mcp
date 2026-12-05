@@ -38,8 +38,9 @@ Consequences:
 
 ## Inventor 2025 and 2026 isolate the add-in through a loader shim
 
-Those releases ignore `UseInventorAssemblyContext`. There, the manifest names `InventorMcp.AddIn.Loader`, the only
-assembly loaded into the default context. It loads the add-in from `App\<target framework>\` into an isolated context,
+Inventor 2025 and the early updates of 2026 ignore `UseInventorAssemblyContext`. There, the manifest names
+`InventorMcp.AddIn.Loader`, the only assembly loaded into the default context. Inventor 2026.4 honors the element and
+loads the loader into its own context, so the add-in is isolated two times there, which works. It loads the add-in from `App\<target framework>\` into an isolated context,
 so exactly one copy of the add-in exists in the process. The add-in builds for `net8.0-windows` and `net10.0-windows`
 there, and the loader picks the highest build that the running runtime can run.
 

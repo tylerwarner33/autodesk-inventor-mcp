@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<!--
-		The only assembly Inventor 2025 and 2026 load into the default context.
+		The only assembly that Inventor 2025 and 2026 load. The early updates load it into the default context, and 2026.4
+		loads it into a context of its own.
 		It loads the real add-in from App\<target framework>\ into an isolated context, so the add-in exists once in the
 		process. It targets the lowest runtime of the release, so it loads in every update, and picks the add-in build
 		for the runtime that Inventor started.
