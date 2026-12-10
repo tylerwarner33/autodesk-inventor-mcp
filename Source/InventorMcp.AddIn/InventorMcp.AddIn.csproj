@@ -61,6 +61,16 @@
 		<PackageReference Include="ModelContextProtocol.Core" />
 	</ItemGroup>
 
+	<!--
+		On .NET 8, System.Text.Json comes from a package (ModelContextProtocol.Core > Microsoft.Extensions.AI.Abstractions),
+		and that version has a known vulnerability (GHSA-jhxf-6qff-p2jg). This raises it. On .NET 10 the runtime has its own.
+		Remove it when ModelContextProtocol.Core depends on Microsoft.Extensions.AI.Abstractions 11.1.0 or later, which
+		brings System.Text.Json 10.0.16. Check with: dotnet nuget why <this project> System.Text.Json
+	-->
+	<ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
+		<PackageReference Include="System.Text.Json" />
+	</ItemGroup>
+
 	<ItemGroup>
 		<ProjectReference Include="..\InventorMcp.Contracts\InventorMcp.Contracts.csproj" />
 	</ItemGroup>
