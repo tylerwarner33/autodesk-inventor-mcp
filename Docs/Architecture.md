@@ -137,6 +137,9 @@ before. If the started process exits and exactly one new Inventor process of the
 it, for a launcher that hands the start over. Without `newInstance`, a release that runs is not started again,
 because a second Inventor of a release is seldom what the user wants.
 
+A process that a program started through COM is left out of these steps. See "A process started through COM belongs to
+its program".
+
 A chosen release never falls back to another release. An automatic session keeps the release it connected to: if that
 release closes and a different one is then the only pipe, the call returns `release-required` and is not sent. A
 session also keeps the process it connected to while that process hosts a bridge. When the process is gone, the retry
@@ -599,6 +602,28 @@ Inventor can serve up to 16 client connections. So the tool is limited to what t
 Not selected: a close through `Application.Quit()` over the bridge, because the call would end the add-in that must
 send the answer. A count of the other client connections before the close would need a new bridge operation, so the
 description tells the model to ask the user, and the other sessions get the "has closed" result on their next call.
+
+### A process started through COM belongs to its program
+
+A program can drive its own hidden Inventor through COM, ex. a build queue that opens, changes and saves hundreds of
+documents and then quits Inventor. The add-in loads in that Inventor too, so its bridge pipe is in the list. Before,
+a session used it as any other process: with only that process running, a tool connected to it, and `inventor_start`
+said the release runs. With the user's Inventor of the same release open too, every tool gave `instance-required`.
+
+COM starts a local server with `-Embedding` on its command line, and a program that starts `Inventor.exe` the way
+COM does passes the same switch. `inventor_start` and a user start Inventor with no such switch.
+`AutomationProcess` reads the command line of each process (`NtQueryInformationProcess`, which needs only
+`PROCESS_QUERY_LIMITED_INFORMATION`) and marks a process with the switch as `automation`.
+
+- The automatic choice, the `release-required` count and `inventor_start` leave such a process out. With only such a
+	process running, a tool returns `inventor-not-running` with a message that names it, and `inventor_start` starts
+	the user's Inventor.
+- `inventor_use_release` with its `processId` still chooses it, ex. to read a dialog that stops the program. A session
+	that chose it keeps it.
+- `inventor_session` and `inventor_use_release` list it with `automation` set.
+
+Not selected: a mark in the pipe name, because it changes the protocol and every add-in must be deployed again. The
+command line tells the same thing with no add-in change.
 
 ### The server waits for Inventor, not the model
 

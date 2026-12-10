@@ -475,7 +475,9 @@ internal sealed partial class BridgeClient(
 		int? chosenProcess = _selection.ChosenProcessId;
 		IReadOnlyList<RunningInventor> running = await Task.Run(() => _findRunning(release), cancellationToken).ConfigureAwait(false);
 
-		int? examined = running is [RunningInventor only] ? only.ProcessId : null;
+		// Without a chosen process, a process that a program started through COM is not the one this session starts.
+		IReadOnlyList<RunningInventor> candidates = [.. running.Where(static inventor => inventor.IsAutomation is false)];
+		int? examined = candidates is [RunningInventor only] ? only.ProcessId : null;
 
 		if (chosenProcess is int chosen)
 			examined = running.Any(inventor => inventor.ProcessId == chosen) ? chosen : null;
@@ -910,7 +912,8 @@ internal sealed partial class BridgeClient(
 	/// </remarks>
 	private (string Code, string Message) Diagnose(int? releaseYear, bool pipeExists)
 	{
-		IReadOnlyList<RunningInventor> running = _findRunning(releaseYear);
+		// A process that a program started through COM is not a session for this server. See ReleaseSelection.Resolve.
+		IReadOnlyList<RunningInventor> running = [.. _findRunning(releaseYear).Where(static process => process.IsAutomation is false)];
 
 		bool deployed = releaseYear is int year
 			? _isAddInDeployed(year)

@@ -15,7 +15,11 @@ public sealed class ReleaseSelectionTests
 	private const string Prefix = "InventorMcp.Test.Selection";
 
 	private static ReleaseSelection Selection(string environmentValue = "", params string[] pipes) =>
-		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)");
+		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", static _ => false);
+
+	// The processes in automation are started through COM by a program.
+	private static ReleaseSelection SelectionWithAutomation(int[] automation, params string[] pipes) =>
+		new(Prefix, string.Empty, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", automation.Contains);
 
 	private static string Pipe(int year, int processId = 100) => BridgeProtocol.PipeNameFor(year, processId, Prefix);
 
@@ -30,6 +34,67 @@ public sealed class ReleaseSelectionTests
 
 		Assert.Equal(Pipe(2026), resolution.PipeName);
 		Assert.Equal(2026, resolution.ReleaseYear);
+	}
+
+	[Fact]
+	public void AutomationProcessAloneIsNotUsedUnasked()
+	{
+		ReleaseSelection selection = SelectionWithAutomation([100], Pipe(2025, 100));
+
+		PipeResolution resolution = selection.Resolve();
+
+		Assert.Null(resolution.PipeName);
+		Assert.Equal(BridgeErrorCodes.NotRunning, resolution.ErrorCode);
+		Assert.Contains("through COM", resolution.Message);
+		Assert.Contains("inventor_use_release", resolution.Message);
+		Assert.Empty(selection.RunningReleases());
+	}
+
+	[Fact]
+	public void UserProcessWinsOverAnAutomationProcessOfTheSameRelease()
+	{
+		PipeResolution resolution = SelectionWithAutomation([100], Pipe(2025, 100), Pipe(2025, 200)).Resolve();
+
+		Assert.Equal(Pipe(2025, 200), resolution.PipeName);
+		Assert.Equal(200, resolution.ProcessId);
+	}
+
+	[Fact]
+	public void AutomationProcessOfAnotherReleaseDoesNotRequireAReleaseChoice()
+	{
+		ReleaseSelection selection = SelectionWithAutomation([100], Pipe(2025, 100), Pipe(2027, 200));
+
+		PipeResolution resolution = selection.Resolve();
+
+		Assert.Equal(Pipe(2027, 200), resolution.PipeName);
+		Assert.Equal([2027], selection.RunningReleases());
+	}
+
+	[Fact]
+	public void ChosenAutomationProcessIsUsed()
+	{
+		ReleaseSelection selection = SelectionWithAutomation([100], Pipe(2025, 100), Pipe(2025, 200));
+
+		selection.ChooseProcess(2025, 100);
+
+		Assert.Equal(Pipe(2025, 100), selection.Resolve().PipeName);
+	}
+
+	[Fact]
+	public void LockedAutomationProcessStaysInUse()
+	{
+		PipeResolution resolution = SelectionWithAutomation([100], Pipe(2025, 100), Pipe(2025, 200)).Resolve(lockedProcessId: 100);
+
+		Assert.Equal(Pipe(2025, 100), resolution.PipeName);
+	}
+
+	[Fact]
+	public void RunningInstancesMarksTheAutomationProcess()
+	{
+		IReadOnlyList<PipeInstance> instances = SelectionWithAutomation([100], Pipe(2025, 100), Pipe(2025, 200)).RunningInstances();
+
+		Assert.True(instances.Single(instance => instance.ProcessId == 100).IsAutomation);
+		Assert.False(instances.Single(instance => instance.ProcessId == 200).IsAutomation);
 	}
 
 	[Fact]
