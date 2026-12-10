@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 
 using InventorMcp.Contracts;
+using InventorMcp.Server.Services;
 
 namespace InventorMcp.Server.Bridge;
 
@@ -39,7 +40,10 @@ internal sealed record PipeResolution(string? PipeName, int? ReleaseYear, string
 /// <param name="ProcessId">
 /// 	The id of the process, from the name.
 /// </param>
-internal sealed record PipeInstance(string PipeName, int ReleaseYear, int ProcessId);
+/// <param name="IsAutomation">
+/// 	True when a program started the process through COM. A session uses it only when a tool chooses its process.
+/// </param>
+internal sealed record PipeInstance(string PipeName, int ReleaseYear, int ProcessId, bool IsAutomation = false);
 
 /// <summary>
 /// 	The Inventor release, and the Inventor process, that this server talks to.
@@ -65,6 +69,7 @@ internal sealed class ReleaseSelection
 	private readonly Func<IReadOnlyCollection<string>> _listPipes;
 	private readonly Func<int, bool> _inSession;
 	private readonly Func<PipeInstance, string> _describe;
+	private readonly Func<int, bool> _isAutomation;
 	private int? _chosen;
 	private int? _chosenProcess;
 
@@ -87,18 +92,24 @@ internal sealed class ReleaseSelection
 	/// 	Describes a process for the user in an error message. Null asks Windows (<see cref="DescribeProcess"/>). Only a
 	/// 	test passes it.
 	/// </param>
+	/// <param name="isAutomation">
+	/// 	Tells if a program started a process through COM. Null reads its command line
+	/// 	(<see cref="AutomationProcess.IsAutomation"/>). Only a test passes it.
+	/// </param>
 	public ReleaseSelection(
 		string pipePrefix = BridgeProtocol.PipeNamePrefix,
 		string? environmentValue = null,
 		Func<IReadOnlyCollection<string>>? listPipes = null,
 		Func<int, bool>? inSession = null,
-		Func<PipeInstance, string>? describe = null)
+		Func<PipeInstance, string>? describe = null,
+		Func<int, bool>? isAutomation = null)
 	{
 		_pipePrefix = pipePrefix;
 		_environmentValue = environmentValue ?? Environment.GetEnvironmentVariable(EnvironmentVariable);
 		_listPipes = listPipes ?? ListSystemPipes;
 		_inSession = inSession ?? ProcessInSession;
 		_describe = describe ?? DescribeProcess;
+		_isAutomation = isAutomation ?? AutomationProcess.IsAutomation;
 	}
 
 	/// <summary>
@@ -166,6 +177,10 @@ internal sealed class ReleaseSelection
 	/// <summary>
 	/// 	Lists the Inventor processes that host a bridge of this protocol version in the session of this server.
 	/// </summary>
+	/// <remarks>
+	/// 	The list includes the processes that a program started through COM, with <see cref="PipeInstance.IsAutomation"/>.
+	/// 	The automatic choice leaves them out. See <see cref="Resolve"/>.
+	/// </remarks>
 	/// <param name="releaseYear">
 	/// 	Keeps only the processes of this release, or null for every release.
 	/// </param>
@@ -178,19 +193,23 @@ internal sealed class ReleaseSelection
 				&& version == BridgeProtocol.Version
 				&& (releaseYear is null || year == releaseYear)
 				&& _inSession(processId)
-				? new PipeInstance(name, year, processId)
+				? new PipeInstance(name, year, processId, _isAutomation(processId))
 				: null)
 			.OfType<PipeInstance>()
 			.OrderBy(static instance => instance.ReleaseYear)
 			.ThenBy(static instance => instance.ProcessId)];
 
 	/// <summary>
-	/// 	Lists the releases that have a bridge now, oldest first.
+	/// 	Lists the releases that have a bridge in a process that a session can use unasked, oldest first.
 	/// </summary>
+	/// <remarks>
+	/// 	A release that runs only in a process that a program started through COM is not in the list.
+	/// </remarks>
 	/// <returns>
 	/// 	The release years.
 	/// </returns>
-	public IReadOnlyList<int> RunningReleases() => [.. RunningInstances().Select(static instance => instance.ReleaseYear).Distinct()];
+	public IReadOnlyList<int> RunningReleases() =>
+		[.. RunningInstances().Where(static instance => instance.IsAutomation is false).Select(static instance => instance.ReleaseYear).Distinct()];
 
 	/// <summary>
 	/// 	Describes a process for the user, with its start time and main window title.
@@ -272,13 +291,31 @@ internal sealed class ReleaseSelection
 			year = running.Count == 1 ? running[0] : null;
 		}
 
-		IReadOnlyList<PipeInstance> instances = RunningInstances(year);
+		IReadOnlyList<PipeInstance> hostingAll = RunningInstances(year);
 
-		if (instances.Count == 0)
+		if (hostingAll.Count == 0)
 			return Outdated(year) ?? new PipeResolution(null, year, BridgeErrorCodes.NotRunning, null);
 
-		if (lockedProcessId is int locked && instances.FirstOrDefault(instance => instance.ProcessId == locked) is { } same)
+		// A process that this session used before stays in use, also when a program started it (a tool chose it).
+		if (lockedProcessId is int locked && hostingAll.FirstOrDefault(instance => instance.ProcessId == locked) is { } same)
 			return Found(same);
+
+		// A program that started Inventor through COM owns it, so the automatic choice leaves it out.
+		IReadOnlyList<PipeInstance> instances = [.. hostingAll.Where(static instance => instance.IsAutomation is false)];
+
+		if (instances.Count == 0)
+		{
+			string automation = string.Join(", ", hostingAll.Select(_describe));
+
+			return new PipeResolution(
+				null,
+				year,
+				BridgeErrorCodes.NotRunning,
+				$"Inventor {(year is int runningYear ? runningYear.ToString(CultureInfo.InvariantCulture) + " " : string.Empty)}" +
+				$"runs only in a process that a program started through COM: {automation}. That program owns it, so this session " +
+				"does not use it unasked. Ask the user whether to start Inventor with inventor_start, or to use that process with " +
+				"inventor_use_release and its processId.");
+		}
 
 		if (instances.Count == 1 && (lockedProcessId is null || retry is false))
 			return Found(instances[0]);
@@ -316,9 +353,11 @@ internal sealed class ReleaseSelection
 			string started = process.StartTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 			string title = process.MainWindowTitle;
 
+			string automation = instance.IsAutomation ? ", started by a program through COM" : string.Empty;
+
 			return string.IsNullOrWhiteSpace(title)
-				? string.Create(CultureInfo.InvariantCulture, $"process {instance.ProcessId} (started {started})")
-				: string.Create(CultureInfo.InvariantCulture, $"process {instance.ProcessId} (started {started}, window '{title}')");
+				? string.Create(CultureInfo.InvariantCulture, $"process {instance.ProcessId} (started {started}{automation})")
+				: string.Create(CultureInfo.InvariantCulture, $"process {instance.ProcessId} (started {started}, window '{title}'{automation})");
 		}
 		catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
 		{

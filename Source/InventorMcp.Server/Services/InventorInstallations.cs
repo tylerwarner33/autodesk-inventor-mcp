@@ -53,7 +53,10 @@ internal sealed record InventorRelease(int Year, int SoftwareVersion, string Exe
 /// <param name="ReleaseYear">
 /// 	The release, read from the file version of the executable, or null when Windows refuses the path.
 /// </param>
-internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, DateTime? StartTime, bool HasMainWindow, int? ReleaseYear);
+/// <param name="IsAutomation">
+/// 	True for a process that a program started through COM. See <see cref="AutomationProcess"/>.
+/// </param>
+internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, DateTime? StartTime, bool HasMainWindow, int? ReleaseYear, bool IsAutomation = false);
 
 /// <summary>
 /// 	Finds the Inventor releases installed on this machine, and the Inventor processes running now.
@@ -186,7 +189,8 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 					executablePath,
 					TryRead<DateTime?>(() => process.StartTime),
 					TryRead(() => process.MainWindowHandle != IntPtr.Zero),
-					processRelease));
+					processRelease,
+					AutomationProcess.IsAutomation(process.Id)));
 			}
 		}
 

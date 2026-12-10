@@ -158,7 +158,8 @@ internal static partial class InventorTool
 		}
 
 		// Only a process of the target release can be the one that is still starting, or that has no bridge.
-		IReadOnlyList<RunningInventor> running = InventorInstallations.FindRunning(release.Year);
+		// A process that a program started through COM belongs to that program, so it does not count as the release running.
+		IReadOnlyList<RunningInventor> running = [.. InventorInstallations.FindRunning(release.Year).Where(static inventor => inventor.IsAutomation is false)];
 
 		if (running.Count > 0 && newInstance is false)
 		{
@@ -416,6 +417,7 @@ internal static partial class InventorTool
 	/// </returns>
 	private static int[] NewInventorProcesses(int releaseYear, HashSet<int>? existing) =>
 		[.. InventorInstallations.FindRunning(releaseYear)
+			.Where(static inventor => inventor.IsAutomation is false)
 			.Select(static inventor => inventor.ProcessId)
 			.Where(processId => existing?.Contains(processId) is not true)];
 

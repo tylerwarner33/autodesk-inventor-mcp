@@ -110,5 +110,5 @@ internal static partial class InventorTool
 	/// 	The release, the process id and a description with the start time and the window title of each process.
 	/// </returns>
 	internal static object[] Instances(ReleaseSelection selection) =>
-		[.. selection.RunningInstances().Select(instance => (object)new { release = instance.ReleaseYear, processId = instance.ProcessId, description = selection.Describe(instance) })];
+		[.. selection.RunningInstances().Select(instance => (object)new { release = instance.ReleaseYear, processId = instance.ProcessId, automation = instance.IsAutomation, description = selection.Describe(instance) })];
 }
