@@ -9,10 +9,10 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.4.0] - 2026-12-10
 
 ### Added
-- `inventor_session` and `inventor_use_release` mark each Inventor process with `automation`: true for a process that a program started through COM (`-Embedding` on its command line).
+- `inventor_session` and `inventor_use_release` mark each Inventor process with `automation`: true for a process that a program started through COM (`-Embedding` on its command line). ([PR #58](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/58))
 
 ### Changed
-- A session no longer uses an Inventor that a program started through COM unless a tool chooses it, ex. the hidden Inventor of a build queue. The other tools use the user's Inventor, and `inventor_start` starts one when only such a process runs. With only such a process, a tool returns `inventor-not-running` and names the process. `inventor_use_release` with its `processId` still chooses it.
+- A session no longer uses an Inventor that a program started through COM unless a tool chooses it, ex. the hidden Inventor of a build queue. The other tools use the user's Inventor, and `inventor_start` starts one when only such a process runs. With only such a process, a tool returns `inventor-not-running` and names the process. `inventor_use_release` with its `processId` still chooses it. ([PR #58](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/58))
 
 ## [2.3.6] - 2026-12-10
 
