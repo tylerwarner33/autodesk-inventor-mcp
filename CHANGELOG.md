@@ -9,12 +9,12 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.3.6] - 2026-12-10
 
 ### Changed
-- Update the NuGet packages `ModelContextProtocol`, `ModelContextProtocol.Core` and `ModelContextProtocol.Extensions.Skills` from 2.4.0 to 2.4.1.
-- Update the NuGet package `Microsoft.Extensions.Hosting` from 10.0.15 to 10.0.16.
-- Update the NuGet package `Meziantou.Analyzer` from 3.0.344 to 3.0.350.
+- Update the NuGet packages `ModelContextProtocol`, `ModelContextProtocol.Core` and `ModelContextProtocol.Extensions.Skills` from 2.4.0 to 2.4.1. ([PR #59](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/59))
+- Update the NuGet package `Microsoft.Extensions.Hosting` from 10.0.15 to 10.0.16. ([PR #59](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/59))
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.344 to 3.0.350. ([PR #59](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/59))
 
 ### Security
-- The add-in for Inventor 2025 and 2026 on .NET 8 uses `System.Text.Json` 10.0.16, which corrects CVE-2026-128145 ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)). Version 10.0.13 came from `ModelContextProtocol.Core`, and the build stopped on it (NU1903). Deploy the bundle again to get it.
+- The add-in for Inventor 2025 and 2026 on .NET 8 uses `System.Text.Json` 10.0.16, which corrects CVE-2026-128145 ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)). Version 10.0.13 came from `ModelContextProtocol.Core`, and the build stopped on it (NU1903). Deploy the bundle again to get it. ([PR #59](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/59))
 
 ## [2.3.5] - 2026-12-05
 
