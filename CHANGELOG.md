@@ -9,8 +9,8 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.4.1] - 2026-12-11
 
 ### Changed
-- The README and the guides in `Docs/` are shorter. Each topic has one guide, and the other guides point to it. `Docs/Connecting-Clients.md` shows one JSON entry and a table of what is different for each client.
-- `Docs/Architecture.md` keeps each decision and its reason. The measurements and the change history are in `Docs/Research/Architecture-Evidence.md`, and the plugin loop checks are in `Docs/Research/Plugin-Loop-Checks.md`.
+- The README and the guides in `Docs/` are shorter. Each topic has one guide, and the other guides point to it. `Docs/Connecting-Clients.md` shows one JSON entry and a table of what is different for each client. ([PR #60](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/60))
+- `Docs/Architecture.md` keeps each decision and its reason. The measurements and the change history are in `Docs/Research/Architecture-Evidence.md`, and the plugin loop checks are in `Docs/Research/Plugin-Loop-Checks.md`. ([PR #60](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/60))
 
 ## [2.4.0] - 2026-12-10
 
