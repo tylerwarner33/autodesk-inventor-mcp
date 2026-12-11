@@ -1,7 +1,5 @@
 # Task Analysis
 
-Created: 2026-11-16
-
 The analysis behind the implementation plans in `Docs/Tasks/`. Each plan there is short and gives the steps. This
 document gives the reasons, the facts that were checked, and the options that were not selected. A task document
 is deleted when its work is done. This document stays.
@@ -18,7 +16,7 @@ is deleted when its work is done. This document stays.
 	documentation, and two probes with temporary pipes on Windows 11 and .NET 10. A fact from a probe is marked
 	"observed".
 - **The Inventor API.** `inventor_api_lookup` for each member that a plan uses.
-- **The usage.** The audit logs (`executed-code.log`) of this machine. Only counts are recorded here.
+- **The usage.** The audit logs (`executed-code.log`) of this machine.
 
 No live Inventor session was available. Thus each fact about the behavior of Inventor (ex. a transaction that
 contains a rule) is not measured, and its plan starts with a live check.
@@ -36,7 +34,7 @@ contains a rule) is not measured, and its plan starts with a live check.
 | Bridge pipe options | Yes | Yes | Changes one decision: a pipe for each process, which was "not selected" |
 | Bridge protocol decision | Partly | Acceptable, low value alone | Agrees, if no library is used and the activity feed stays a pull |
 | Bridge JSON-RPC migration | Partly | Only together with the pipe change | Same as the row above |
-| Dedicated tool candidates | 2 of 14 rows | The selection tool and the save tool | The other rows go against "Execution rather than a tool per operation" |
+| Dedicated tool candidates | 2 of the candidates | The selection tool and the save tool | The other rows go against "Execution rather than a tool per operation" |
 | Skills over MCP | Yes | Wait. The SDK package is released, no client uses it | Agrees. Two sentences in the architecture document are out of date |
 | Live verification | Yes | Continue. Three items change | Not a feature |
 
@@ -61,8 +59,8 @@ Steps 1 to 5 are independent. Each can be one pull request.
 
 ## Tool annotations
 
-**What the code has.** 35 tools. 18 have no hint. 2 have every hint (`inventor_start`, `inventor_use_release`).
-The others have 1 or 2 hints.
+**What the code has.** About half of the tools have no hint. Only `inventor_start` and `inventor_use_release` have
+every hint.
 
 **What the SDK does (2.0.0 source, `McpServerToolAttribute` and `DeriveOptions`).** Each hint has a nullable
 backing field. Only a hint that the attribute sets is copied. With no hint and no title, `ProtocolTool.Annotations`
@@ -105,7 +103,7 @@ iLogic rules again.
 ## Tool error flag
 
 **What the code has.** `SafeAsync` catches `InventorBridgeException` and returns `{ error, message, detail }`.
-But about 40 other places return an `error` object with no exception: argument checks before `SafeAsync`
+But many other places return an `error` object with no exception: argument checks before `SafeAsync`
 (`invalid-arguments`), results inside a `SafeAsync` lambda (`anchor-not-unique`, `rule-changed`,
 `target-exists`), `UnlessBlockedAsync`, every result of `inventor_start`, `inventor_skill`, and
 `RunJsonSnippetAsync`, which turns a snippet that threw into an `execution-failed` element. A snippet that threw
@@ -171,9 +169,6 @@ names the file in the result.
 | Claude Code | A warning above 10,000 tokens. Above 25,000 tokens (`MAX_MCP_OUTPUT_TOKENS`) or above 50,000 characters of text, the result is saved to a file and the model gets the path. The result is not refused | Claude Code documentation, "MCP output limits and warnings" |
 | Claude Code, error results | About 11,000 characters, then first 5,000 and last 5,000 | Same page |
 | Visual Studio Code, Claude Desktop, Visual Studio, Cursor | Not verified. No official number was found | |
-
-The research document counted two results "over the token limit": 106,000 characters and 50,000 characters. The
-second number is the 50,000 character threshold of Claude Code.
 
 **The numbers.** 40,000 characters for a result that succeeded: below the 50,000 of Claude Code, and about
 10,000 to 16,000 tokens. 10,000 characters for a result that failed. `MaxTreeCharacters` for
@@ -263,8 +258,8 @@ level.
 
 **The API (`inventor_api_lookup`).** `Application.ActiveEditDocument`: "the current in-place editing document".
 `Document.FullDocumentName`: "the full file name concatenated with the document name and is a unique identifier
-for the document". `FileManager.GetFullDocumentName(file, modelState)` builds one. The audit logs have 358
-snippets with `ActiveDocument`, 95 with `FullDocumentName`, and none with `ActiveEditDocument`.
+for the document". `FileManager.GetFullDocumentName(file, modelState)` builds one. In the audit logs, many snippets use
+`ActiveDocument`, fewer use `FullDocumentName`, and none use `ActiveEditDocument`.
 
 **One resolver, and where.** The task asks for "the same rules in the add-in and in the snippets, from one
 source". The options:
@@ -410,31 +405,31 @@ together.
 
 **The test from the architecture.** "Execution rather than a tool per operation": a tool for each operation is a
 catalog that never covers the API. The usage research found that the dedicated read tools are almost never
-called (ex. `inventor_parameters` 6 times against `inventor_eval_csharp` 444 times), and concluded that a better
-snippet tool helps more than more tools. The server has 35 tools. Visual Studio Code has a limit of 128 tools for
-one chat request, over all servers.
+called, against many calls of `inventor_eval_csharp`, and concluded that a better
+snippet tool helps more than more tools. Visual Studio Code has a limit of 128 tools for one chat request, over all
+servers.
 
-**Counts from the audit logs.** 4,437 C# snippets, of which 222 have a failed result line. A count is the number
-of snippets that match a text pattern. The snippets of the server's own tools are in the same log, and the
-prelude is part of each snippet that calls a helper, so each count is an upper limit.
+**How often each candidate occurs in the audit logs.** A match is a snippet with a text pattern. The snippets of
+the server's own tools are in the same log, and the prelude is part of each snippet that calls a helper, so each
+frequency is an upper limit.
 
-| Candidate | Snippets | Note |
+| Candidate | Frequency | Note |
 | --- | --- | --- |
-| Open a document | 2,615 | Mostly the prelude text. The helper `OpenOrReuseDocument` exists |
-| Find by name | 1,415 | Mostly loops of the composed tools |
-| Save | 436 | 27 in failed snippets |
-| Occurrence state | 163 | |
-| Representations and model states | 86 | |
-| Camera | 72 | Includes `inventor_export_sheet_image` |
-| Export to PDF or image | 46 | 7 in failed snippets, the highest failure share |
-| Place a component | 35 | |
-| Transactions | 20 | |
-| iPart and iAssembly tables | 9 | |
-| Selection | 8 | |
-| Materials and appearances | 5 | |
-| Document settings | 4 | |
-| iLogic event triggers | 1 | |
-| Delete a parameter or a property | 1 | |
+| Open a document | Very frequent | Mostly the prelude text. The helper `OpenOrReuseDocument` exists |
+| Find by name | Very frequent | Mostly loops of the composed tools |
+| Save | Frequent | Also in failed snippets |
+| Occurrence state | Frequent | |
+| Representations and model states | Occasional | |
+| Camera | Occasional | Includes `inventor_export_sheet_image` |
+| Export to PDF or image | Occasional | The highest share of failed snippets |
+| Place a component | Occasional | |
+| Transactions | Rare | |
+| iPart and iAssembly tables | Rare | |
+| Selection | Rare | |
+| Materials and appearances | Rare | |
+| Document settings | Rare | |
+| iLogic event triggers | Rare | |
+| Delete a parameter or a property | Rare | |
 
 **Verdict for each row.**
 
@@ -455,7 +450,7 @@ prelude is part of each snippet that calls a helper, so each count is an upper l
 **The state changed.**
 
 - The pull request that the task names (csharp-sdk#1864) was closed with no merge. The competing pull request
-	(#1856) was merged, and `ModelContextProtocol.Extensions.Skills` 2.4.0 was released on 2026-11-06.
+	(#1856) was merged, and `ModelContextProtocol.Extensions.Skills` 2.4.0 was released.
 - The package needs `ModelContextProtocol` 2.4.0 exactly. This repository uses 2.0.0.
 - The API is experimental (diagnostic `MCPEXP005`), so it can change with no major version.
 - The names differ from the task: `WithSkillsFromSubdirectories` and `WithSkillFromDirectory` (not
