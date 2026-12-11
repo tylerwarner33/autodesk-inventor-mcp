@@ -6,6 +6,13 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.4.1] - 2026-12-11
+
+### Changed
+- The README and the guides in `Docs/` are shorter. Each topic has one guide, and the other guides point to it. `Docs/Connecting-Clients.md` shows one JSON entry and a table of what is different for each client. ([PR #60](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/60))
+- `Docs/Architecture.md` keeps each decision and its reason. The measurements and the change history are in `Docs/Research/Architecture-Evidence.md`, and the plugin loop checks are in `Docs/Research/Plugin-Loop-Checks.md`. ([PR #60](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/60))
+- The research notes in `Docs/Research/` keep the facts and the decisions, with no dates, log counts or run times that a reader does not need. ([PR #60](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/60))
+
 ## [2.4.0] - 2026-12-10
 
 ### Added

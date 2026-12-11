@@ -1,117 +1,79 @@
 # Usage Findings and Knowledge Delivery
 
-Created: 2026-09-24
-
-Status: **research.** Real usage of the server from 2026-09-21 to 2026-09-24 found traps, missing tools and
-knowledge that does not reach the clients. This document records the findings, where each one should go, and how
-the Skills over MCP extension fits. The work that came from it is done. The checks of how the skills reach a
-client are in "Checks of the skill delivery" below. The rest is in `Docs/Tasks/Skills-Over-Mcp-Plan.md`.
+Status: **research.** Real usage of the server found traps, missing tools and knowledge that does not reach the
+clients. This document records the findings, where each one should go, and how the Skills over MCP extension fits.
+The work that came from it is done. The checks of how the skills reach a client are in "Checks of the skill delivery"
+below. The rest is in `Docs/Tasks/Skills-Over-Mcp-Plan.md`.
 
 ## Source of the findings
 
-- 758 Inventor tool calls in Claude Code sessions, in three repositories: this repository (180), a project that
-	edits an iLogic template library (345) and a plugin project that uses the plugin loop (232).
-- `%LOCALAPPDATA%\InventorMcp\executed-code.log`: 691 snippets (16, 264, 328 and 83 per day; 685 C#, 6 iLogic).
-	204 of them are the server's own snippets: 121 from `inventor_run_plugin` and 83 from `inventor_drawing_layout`.
-	So 487 were written by a model (median 15 lines, p90 49, max 245). 528 of the 691 ran with no target document,
-	because the snippet opens its own files.
-- `server-*.log` for 2026-09-23 and 2026-09-24 (322 `tools/call`), and `addin.log`.
-- The plugin project's own loop document, which was found accurate. It records the per case run times
-	(6 to 10 s with hidden documents).
+- Inventor tool calls in Claude Code sessions, in three repositories: this repository, a project that edits an iLogic
+	template library, and a plugin project that uses the plugin loop.
+- `%LOCALAPPDATA%\InventorMcp\executed-code.log`. Many snippets are the server's own (from `inventor_run_plugin` and
+	`inventor_drawing_layout`). The rest were written by a model, most of them short. Most snippets ran with no target
+	document, because the snippet opens its own files.
+- `server-*.log` and `addin.log`.
+- The plugin project's own loop document, which was found accurate.
 
 ### MCP clients
 
-Request lines in the server logs, by MCP client:
-
-| MCP client | Lines |
-| --- | --- |
-| Claude Code | 632 |
-| Visual Studio | 61 |
-| Claude Desktop chat (`claude-ai`) | 3 |
-| Claude Desktop agent mode | 3 |
-| Health probe | 3 |
+Most requests came from Claude Code, some from Visual Studio, and a few from Claude Desktop (chat and agent mode).
 
 ## What the usage shows
 
-1. **`inventor_eval_csharp` gets almost all the traffic.** Calls per tool:
-
-	| Tool | Calls |
-	| --- | --- |
-	| `inventor_eval_csharp` | 444 |
-	| `inventor_run_plugin` | 121 |
-	| `inventor_drawing_layout` | 85 |
-	| `inventor_api_lookup` | 44 |
-	| `inventor_session` | 27 |
-	| `inventor_documents` | 13 |
-	| `inventor_health` | 6 |
-	| `inventor_parameters` | 6 |
-	| `inventor_start` | 5 |
-	| `inventor_run_ilogic` | 3 |
-	| `inventor_assembly_tree` | 2 |
-	| `inventor_orientation` | 1 |
-
-	The dedicated read tools are almost never used. `inventor_parameters` already reports values in document units,
+1. **`inventor_eval_csharp` gets almost all the traffic.** `inventor_run_plugin`, `inventor_drawing_layout` and
+	`inventor_api_lookup` follow. The dedicated read tools (ex. `inventor_parameters`, `inventor_health`,
+	`inventor_assembly_tree`) are almost never used. `inventor_parameters` already reports values in document units,
 	but models converted by hand instead. So a better `inventor_eval_csharp` helps more than more text.
 
-2. **About 5 % of calls failed, and the same traps came back.** `inventor_api_lookup` ran 44 times for 487 snippets
-	written by a model, and usually only after a compile failed.
+2. **A small share of calls failed, and the same traps came back.** Models seldom called `inventor_api_lookup`, and
+	usually only after a compile failed.
 
 3. **Knowledge in `.agents/rules/` does not reach the users of the server.** The `get_Rules(Document)` trap is
 	documented in `inventor-interop.md`, but that file loads only for agents that work on this repository.
-	The sessions in the template library project hit the trap 6 more times.
+	The sessions in the template library project hit the trap again.
 
 4. **General Inventor facts were learned in one project, and stay there.** Examples: the `.ipj` library path lock,
 	file version forward compatibility, and the style library override. A session in another project cannot find
 	them.
 
 5. **iLogic triggers were the largest time cost.** The templates have a top level rule that lists many parameters
-	as triggers, so each parameter change runs the full rule chain again. The three longest calls:
-	- 314 s: `RunRule` of the top level rule on a template part.
-	- 556 s: a loop that copied 23 user parameters into a copy. Each `Expression` write ran the rule chain again.
-	- 633 s: `RunRule` of the top level rule and `Update2` on a part.
-
-	A single parameter write took 5 to 15 s, and 2 writes in one call took 38 s. One explicit run of the top level
-	rule takes about 5 s. `RulesOnEventsEnabled = false` did not help. `RulesEnabled = false` did: a write then took 19 ms.
+	as triggers, so each parameter change runs the full rule chain again. The longest calls were each several minutes:
+	a `RunRule` of the top level rule, and a loop that copied user parameters into a copy, where each `Expression`
+	write ran the rule chain again. A single parameter write took seconds. `RulesOnEventsEnabled = false` did not
+	help. `RulesEnabled = false` did: a write then took milliseconds.
 
 ### Durations from the server logs
 
-| Tool | Calls | Median | p90 | Max | Over 20 s |
-| --- | --- | --- | --- | --- | --- |
-| `inventor_eval_csharp` | 222 | 0.29 s | 7.0 s | 633.7 s | 6 (12 over 10 s) |
-| `inventor_run_plugin` | 21 | 12.8 s | 24.7 s | 44.6 s | 3 |
-| `inventor_drawing_layout` | 18 | 0.66 s | 1.0 s | 1.1 s | 0 |
-| `inventor_api_lookup` | 22 | 0.01 s | 0.36 s | 0.55 s | 0 |
-| `inventor_start` | 1 | 91 s | | | 1 |
+Most `inventor_eval_csharp` calls finish well under a second, but a few iLogic calls ran for minutes.
+`inventor_run_plugin` takes 10 to 45 s for each case. `inventor_drawing_layout` and `inventor_api_lookup` finish in
+about a second. No timeout fired. The "about 10 s" rule is not followed in practice for iLogic work. Some calls went to
+the client's background, and one of them waited in the queue behind another Claude Code session's work on the same
+Inventor. `inventor_start` took up to about 90 s.
 
-The other tools finish in under 3 s. No timeout fired. The "about 10 s" rule is not followed in practice for iLogic
-work. In the transcripts, 4 calls went to the client's background after more than 120 s. One of them waited in the
-queue behind another Claude Code session's work on the same Inventor. `inventor_start` took 34 s, 83 s and 92 s
-in three starts, and one `inventor_session` took 50 s while the user's own session was busy.
-
-What worked: 28 snippets had their own `Stopwatch` guard that stopped a loop after 8 s.
+What worked: snippets with their own `Stopwatch` guard that stopped a loop after some seconds.
 
 ### Failure classes
 
-| Class | Count | Example |
-| --- | --- | --- |
-| Wrong member or type name (compile) | about 32 | CS1061 on `Balloon.RangeBox`, `GeneralDimension.RangeBox`, `DimensionStyle.ExtensionLineGap`, `PartFeatures.CutFeatures`, `PartsListStyle.HeadingTextStyle`, `LeaderStyle.TextStyle`, `WorkPoint.Suppressed`, `Parameter.Driven`, `AllLeafOccurrences` on the definition; CS0117 on `kWorkFeatureCenterline`; CS0234 on `Microsoft.VisualBasic` |
-| Cast or type (compile) | about 11 | CS0019 `object / double` from `Parameter.Value`; CS0266 `MateConstraint` to `AssemblyConstraint`; `Style.Copy` returns `Style`; CS1002 on a top level `using var` |
-| iLogic through `dynamic` | 9 | `auto.Rules(doc)`; `get_Rules` or `GetRule` with a `PartDocument` argument; CS1061 on `object` when the automation object is not `dynamic` |
-| COM `E_FAIL` | 12 | Writes to a document that is not modifiable; `((Document)o.Definition.Document).FullFileName` on some occurrences; `XDirectionEntity` on a suppressed pattern; closing a referenced part before its parent |
-| COM `E_INVALIDARG` | 6 | Boolean `AddByExpression`; Content Center part through `Occurrences.Add`; unknown model state name in `AddWithOptions`; `Documents.Add` with a template that is open |
-| `NullReference`, `TargetInvocation`, `ArgumentOutOfRange` | 7 | Mostly on suppressed occurrences or features |
-| `inventor-not-running` | 8 | Inventor closed between turns |
-| No active document | 5 | `inventor_run_ilogic`, `inventor_orientation` |
-| `unsaved-changes` refusal | 3 | Opening a generated drawing marks it dirty, so the next call was refused until `allowUnsavedChanges` was passed |
-| Plugin signature mismatch | 1 | "No 'Run' overload matches" |
-| Globals cast across load contexts | 1 | During add-in development |
-| Call blocked by a modal dialog | 1 | iLogic "Security Alert" after a rule edit through the API |
-| Output over the token limit | 2 | `inventor_assembly_tree` at depth 3 gave 106 K characters; one snippet gave 50 K |
-| Noise in a successful result | 12 | CS8632 nullable warnings |
-| Main thread warning (over 20 s) | 9 | 3 of them on plugin runs that cannot be split |
+| Class | Example |
+| --- | --- |
+| Wrong member or type name (compile), the most common | CS1061 on `Balloon.RangeBox`, `GeneralDimension.RangeBox`, `DimensionStyle.ExtensionLineGap`, `PartFeatures.CutFeatures`, `PartsListStyle.HeadingTextStyle`, `LeaderStyle.TextStyle`, `WorkPoint.Suppressed`, `Parameter.Driven`, `AllLeafOccurrences` on the definition; CS0117 on `kWorkFeatureCenterline`; CS0234 on `Microsoft.VisualBasic` |
+| Cast or type (compile) | CS0019 `object / double` from `Parameter.Value`; CS0266 `MateConstraint` to `AssemblyConstraint`; `Style.Copy` returns `Style`; CS1002 on a top level `using var` |
+| iLogic through `dynamic` | `auto.Rules(doc)`; `get_Rules` or `GetRule` with a `PartDocument` argument; CS1061 on `object` when the automation object is not `dynamic` |
+| COM `E_FAIL` | Writes to a document that is not modifiable; `((Document)o.Definition.Document).FullFileName` on some occurrences; `XDirectionEntity` on a suppressed pattern; closing a referenced part before its parent |
+| COM `E_INVALIDARG` | Boolean `AddByExpression`; Content Center part through `Occurrences.Add`; unknown model state name in `AddWithOptions`; `Documents.Add` with a template that is open |
+| `NullReference`, `TargetInvocation`, `ArgumentOutOfRange` | Mostly on suppressed occurrences or features |
+| `inventor-not-running` | Inventor closed between turns |
+| No active document | `inventor_run_ilogic`, `inventor_orientation` |
+| `unsaved-changes` refusal | Opening a generated drawing marks it dirty, so the next call was refused until `allowUnsavedChanges` was passed |
+| Plugin signature mismatch | "No 'Run' overload matches" |
+| Globals cast across load contexts | During add-in development |
+| Call blocked by a modal dialog | iLogic "Security Alert" after a rule edit through the API |
+| Output over the token limit | `inventor_assembly_tree` at depth 3, and one snippet |
+| Noise in a successful result | CS8632 nullable warnings |
+| Main thread warning (over 20 s) | Some on plugin runs that cannot be split |
 
-81 pairs of consecutive snippets in `executed-code.log` are near copies (similarity over 0.8). Many are a fix and a
-resend:
+Many pairs of consecutive snippets in `executed-code.log` are near copies. Many are a fix and a resend:
 
 - `HolePlacementDefinition` to `SketchHolePlacementDefinition`
 - `GeneralDimension` to `LinearGeneralDimension`
@@ -120,18 +82,18 @@ resend:
 - `Parameter.Value` to `(double)p.Value`
 - `auto.Rules(doc)` to `auto.get_Rules(doc)`
 - `d.Style` through `InvokeMember` after `dynamic` failed
-- `Documents.Open` swapped with `ItemByName` 8 times, because the model did not know whether the file was open
+- `Documents.Open` swapped with `ItemByName` again and again, because the model did not know whether the file was open
 
 The rest are the same snippet sent again for each case folder, which is a batching pattern.
 
 ### Other log facts
 
 - `addin.log` has no exceptions, HRESULTs or handler failures, because handler failures are not written there.
-- 466,356 of its lines are `Pipe accept failed: All pipe instances are busy`, all from 2026-09-23 13:29:13Z to
-	13:33:32Z (about 1,800 lines per second). That was the test with more than four connections, before the fix.
-- There are 23 bridge starts. Two have no `Bridge stopping` line, so Inventor terminated: 2026-09-22 15:49Z (the
-	Win32Exception 1816 crash in `inventor-interop.md`) and 2026-09-23 14:48Z.
-- 5 `The bridge connection dropped. Reconnecting once` warnings (`IOException`, "Pipe is broken"). Each came after
+- Most of its lines were `Pipe accept failed: All pipe instances are busy`, written in a few minutes during the test
+	with more than four connections, before the fix.
+- Two bridge starts have no `Bridge stopping` line, so Inventor terminated. One is the Win32Exception 1816 crash in
+	`inventor-interop.md`.
+- Some `The bridge connection dropped. Reconnecting once` warnings (`IOException`, "Pipe is broken"). Each came after
 	an Inventor restart, and each reconnected.
 - No `inventor-busy` result was seen.
 
@@ -140,97 +102,94 @@ The rest are the same snippet sent again for each case folder, which is a batchi
 ### 1. Tool changes
 
 These have the highest value, because they work for every model. Text does not reach a model that never calls the
-tool (see the Visual Studio GPT-5.3-Codex result in `Docs/Architecture.md`, "The modeling rules travel in the
-initialize response").
+tool (see the Visual Studio GPT-5.3-Codex result in `Docs/Research/Architecture-Evidence.md`, "The modeling rules
+travel in the initialize response").
 
 Ordered by value.
 
-1. **`inventor_eval_csharp` helpers in the script globals.** The recurring idioms in the 487 model snippets:
-	- `Documents.Open` 206 times (143 invisible), `ItemByName` 140, `FullFileName` loops 128, `Close` 138,
-		`CloseAll(false)` 28. Add a helper that opens a document by path, or reuses the open copy, and remembers
-		whether the snippet opened it. The `documentName` input of the tools works only for documents that are
-		already open.
-	- The iLogic add-in GUID written out 81 times, `get_Rules` or `GetRule` 63, `RunRule` 31, rule `Text` edits 23.
-		Add an iLogic helper that takes any document type and does the `(Document)` cast.
-	- A manual `/ 2.54` 154 times, against `ConvertUnits` 6 times. Add `In(cm)`, `Mm(cm)` and their inverses.
-	- Existence checks for user parameters 44 times (`try { ups[n] } catch`). Add a `TryGet` helper.
-	- `StringBuilder` 225, `try`/`catch` 132, `Stopwatch` 39, `dynamic` 110. A small output and time guard helper
+1. **`inventor_eval_csharp` helpers in the script globals.** The recurring idioms in the model snippets:
+	- `Documents.Open` (mostly invisible), `ItemByName`, `FullFileName` loops, `Close` and `CloseAll(false)`. Add a
+		helper that opens a document by path, or reuses the open copy, and remembers whether the snippet opened it. The
+		`documentName` input of the tools works only for documents that are already open.
+	- The iLogic add-in GUID written out, `get_Rules` or `GetRule`, `RunRule`, and rule `Text` edits. Add an iLogic
+		helper that takes any document type and does the `(Document)` cast.
+	- A manual `/ 2.54` far more often than `ConvertUnits`. Add `In(cm)`, `Mm(cm)` and their inverses.
+	- Existence checks for user parameters (`try { ups[n] } catch`). Add a `TryGet` helper.
+	- `StringBuilder`, `try`/`catch`, `Stopwatch` and `dynamic` in many snippets. A small output and time guard helper
 		would shorten every snippet.
 	- Optionally, a way to reference a project's assemblies from a snippet. Today a model must build a scratch
 		entry point and call it through `inventor_run_plugin` to call project code.
 2. **Better errors from `inventor_eval_csharp`.**
 	- On CS1061, add the `inventor_api_lookup` near matches for that type to the diagnostics.
 	- On `E_FAIL` from a write, check `IsModifiable`, and report the active `.ipj` and its library paths. In one
-		session it took 4 calls to find that every `Expression` write failed because of the project.
-	- After a failed snippet, list the documents it created. Two failed snippets left a new unsaved assembly open.
+		session it took several calls to find that every `Expression` write failed because of the project.
+	- After a failed snippet, list the documents it created. Failed snippets left a new unsaved assembly open.
 	- Remove CS8632 nullable warnings from the diagnostics of a successful result.
 3. **iLogic tools.**
 	- `inventor_ilogic_rules`: list the rules of a document (name, active flag, length).
 	- `inventor_ilogic_rule_get`: read one rule, or write all rules to files.
 	- `inventor_ilogic_rule_set`: insert or replace at an anchor that must occur exactly once. It handles CRLF,
-		keeps a backup of the old text and returns a diff. Rule text was dumped and compared by hand 5 or more times.
+		keeps a backup of the old text and returns a diff. Rule text was often dumped and compared by hand.
 	- Let `inventor_run_ilogic` take a document path, and run a named rule with a timeout. It failed with no active
 		document, so the model stopped using it.
 	- A `suppressRules` option on `inventor_set_parameter`, `inventor_eval_csharp` and a bulk parameter write. It
 		sets `iLogicAutomation.RulesEnabled = false` for the batch and restores it in `finally`.
 4. **`inventor_session` reports more state.**
-	- The active `.ipj`, its workspace and its library paths (`DesignProjectManager` was read by hand 14 times).
-	- `IsModifiable` for each open document (`IsReadOnly` or `IsModifiable` was checked by hand 36 times).
+	- The active `.ipj`, its workspace and its library paths (`DesignProjectManager` was often read by hand).
+	- `IsModifiable` for each open document (often checked by hand).
 	- Whether a modal dialog is open, so a blocked call can be explained.
 5. **`inventor_parameters`.** Add an `add_or_update` option, so a model does not have to check that a user
 	parameter exists first.
-6. **Feature and geometry tools.** Snippets filtered health by hand 54 times, walked occurrences 47 times, read
-	`PatternElements` transforms 28 times, scanned cylindrical faces 28 times to prove that holes exist, and read
-	`RangeBox` 32 times.
+6. **Feature and geometry tools.** Snippets often filtered health by hand, walked occurrences, read
+	`PatternElements` transforms, scanned cylindrical faces to prove that holes exist, and read `RangeBox`.
 	- `inventor_features`: name, type, suppressed flag, health and, for a pattern, the count and spacing
 		expressions, the direction entity and the parent features.
 	- `inventor_pattern_elements`: the transform of each element.
 	- A geometry check that counts holes by radius and gives their positions, to verify a cut.
 7. **`inventor_run_plugin`.**
 	- Return the log lines that carry a warning or error marker, with a cap. Today it returns only the count and the
-		tail, so the model ran 24 separate greps on the log. Optionally accept a `logPattern`, because the model often
-		wanted other lines of the plugin's own log too.
-	- Do not add the main thread warning to a plugin run. A run cannot be split, and runs with a large export took
-		24 to 44 s.
-	- Report the time a call waited in the queue. Nine parallel calls ran one after the other, and the last result
-		came about 2 min later.
+		tail, so the model ran many separate greps on the log. Optionally accept a `logPattern`, because the model
+		often wanted other lines of the plugin's own log too.
+	- Do not add the main thread warning to a plugin run. A run cannot be split, and runs with a large export take
+		long.
+	- Report the time a call waited in the queue. Parallel calls ran one after the other, and the last result came
+		minutes later.
 	- Consider a `cases[]` batch mode.
 8. **`inventor_drawing_layout`.**
 	- Add checks for arrowhead to arrowhead spacing, arrowhead to another leader, and a leader tip that lands on a
-		component other than the one its balloon names. On one case it reported 0 issues, but the user found three
-		ambiguous balloons. The plugin's own log then measured 0.06 in between arrowheads, and 0.00 in from an
-		arrowhead to another component. The model had to render the PDF to find this.
+		component other than the one its balloon names. On one case it reported 0 issues, but the user found ambiguous
+		balloons, with arrowheads too close together and one on another component. The model had to render the PDF to
+		find this.
 	- Report the union of annotation extents for each view, and the gaps between view groups. The model measured a
-		spacing rule by hand in 9 snippets.
-	- Report the time to open the drawing. `elapsedMilliseconds` was 0.5 to 1 s, but the first result took 10 to
-		17 s on the wall clock. A drawing that was already open returned in 1.4 s.
+		spacing rule by hand in many snippets.
+	- Report the time to open the drawing. The first result took much longer on the wall clock than
+		`elapsedMilliseconds` showed. A drawing that was already open returned fast.
 9. **`inventor_health`.** Leave out features that are suppressed on purpose, or add `includeSuppressed`. One part
-	listed about 15.
+	listed many.
 10. **`inventor_assembly_tree`.** Add a summary mode or paging, and optionally iProperties and constraint health.
-	It was called only twice, and one call went over the token limit.
+	It was seldom called, and one call went over the token limit.
 11. **The `unsaved-changes` guard.** Opening a generated drawing marks it dirty, so the guard refused the next call.
 	Either document this, or do not count a document that is dirty only from an open or an update.
 12. **New tools.**
 	- `inventor_close_documents(under)`: close the documents under a folder in the correct order, with the close
-		order of `inventor_run_plugin`. `Documents.CloseAll` was called 14 times in one session. It closes the user's
-		documents too, and it still left 14 hidden case documents open. Later that session had more than 200 of the
+		order of `inventor_run_plugin`. `Documents.CloseAll` was called again and again in one session. It closes the
+		user's documents too, and it still left hidden case documents open. Later that session had hundreds of the
 		user's documents open with one assembly dirty. The model correctly asked the user before it closed anything.
 	- A batch file information reader: iProperties per model state, last saved version (Design Tracking pid 67),
-		model state names, work point and iMate names, for many paths with no need to keep them open. About 13
-		paged snippets did this by hand, and the model also read the saved version outside Inventor with a Python
-		library.
-	- `inventor_styles`, with a diff of two documents. A reflection dump for this wrote 8,800 lines per file.
+		model state names, work point and iMate names, for many paths with no need to keep them open. Paged snippets
+		did this by hand, and the model also read the saved version outside Inventor with a Python library.
+	- `inventor_styles`, with a diff of two documents. A reflection dump for this wrote thousands of lines per file.
 	- A test copy tool: copy a document tree with a new prefix and repoint its references. This was done by hand
-		6 times with `File.Copy`, clearing the read-only attribute, and `ReplaceReference`.
-	- A sheet to image export, so a drawing can be checked visually with no PDF renderer outside Inventor.
-		A Python PDF library was used 15 or more times for this, with a clip region at 220 to 600 dpi.
+		with `File.Copy`, clearing the read-only attribute, and `ReplaceReference`.
+	- A sheet to image export, so a drawing can be checked visually with no PDF renderer outside Inventor. A Python
+		PDF library was used for this many times.
 13. **Logging.**
 	- Record the outcome and the duration of each snippet in `executed-code.log`. Today it has only the time, the
 		tool and the document, not the calling client.
 	- `SafeAsync` returns errors as normal payloads, so every server log line says `IsError = false` and the logs
 		cannot count failures. Log the error code of the result.
-	- `retainedFileCountLimit: 7` counts one file per process. With many clients, most of 2026-09-23 and all of
-		2026-09-21 and 2026-09-22 were already deleted. Retain by day, not by file.
+	- `retainedFileCountLimit: 7` counts one file per process. With many clients, most days were already deleted.
+		Retain by day, not by file.
 	- Write handler failures to `addin.log`.
 
 ### 2. Server instruction additions
@@ -241,8 +200,8 @@ release, not one at a time.
 
 Proposed lines:
 
-- Changing a parameter can run iLogic rules again (ex. a top level rule that lists many parameters as triggers). To batch writes, set
-	`iLogicAutomation.RulesEnabled = false`, restore it in `finally`, then run the rule once.
+- Changing a parameter can run iLogic rules again (ex. a top level rule that lists many parameters as triggers). To
+	batch writes, set `iLogicAutomation.RulesEnabled = false`, restore it in `finally`, then run the rule once.
 	`RulesOnEventsEnabled` does not stop parameter change runs.
 - A write that fails with `E_FAIL` usually means the document is not modifiable. Check `IsModifiable` and the
 	active project: a file under an `.ipj` library path is read-only by design.
@@ -252,9 +211,9 @@ Proposed lines:
 	template was saved in a newer point release with no check, and it could no longer be used by the older
 	release that reads it.
 - Never answer a question dialog on the user's behalf, ex. an iLogic Security Alert. The server closes an
-	information dialog that has only `OK`, and gives its text in the result. Changed on 2026-09-25, see
-	`Docs/Research/Blocking-Dialog-Detection.md`, "Decision: close information dialogs, default on". Since
-	2026-10-05 `DialogSettings.json` sets the answer to each dialog type (`Docs/Dialog-Settings.md`).
+	information dialog that has only `OK`, and gives its text in the result. See
+	`Docs/Research/Blocking-Dialog-Detection.md`, "Decision: close information dialogs, default on".
+	`DialogSettings.json` sets the answer to each dialog type (`Docs/Dialog-Settings.md`).
 - Calls run one at a time on Inventor's main thread. A slow call can be another client's work.
 - `Parameter.Value` and some definition members (ex. `RectangularPatternFeatureDefinition.XCount`) are typed as
 	`object`. Cast them (ex. `((Parameter)d.XCount).Expression`).
@@ -285,7 +244,7 @@ This is longer material that a model needs only for some tasks. Each topic loads
 	- `Documents.Add` with a template that is open gives `E_INVALIDARG`. So does `AddWithOptions` with a model state
 		name that does not exist. Read the names first with `FileManager.GetModelStates`.
 - **ilogic**:
-	- Parameter change triggers, the measured times, and batching with `RulesEnabled`.
+	- Parameter change triggers, their cost, and batching with `RulesEnabled`.
 	- A rule without `Sub Main` cannot declare functions. In a rule with `Sub Main`, insert code inside it.
 	- Editing rule text through the API can make iLogic block the rule with a Security Alert on the next run.
 		The call then waits until the user clicks.
@@ -303,7 +262,7 @@ This is longer material that a model needs only for some tasks. Each topic loads
 	- A Content Center part does not insert by file path (`Occurrences.Add` gives `E_INVALIDARG`,
 		`AddByComponentDefinition` gives `E_FAIL`). Use the Content Center API.
 	- `MemberEditScope` is stored in each file, not in the session. A factory write with `kEditAllMembers`
-		overwrote 333 member Part Numbers in one part.
+		overwrote the Part Number of every member in one part.
 	- A file with only `[Primary]` has `IsModelStateMember` false and no `FactoryDocument`.
 	- Writes to a member document are allowed, and `SaveAs` on an assembly also saves the changed member parts.
 	- A STEP file wraps long `PRODUCT(...)` lines. A regular expression over the text must allow new lines.
@@ -336,10 +295,9 @@ These are procedures of several steps that worked well. Each one is a candidate 
 	visibly for the user's review and check-in. Never check files in or out of Vault for the user.
 - **iLogic rule edit.** Back up the rule text, use anchors that must match exactly once, stop if they do not,
 	compare the text before and after, then run the rule once with triggers off.
-- **Plugin loop cycle.** Edit, build the project the loop loads (2 to 5 s), check the build time stamp, one
-	`inventor_run_plugin` per case (6 to 16 s, or 24 to 44 s with a large export), `inventor_drawing_layout` on every
-	case, then a visual check of the output. There were no client timeouts and no stale DLL runs.
-	`Docs/Plugin-Development-Loop.md` already has most of this.
+- **Plugin loop cycle.** Edit, build the project the loop loads, check the build time stamp, one
+	`inventor_run_plugin` per case, `inventor_drawing_layout` on every case, then a visual check of the output. There
+	were no client timeouts and no stale DLL runs. `Docs/Plugin-Development-Loop.md` already has most of this.
 - **Read back after a failed write.** Read the state before a retry, because a failed call can still change the
 	model.
 - **Split long work.** One parameter per call, a `Stopwatch` guard in each loop, and paging with `Skip` and `Take`
@@ -380,14 +338,16 @@ conventions, its deployment settings, the defects in its CAD content, and the st
 	which are tool neutral and not in the automatically loaded `.claude/rules/`).
 - `Docs/` is for permanent documentation. `Docs/Research/` keeps the evidence that tasks and decisions come from.
 	`Docs/Tasks/` is for action items and is deleted when done.
-- Code remarks say what a change needs, plus a pointer. Dates, measurements and history go in `Docs/` or the rules.
+- Code remarks say what a change needs, plus a pointer. Measurements and history go in `Docs/` or the rules.
 - Nothing specific to one client project goes in this repository.
 - Paths use variables such as `%LOCALAPPDATA%`, not a user's own path.
 - Client configuration is one machine wide entry per client, not a file per repository.
 
 ## Current server surface
 
-- 18 tools, in `Source/InventorMcp.Server/McpTools/` (`InventorTool.cs` holds `SafeAsync` and the 20 s warning).
+The surface when this research was done:
+
+- The tools, in `Source/InventorMcp.Server/McpTools/` (`InventorTool.cs` holds `SafeAsync` and the 20 s warning).
 - **No MCP prompts and no MCP resources.** `Program.cs` registers only `WithStdioServerTransport()` and
 	`WithToolsFromAssembly()`.
 - `ServerInstructions.md` is an embedded resource. `Program.cs` reads it at start and sends it as
@@ -400,9 +360,8 @@ conventions, its deployment settings, the defects in its CAD content, and the st
 ### What it is
 
 [Skills over MCP](https://github.com/modelcontextprotocol/ext-skills) (`io.modelcontextprotocol/skills`,
-SEP-2640, final on 2026-09-13) lets a server publish skills in the
-[Agent Skills](https://agentskills.io) format. The source of truth is `specification/stable/skills.mdx` in that
-repository.
+SEP-2640, final) lets a server publish skills in the [Agent Skills](https://agentskills.io) format. The source of
+truth is `specification/stable/skills.mdx` in that repository.
 
 - **Format.** A skill is a directory with a `SKILL.md` that starts with `name` and `description` frontmatter, plus
 	any supporting files. The extension is only a transport binding: the file format belongs to the Agent Skills
@@ -457,27 +416,22 @@ The extension also replaces two ideas that came up before it was found: MCP prom
 ### Why it cannot be the only path yet
 
 - **No client of this server supports it.** The
-	[client matrix](https://modelcontextprotocol.io/extensions/client-matrix) lists no Skills support for
-	Claude Desktop, Claude (web) or Visual Studio Code with GitHub Copilot. Claude Code and Visual Studio are not
-	listed. The only support is partial: ChatGPT (a static import), fast-agent and MCP Inspector (verification).
-	A community fork of Visual Studio Code has a prototype. On 2026-11-09 the matrix still has an empty Skills cell
-	for Claude Code, Claude Desktop, Claude (web) and Visual Studio Code with GitHub Copilot, and does not list
-	Visual Studio.
-- **The C# SDK has it since v2.4.0 (2026-11-07).** The package `ModelContextProtocol.Extensions.Skills` is
-	experimental (`MCPEXP005`). The API that shipped is from csharp-sdk#1993, not from #1864:
+	[client matrix](https://modelcontextprotocol.io/extensions/client-matrix) has no Skills support for Claude Code,
+	Claude Desktop, Claude (web) or Visual Studio Code with GitHub Copilot, and does not list Visual Studio. The only
+	support is partial: ChatGPT (a static import), fast-agent and MCP Inspector (verification). A community fork of
+	Visual Studio Code has a prototype.
+- **The C# SDK has it since v2.4.0.** The package `ModelContextProtocol.Extensions.Skills` is experimental
+	(`MCPEXP005`). The API that shipped is from csharp-sdk#1993, not from #1864:
 	`McpServerSkillPackage.Create(files, options)` builds a skill from bytes, `WithSkillPackages` registers it, and
 	`WithSkillFromDirectory` and `WithSkillsFromSubdirectories` read from disk. `McpServerSkill.Create` only wraps a
-	listing entry. The server uses it from version 0.3.0. A check by hand on 2026-11-09 over stdio: the server
-	declares the extension and `resources`, `skills/list` gives the 11 skills with SHA-256 manifests, and
-	`resources/read` gives each `SKILL.md`. The SDK does not accept the protocol version `2026-07-28` through the
-	`initialize` handshake (it gives error -32022 with `2025-11-25` as the newest), so a client that uses
-	`initialize` negotiates `2025-11-25` and still gets the skills. The text before v2.4.0 follows.
+	listing entry. The server uses it from version 0.3.0. A check by hand over stdio: the server declares the extension
+	and `resources`, `skills/list` gives each skill with a SHA-256 manifest, and `resources/read` gives each
+	`SKILL.md`. The SDK does not accept the protocol version `2026-07-28` through the `initialize` handshake (it gives
+	error -32022 with `2025-11-25` as the newest), so a client that uses `initialize` negotiates `2025-11-25` and still
+	gets the skills.
 - **Before v2.4.0, the C# SDK had no release with it.** [csharp-sdk#1864](https://github.com/modelcontextprotocol/csharp-sdk/pull/1864)
-	adds a separate package, `ModelContextProtocol.Extensions.Skills`, beside `Extensions.Apps` and
-	`Extensions.Tasks`. It has `WithSkillsFromDirectory(path)`, which serves every skill folder under a path, and
-	`McpServerSkill.CreateFromDirectory` and `McpServerSkill.Create`, which compute the manifest from the bytes they
-	serve. It also has a client API and gates by protocol version. It was open on 2026-09-24, with a competing pull
-	request (#1856).
+	proposed a separate package, `ModelContextProtocol.Extensions.Skills`, beside `Extensions.Apps` and
+	`Extensions.Tasks`, with a competing pull request (#1856).
 - **Approval per skill adds a step for the user.** That is correct for content from outside, but a trap such as
 	"never call `CloseAll`" must apply before the user approves anything. So those traps stay in the server
 	instructions.
@@ -491,8 +445,8 @@ extension.
 	frontmatter. Embed the folder in the package, as `ServerInstructions.md` is today.
 2. Serve it today through one small tool (ex. `inventor_skill` with `list` and `read`). Every client supports
 	tools. Add one line to `ServerInstructions.md` that names the skills and says when to read each one.
-3. When #1864 (or its replacement) is released, add `WithSkillsFromDirectory` over the same folder. Keep the tool
-	until the clients the team uses are on the matrix, then remove it.
+3. When the SDK releases the extension, serve the same folder through it. Keep the tool until the clients the team
+	uses are on the matrix, then remove it.
 4. Keep the tool changes in section 1 as the first priority. They prevent errors, and the skills only explain them.
 
 A Claude Code plugin with the same `SKILL.md` files is a third route, but it reaches only Claude Code, and the
@@ -500,39 +454,39 @@ team also uses Claude Desktop, Visual Studio and Visual Studio Code.
 
 ## Checks of the skill delivery
 
-On 2026-09-25, headless Claude Code 2.1.282 sessions started outside this repository, so no repository rule loaded:
+Headless Claude Code sessions started outside this repository, so no repository rule loaded:
 
 - A snippet task (list the text and boolean parameters of a part), with only the list of skills in the
-	instructions: no skill was read, and it took 3 snippets, the first with the trap that `interop` describes.
+	instructions: no skill was read, and it took several snippets, the first with the trap that `interop` describes.
 - The same task after the instructions said to read `interop` before the first snippet, and the tool description
-	said so too: it read `interop`, then needed 2 snippets, because a returned `List` came back as its type name.
-	After the description said to return a string: `interop`, then 1 snippet, with the correct answer (11).
+	said so too: it read `interop`, then needed a second snippet, because a returned `List` came back as its type
+	name. After the description said to return a string: `interop`, then one snippet, with the correct answer.
 - A task to plan a rule edit, with no change allowed: it planned from the tool descriptions and read no skill.
 - A task to do the rule edit on a test copy, after the description of `inventor_ilogic_rule_set` named its skill:
 	it read `ilogic-rule-edit` first, then followed its steps (session, read, anchored change with backup and diff,
 	read back).
 
-The same day, by the user, with the same task on a master part (read only, rules off):
+By the user, with the same task on a master part (read only, rules off):
 
 - Claude Desktop, Opus 5.5: "The tool description says to read the interop skill first, so I'll load it." Then
-	one snippet with `GetTypeFromString(p.get_Units())`, and the correct 11 parameters.
-- Visual Studio, Copilot with Claude Sonnet 5: the correct 11 parameters, but no `inventor_skill` call was visible,
+	one snippet with `GetTypeFromString(p.get_Units())`, and the correct parameters.
+- Visual Studio, Copilot with Claude Sonnet 5: the correct parameters, but no `inventor_skill` call was visible,
 	and it compared the unit text to "Boolean" and "Text". After a restart of the server connection, Visual Studio
 	asked to trust the server again and listed the added tools as the change.
 
-On 2026-11-09, MCP Inspector 2.14.0 (`npx @modelcontextprotocol/inspector --cli`) against the Debug build of the
-server, version 0.3.0, with Inventor closed:
+MCP Inspector (`npx @modelcontextprotocol/inspector --cli`) against the Debug build of the server, with Inventor
+closed:
 
-- `--method skills/list --verify --require-digests`: exit code 0, "Verified 11 skills and 11 files: no conformance
-	errors." Each skill had no conformance finding and no frontmatter finding, and its `SKILL.md` had the status
-	`verified` (size and SHA-256 digest).
+- `--method skills/list --verify --require-digests`: exit code 0, with no conformance errors. Each skill had no
+	conformance finding and no frontmatter finding, and its `SKILL.md` had the status `verified` (size and SHA-256
+	digest).
 - `--method initialize`: protocol version `2025-11-25`, the capabilities `logging`, `resources` and `tools`, and
 	the extension `io.modelcontextprotocol/skills`.
-- `--method resources/list`: the 11 `SKILL.md` files, each with its name, its description and `text/markdown`. So a
-	client with resource support shows the skills also when it does not support the extension.
-- `--method tools/list --strict`: 0 errors and 62 warnings across 29 tools. Each warning is a `type` that is an
-	array (ex. `["string","null"]`), which the SDK writes for an optional parameter with the default `null`. It is
-	legal JSON Schema, but a client that maps the schema to a dialect with one `type` can refuse it.
+- `--method resources/list`: each `SKILL.md` file, with its name, its description and `text/markdown`. So a client
+	with resource support shows the skills also when it does not support the extension.
+- `--method tools/list --strict`: 0 errors, and a warning for each `type` that is an array (ex. `["string","null"]`),
+	which the SDK writes for an optional parameter with the default `null`. It is legal JSON Schema, but a client that
+	maps the schema to a dialect with one `type` can refuse it.
 
 ## Where the results go
 

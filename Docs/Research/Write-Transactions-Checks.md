@@ -1,7 +1,6 @@
 # Write Transactions: Live Checks
 
-Run: 2026-11-16, Autodesk Inventor 2025.4 (build 294407000), a project in Vault mode. Each check used a new part that
-was never saved, and the checks of a document that is not active used two more new parts.
+Run on Autodesk Inventor 2025.4, a project in Vault mode. Each check used a new part that was never saved.
 
 The result of each check decided the code of the parameter write tools. The decisions are in `Docs/Architecture.md`,
 "Parameter writes are one Undo step". The test of the same behavior is
@@ -29,8 +28,7 @@ parameters were read after each step.
 
 ## Checks run later by the live tests
 
-Run: 2026-11-17, Autodesk Inventor 2025 (the same build). The checks above did not do these two cases, so two live
-tests in `LiveTransactionTests.cs` do them. Both passed, with all 15 live tests of that build.
+The checks above did not do these two cases, so two live tests in `LiveTransactionTests.cs` do them. Both passed.
 
 | Check | Test | Result | Then |
 | --- | --- | --- | --- |

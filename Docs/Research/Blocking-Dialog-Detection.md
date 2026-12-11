@@ -1,7 +1,5 @@
 # Blocking Dialog Detection
 
-Created: 2026-09-24
-
 Status: **built.** A modal dialog in Inventor blocked the server during real use. A test from a separate
 process found the dialog, read all of its text, and found its buttons. This document records the test, the
 method, and the proposal that the server then got. It stays as the evidence for the dialog code. The design is in
@@ -34,7 +32,7 @@ dialogs, default on" (replaced by `DialogSettings.json`), and the appendix scrip
 
 ## The problem
 
-On 2026-09-24, one Claude Code session ran the iLogic rule `Drawing_Test` in `Test Drawing.idw`.
+One Claude Code session ran the iLogic rule `Drawing_Test` in `Test Drawing.idw`.
 Line 16 of the rule calls `RunExternalRuleWithArguments("External_Test", ...)`. iLogic did not find
 the external rule file, and it showed its modal error dialog:
 
@@ -50,15 +48,9 @@ so every tool call from every connected server waits until someone closes the di
 call does not return. The model sees only a timeout, and it cannot close the dialog with an Inventor tool.
 The user saw the dialog and told the model. The model did not find it on its own.
 
-Evidence in `%LOCALAPPDATA%\InventorMcp\executed-code.log`:
-
-| Time (UTC) | Entry |
-| --- | --- |
-| 2026-09-24 20:56:29 | `inventor_eval_csharp` opens a test copy of `Test Drawing.idw` in a Claude Code scratchpad folder. |
-| 2026-09-24 20:56:33 | `inventor_eval_csharp` gets the iLogic add-in's `Automation` object and calls `auto.RunRule(doc, "Drawing_Test")`. The dialog opens during this call. |
-| 2026-09-24 21:07:53 | The next call from that session. It reads `auto.FileOptions.ExternalRuleDirectories` and the active project. |
-
-So the session was blocked for approximately 11 minutes, until the user closed the dialog by hand.
+The audit log (`executed-code.log`) shows the steps: `inventor_eval_csharp` opened a test copy of
+`Test Drawing.idw` in a scratch folder, then called `auto.RunRule(doc, "Drawing_Test")`, and the dialog opened during
+that call. The next call from that session came only after the user closed the dialog by hand, many minutes later.
 The drawing was a copy outside the project workspace, so the external rule was not in a folder that iLogic searched.
 
 ## Test results
@@ -146,10 +138,10 @@ was added later, after a real example was read, with a setting for its answer. S
 
 #### Decision: close information dialogs, default on
 
-Replaced on 2026-10-05: `DialogSettings.json` now sets the answer to each dialog type, and the environment
-variables apply over it. See `Docs/Dialog-Settings.md`.
+Replaced later: `DialogSettings.json` now sets the answer to each dialog type, and the environment variables apply
+over it. See `Docs/Dialog-Settings.md`.
 
-Decided on 2026-09-25: the automatic close is on by default, and `INVENTORMCP_AUTOCLOSE_DIALOGS=false` turns it off.
+The decision was: the automatic close is on by default, and `INVENTORMCP_AUTOCLOSE_DIALOGS=false` turns it off.
 
 The usage research and its knowledge text say: "Never answer a dialog on the user's behalf, ex. an iLogic Security
 Alert. Tell the user and wait." The automatic close of an information dialog changes that rule. The change is small:
@@ -209,8 +201,6 @@ Do not close a dialog that asks a question (ex. Save changes?) without asking th
 
 ## Requirements for the server approach
 
-Examined in the source on 2026-09-25.
-
 ### No add-in change
 
 - The add-in already sends the request ID back in each response (`OperationDispatcher.cs`,
@@ -230,7 +220,7 @@ Examined in the source on 2026-09-25.
 
 The assembly attribute `SupportedOSPlatform("windows")` only controls the platform analyzer (CA1416). It does not
 add the Windows Desktop framework, so it does not give access to `System.Windows.Automation`.
-A framework reference does. Tested on 2026-09-25 with SDK 10.0.401:
+A framework reference does. Tested with SDK 10.0.401:
 
 | Project | Build | Pack as tool | Run with `dotnet tool exec` |
 | --- | --- | --- | --- |
@@ -243,27 +233,27 @@ The first project writes `Microsoft.WindowsDesktop.App` to its `runtimeconfig.js
 
 ### UI Automation without the Desktop Runtime
 
-Decision (2026-09-25): the server uses the NuGet package `Interop.UIAutomationClient`, not the WPF framework
+Decision: the server uses the NuGet package `Interop.UIAutomationClient`, not the WPF framework
 reference. Then a user needs no Desktop Runtime, and a later SDK check on framework references cannot break the
 tool package.
 
-The package, examined on 2026-09-25:
+The package, as examined:
 
 | Item | Result |
 | --- | --- |
 | Owner | NuGet account `Roemer` (Roman, Bern). He also wrote FlaUI, and `FlaUI.UIA3` depends on this package. |
-| Downloads | 4.3 million in total, 3.3 million of them for 10.19041.0. Most arrive through `FlaUI.UIA3` (4.6 million). |
-| Version | 10.19041.0, published 2020-07-17. It matches the Windows 10 2004 type library. The UI Automation COM API has not changed since then. |
+| Use | Widely used. Most downloads arrive through `FlaUI.UIA3`. |
+| Version | 10.19041.0, published in 2020. It matches the Windows 10 2004 type library. The UI Automation COM API has not changed since then. |
 | License | MIT |
 | Known vulnerabilities | None on nuget.org. `NuGetAuditMode` `all` reports none. |
 | Contents | `Interop.UIAutomationClient.dll` for `netstandard2.0` and others, a `build` `.targets` file, and `tools/install.ps1` |
-| Code in the assembly | None. 2096 methods, 0 with an IL body. The only assembly reference is `mscorlib`. It is a type library import, and it only declares the COM interfaces. |
+| Code in the assembly | None. No method has an IL body. The only assembly reference is `mscorlib`. It is a type library import, and it only declares the COM interfaces. |
 | `build/Interop.UIAutomationClient.targets` | Sets `EmbedInteropTypes` to false for its own assembly. Nothing else. |
 | `tools/install.ps1` | The same change for old `packages.config` projects in Visual Studio. `PackageReference` never runs it. |
 | Signature | The nuget.org repository signature. The package has no author signature, and the ID has no reserved prefix. |
 | Source repository | `github.com/Roemer/UIAutomation-Interop` did not answer during the check. |
 
-The test (2026-09-25, SDK 10.0.401): a `net10.0` project with `PackAsTool` and only this package, packed to a
+The test (SDK 10.0.401): a `net10.0` project with `PackAsTool` and only this package, packed to a
 local feed and run with `dotnet tool exec`. Its `runtimeconfig.json` names only `Microsoft.NETCore.App`. A second
 process showed each dialog. The tool found it with `EnumWindows`, read it with `CUIAutomation8.ElementFromHandle`
 and `FindAll(TreeScope_Descendants)`, and clicked `OK` with `IUIAutomationInvokePattern.Invoke()`. The fixture
@@ -333,16 +323,16 @@ dialogs with no Inventor, and the live test cases for this feature.
 
 ## Live test results
 
-Run on 2026-09-25 against Inventor Professional 2026.2 (Build 302298010), with the live level of
-`Tests/InventorMcp.Server.Tests`. The first two runs failed and found the problems below. After the fixes, two runs
-in a row passed all six live tests, and each dialog closed approximately 3.2 s after the call started.
+Run against Inventor Professional 2026.2, with the live level of `Tests/InventorMcp.Server.Tests`. The first runs
+failed and found the problems below. After the fixes, each live test passed, and each dialog closed a few seconds
+after the call started.
 
 | Test | Result after the fixes |
 | --- | --- |
 | iLogic error through `iLogicAutomation.RunRule` in a C# snippet (the path of the incident) | Closed with `OK`. The result has the dialog text. |
 | iLogic error through `inventor_run_ilogic` | Closed with `OK` |
 | WinForms message box with `OK`, owned by the main frame | Closed with `OK` |
-| Message box with `Yes` and `No` | Left open. `blocked-by-dialog` with `Visible buttons: Yes, No`. A second client read the block with no bridge call in less than 5 s. The next call after the question got its own response. |
+| Message box with `Yes` and `No` | Left open. `blocked-by-dialog` with `Visible buttons: Yes, No`. A second client read the block with no bridge call. The next call after the question got its own response. |
 | Two clients wait on one iLogic error | One click |
 | `INVENTORMCP_AUTOCLOSE_DIALOGS=false` | No click. `blocked-by-dialog`. |
 
@@ -354,11 +344,11 @@ Findings:
 	box. UI Automation reports the arrows as visible buttons (`Line up`, `Line down`, `Column left`,
 	`Column right`), with a `ScrollBar` parent. So "exactly one visible button" refused to close the dialog. The
 	server now skips the buttons of scroll bars and title bars.
-- **UI Automation can miss the `OK` button.** In the second run, a walk of the dialog from its own element did
+- **UI Automation can miss the `OK` button.** In one run, a walk of the dialog from its own element did
 	not return the DevExpress buttons: the pane that holds them (a child window) had no UI Automation children.
 	`EnumChildWindows` found them (`OK` visible, `Apply`, `Extra`, `Second`, `Cancel` hidden), and
 	`ElementFromHandle` of the `OK` window gave a Button with the ID
-	`ShowExceptionDialog_<title>.CommonButton_m_okButton` and the Invoke pattern. The first run had found the same
+	`ShowExceptionDialog_<title>.CommonButton_m_okButton` and the Invoke pattern. Another run had found the same
 	button through the dialog. The cause is not known. So the server now also reads each Win32 child window from its
 	own handle.
 - **The tree of a window holds the windows it owns.** The UI Automation tree of a dialog has the dialogs that it
@@ -373,14 +363,14 @@ Findings:
 - **The text of the "More Info" tab was readable** in the real dialog, from a tab that was not selected. So the
 	limit found with the fixture applies only to a plain WinForms tab that was never shown.
 
-The manual check of an iLogic Security Alert was done on 2026-10-05. See "The iLogic Security Alert".
+The manual check of an iLogic Security Alert is in "The iLogic Security Alert".
 
 ## The migration dialog
 
 A save of a file that an earlier release saved shows **Data Format Has Changed** ("The data format of the following
 files was migrated to the current release. Previous versions of Autodesk Inventor will not be able to open these
 files if they are saved. Continue with save?"), with `OK`, `Cancel`, `Help` and a list of the files. It opens even
-from a snippet, and it holds the main thread until a person answers. On 2026-09-25 one save held a call for 184 s.
+from a snippet, and it holds the main thread until a person answers, for minutes if nobody sees it.
 
 ### It is a decision, so the server clicks it only when the user turns that on
 
@@ -399,7 +389,7 @@ The catalog entry matches the title `Data Format Has Changed`, the class `#32770
 
 ### UI Automation finds no button in it
 
-Measured on 2026-09-25 on Inventor 2025.4 (Build 294407000), while a save of a 2024.3 part waited:
+Read on Inventor 2025.4, while a save of a 2024.3 part waited:
 
 | Read | Result |
 | --- | --- |
@@ -416,22 +406,21 @@ process without a message, the same as a title.
 | Click | Result |
 | --- | --- |
 | `BM_CLICK` sent to the `OK` button from a different process | Returned, but the dialog stayed open. The dialog was not in front. |
-| `WM_COMMAND` sent to the dialog, `wParam` = 1 (`IDOK`, `BN_CLICKED`), `lParam` = the `OK` button | Closed. Inventor unblocked and the save completed: pid 67 of the part went from 2024.3 (Build 283343000, 343) to 2025.4 (Build 294407000, 407). |
+| `WM_COMMAND` sent to the dialog, `wParam` = 1 (`IDOK`, `BN_CLICKED`), `lParam` = the `OK` button | Closed. Inventor unblocked and the save completed: pid 67 of the part went from 2024.3 to 2025.4. |
 
 The server sends the button's own control id as `WM_COMMAND`, through `SendMessageTimeout` with the read time limit,
 after the same checks as the UI Automation click: the mutex, the dialog still open, the same title, and exactly one
 visible, enabled button of that name.
 
 The live tests `MigrationDialogIsClosedWhenAccepted` and `MigrationDialogStaysOpenByDefault` repeat this through the
-server on a copy of a part that `INVENTORMCP_LIVE_OLD_RELEASE_PART` names. Both passed on 2026-09-25 on Inventor 2025.4,
-together with the six earlier live tests. The fixture has no dialog that hides its buttons from UI Automation, so the
+server on a copy of a part that `INVENTORMCP_LIVE_OLD_RELEASE_PART` names. Both passed on Inventor 2025.4, together
+with the earlier live tests. The fixture has no dialog that hides its buttons from UI Automation, so the
 desktop tests call the Win32 read and click directly on a real message box.
 
 ## The .NET error dialog
 
-On 2026-09-26 on Inventor 2025.4, an `inventor_set_parameters` call ran an assembly rule that failed. The server
-closed the iLogic error dialog with `OK` at 05:59:42.5. At 05:59:44.5 the next check found a second dialog, and the
-server log recorded it:
+On Inventor 2025.4, an `inventor_set_parameters` call ran an assembly rule that failed. The server closed the iLogic
+error dialog with `OK`, and the next check found a second dialog. The server log recorded it:
 
 | Field | Value |
 | --- | --- |
@@ -458,7 +447,7 @@ Not yet done: a live test. The fixture cannot show this dialog on demand in Inve
 
 ## The iLogic Security Alert
 
-Read on 2026-10-05 on Inventor 2027 (Build 310192000), Default project, through the server while an
+Read on Inventor 2027, Default project, through the server while an
 `inventor_eval_csharp` call ran `RunExternalRule` on a new, unsaved part. The external rule was a file in a
 temporary folder, not in a configured external rule folder. It read `Environment.UserName` and `MachineName`, opened
 `HKEY_CURRENT_USER\Software\Autodesk\Inventor` through `Microsoft.Win32.Registry`, listed the files of `%TEMP%`, wrote
@@ -470,8 +459,8 @@ one file there, and set a custom iProperty.
 | 2, with `AddReference "Microsoft.Win32.Registry"` | The **Security Alert** opened before any line of the rule ran. |
 | After "Run the rule" | A second dialog opened: the **iLogic Security Advisor**. |
 | After the Advisor's `OK`, with "Assume that this external rule is safe" | The rule ran: the iProperty and the file were written. |
-| 3, no change | No alert. 172 ms. |
-| 4, after one comment line was added to the rule | No alert. 313 ms. |
+| 3, no change | No alert. |
+| 4, after one comment line was added to the rule | No alert. |
 
 So iLogic checks a rule when it compiles it, and a rule that does not compile never shows the alert. That explains
 the earlier API edits that opened no alert: they added plain text only. An edit that adds only a comment keeps the
@@ -508,7 +497,7 @@ differ, and then it stays open until a real example is read.
 
 ## The Vault "Log In" dialog
 
-Read on Inventor 2026 on 2026-10-29, while Inventor started with the Vault add-in. It held the start until the user
+Read on Inventor 2026, while Inventor started with the Vault add-in. It held the start until the user
 answered it.
 
 - A WinForms window titled `Log In`. Its text has the fields `User Name:`, `Password:`, `Server:`, `Vault:` and
@@ -522,60 +511,38 @@ answered it.
 - The type is `vaultLogIn`: the title `Log In`, the WinForms class, and `Vault:` in the text. It accepts only
 	`"Ask"`, because a sign-in needs the user's password.
 
-A second start of 2026 on the same day, from the server log:
+Several starts of Inventor 2026, from the server log:
 
-| Time | Event |
-| --- | --- |
-| 0.0 s | The bridge connected, and `inventor_start` returned `started`. |
-| 2.7 s | `inventor_session` started. The check before the bridge call found no block. |
-| 6.0 s | The watchdog of the call found the main frame disabled and the dialog `vaultLogIn`, and stopped the call with `blocked-by-dialog`. |
+- **The dialog disables the main frame**, so the block check of the watchdog and the dialog tools works for it.
+- **The order is fixed: the add-in loads, then Inventor shows its main frame, then Vault shows the sign-in.** Each
+	start fits it. One start only seemed to show the dialog first: its add-in started the bridge later than the wait of
+	`inventor_start`, and the server of that time could not look for a dialog with no pipe. So the Vault dialog never
+	needs the process list path.
+- The dialog shows some seconds after the bridge connects. So the check before a call can miss it just after
+	`inventor_start`, and the call goes to Inventor while the dialog opens. The watchdog then stops the call with
+	`blocked-by-dialog`. In another start, the check before the call found the dialog, and the message said that the
+	call was not sent. A wait in `inventor_start` for a late dialog would make every start slower for a rare case, so
+	the server does not wait.
 
-- **The dialog disables the main frame**, because the watchdog uses the same check as the dialog tools, and that
-	check reports a block only for a disabled main frame. So the block check works for this dialog.
-- The dialog showed 3 to 6 s after the bridge connected.
-- So the check before a call can miss the dialog in the first seconds after `inventor_start`, and the call goes to
-	Inventor while the dialog opens. The watchdog then stops the call, as it did here. A wait in `inventor_start` for a
-	late dialog would make every start slower for a rare case, so the server does not wait.
-
-A third start, after a new connection of the client: `inventor_start` returned `started` (the bridge first), and
-`inventor_dialogs` at once found no block. The next `inventor_session` returned `blocked-by-dialog` with `vaultLogIn`, and the message said
-that the call was not sent: this time the check before the call found the dialog. The server left it open, and the
-user closed it.
-
-A fifth start, with the user's Vault server out of reach, so the dialog stayed open (the fourth is below):
-
-| Time | Event |
-| --- | --- |
-| 0.0 s | `inventor_start`. The wait polled the pipe and the process list. |
-| 7.7 s | The add-in started the bridge, and the server connected 20 ms later. |
-| 9.9 s | `inventor_dialogs`: no block, and no main frame visible yet. |
-| 13.8 s | `inventor_dialogs`: the main frame disabled, and the dialog `vaultLogIn`. |
-
-**The order is fixed: the add-in loads, then Inventor shows its main frame, then Vault shows the sign-in.** Each of
-the five starts fits it. The first start only seemed to show the dialog first. Its add-in started the bridge 1 min
-52 s after the start (`addin.log`), longer than the wait of `inventor_start` then (45 s). The 0.1.0 server could not
-look for a dialog with no pipe, and the dialog was first seen 6 s after the bridge connected. So the Vault dialog
-never needs the process list path.
-
-**A pipe of a closed Inventor.** The fourth start came after Inventor was closed while the server held its pipe. A
-client pipe stays connected after its host process ended, until a read or a write fails. So `inventor_start` took the
-dead pipe as the new bridge and returned `started` in 62 ms, without a wait, and `inventor_dialogs` examined the
-closed process. The server now checks that the host process still runs before it uses a pipe
+**A pipe of a closed Inventor.** One start came after Inventor was closed while the server held its pipe. A client
+pipe stays connected after its host process ended, until a read or a write fails. So `inventor_start` took the dead
+pipe as the new bridge and returned `started` at once, without a wait, and `inventor_dialogs` examined the closed
+process. The server now checks that the host process still runs before it uses a pipe
 (`BridgeClient.HasLiveConnection`).
 
 ## The Vault "Download progress" dialog
 
-Read on Inventor 2025.4 on 2026-11-20, from the server log. An `inventor_eval_csharp` snippet called
+Read on Inventor 2025.4, from the server log. An `inventor_eval_csharp` snippet called
 `DesignProject.Activate(true)` to switch to a project with a Vault workspace. The Vault add-in then started a workspace
 download inside the API call.
 
 ```
-A dialog blocks Inventor 9320: 'Download progress' (WinForm, not in the catalog,
+A dialog blocks Inventor <process id>: 'Download progress' (WinForm, not in the catalog,
 class WindowsForms10.Window.8.app.0.6fbc03_r3_ad1). Buttons: Cancel. Action: left open for a person.
 Text: Preparing Files
 ```
 
-- The call stopped with `blocked-by-dialog` after 3.1 s, at the first check of the watchdog.
+- The call stopped with `blocked-by-dialog` at the first check of the watchdog.
 - The dialog closed by itself when the download ended. An `inventor_session` with `waitSeconds` 45 then found no block,
 	and the project switch had completed.
 - **It is not a question, so neither a click nor "Ask" fits.** Its only button, Cancel, stops the download and can
@@ -595,8 +562,8 @@ Inventor 2025.4, a new process with no document open, the server from the local 
 
 | Step | Result |
 | --- | --- |
-| Switch to a project without a Vault download | 148 ms. No dialog. |
-| Switch to the project with the Vault workspace, as above | The call returned its result after 3.9 s, with the new project active. |
+| Switch to a project without a Vault download | No dialog. |
+| Switch to the project with the Vault workspace, as above | The call returned its result, with the new project active. |
 | `blockingDialogs` of that result | `Download progress`, type `vaultDownloadProgress`, buttons `Cancel`, action "waited on until it closes by itself". |
 | Server log | `'Download progress' (WinForm, vaultDownloadProgress, ...) Buttons: Cancel. Action: waited on until it closes by itself. Text: Reading Local Files` |
 
