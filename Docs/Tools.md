@@ -37,7 +37,7 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | `inventor_ilogic_rule_get` | Read one rule, or write every rule of a document to files |
 | `inventor_ilogic_rule_set` | Change a rule at a unique anchor, with a backup and a diff |
 | `inventor_api_lookup` | Search Autodesk's Inventor API documentation. Works with Inventor closed. |
-| `inventor_skill` | List or read the server's guides (skills) for a topic or a workflow. Works with Inventor closed. A client that supports the Skills over MCP extension gets the same skills at `skill://inventor/<name>/SKILL.md`. |
+| `inventor_skill` | List or read the server's guides (skills). Works with Inventor closed. The same skills are at `skill://inventor/<name>/SKILL.md` for a client that supports Skills over MCP. |
 | `inventor_orientation` | Resolve each ViewCube face to a world direction for the active document |
 | `inventor_run_plugin` | Run a method from a plugin's build output, loaded fresh each call, so a code change needs no restart |
 | `inventor_drawing_layout` | Measure a drawing's views, balloons, dimensions and tables, and report collisions |
@@ -50,66 +50,50 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 
 ## Executing code
 
-`inventor_eval_csharp` is the general purpose tool. It reaches every member of the Inventor API, so it covers
-everything the narrower tools do not, such as creating sketches, features, and geometry.
+`inventor_eval_csharp` runs a C# script (Roslyn) against the whole Inventor API, for work that no other tool does,
+ex. sketches, features and geometry. `Application` and `Document` are in scope, `System`, `System.Collections.Generic`,
+`System.Linq` and `Inventor` are imported, and `Log(...)` records a line for the caller. With no document open,
+`Document` is null and the snippet still runs.
 
-The snippet is Roslyn script code rather than a full class.
-`Application` and `Document` are in scope, `System`, `System.Collections.Generic`, `System.Linq` and `Inventor`
-are imported, and `Log(...)` records a line for the caller.
-`Document` is null when no document is open, and the snippet still runs, so it can create documents or run a
-plugin that opens its own. `inventor_run_ilogic` still needs a document, because an iLogic rule is attached to one.
-
-The same tool can run a plugin under development inside the live session, with no Inventor restart per change.
-`inventor_run_plugin` packages that loop as one call. See `Docs/Plugin-Development-Loop.md`.
-
-`inventor_api_lookup` answers what a member is called and what it takes, before a snippet is written.
-It reads the documentation file of the interop package, so it needs no Inventor session.
+`inventor_api_lookup` finds a member and its arguments before a snippet is written. `inventor_run_plugin` runs a
+plugin under development with no Inventor restart (`Docs/Plugin-Development-Loop.md`).
 
 <details>
 <summary><b>Safeguards</b> (arbitrary execution inside a CAD process is bounded)</summary>
 
-- Every snippet is appended to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
-	target document, the client and the SHA-256 of the code. The code is written in full the first time, and a later
-	entry of the same code has only its SHA-256, so the server's own snippets do not hide the snippets of a model.
-- Execution is refused when the document has unsaved changes, unless `allowUnsavedChanges` is passed.
-	Unsaved work cannot be recovered if a snippet damages it.
-- Roslyn loads on first use only, so a read-only session never pays for it inside Inventor's process.
-- A snippet is compiled on the thread of the bridge, not on Inventor's main thread, and the add-in keeps the 64
-	compiled snippets that were used most recently. So Inventor stays responsive during a compile, and a tool that
-	sends the same snippet again does not compile it again.
-- Execution runs inside a `SilentOperationScope`, so a dialog cannot stall the dispatcher.
-- A result of more than 40,000 characters of JSON text (10,000 for a result that failed) keeps the start and the end
-	of its output and its return value. A marker line says how much was left out, and names a file with the full
-	text. The result then has `outputTruncated`, `returnValueTruncated` and `fullTextFile`.
+- Each snippet goes to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
+	document, the client and the SHA-256 of the code. The code is written in full only the first time.
+- A snippet does not run on a document with unsaved changes, unless `allowUnsavedChanges` is passed.
+- Roslyn loads on first use. A snippet compiles on the bridge thread, not on Inventor's main thread, and the add-in
+	keeps the 64 most recent compiled snippets.
+- A snippet runs inside a `SilentOperationScope`, so a dialog cannot stall the dispatcher.
+- A result over 40,000 characters (10,000 for a failure) keeps the start and the end, and names a file with the full
+	text (`fullTextFile`).
 
-A snippet that throws is reported as a result, with its exception type and message, rather than failing the call.
-Compiler errors come back as diagnostics. Each result that reports a failure has `isError` set, so a client can show
-and count it.
+A snippet that throws, or does not compile, returns the exception or the diagnostics with `isError` set.
 
 </details>
 
 ## Limit what a model can do
 
-Each tool tells the client what it can change: a tool that only reads has `readOnlyHint`, and a tool that writes has
-`destructiveHint`. A client uses these hints to decide when to ask you. Two environment variables in the `env` of
-the MCP entry add limits that a model cannot change, because the server reads them one time, at start:
+Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. Two variables in the
+`env` of the MCP entry add limits that a model cannot change, because the server reads them only at start:
 
 | Variable | Value | Effect |
 | --- | --- | --- |
 | `INVENTORMCP_TOOLS` | `read-only` | The server offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. The default is `all`. |
 | `INVENTORMCP_CONFIRM_RISKY_CALLS` | `true` | The client asks you before `inventor_dialog_click`, before `inventor_close_documents`, before `inventor_stop`, and before each call with `allowUnsavedChanges`. If you decline, or if the client cannot show a question, the call does not run. The default is `false`. |
 
-A value that the server does not know selects the stricter setting, and the server log has a warning.
+An unknown value selects the stricter setting, and the server log has a warning.
 
-The read-only tool set is a limit on what a model can ask for. It is not a sandbox: a read-only tool still runs the
-server's own snippet in Inventor, and the server still answers the dialogs that the dialog settings permit (`Docs/Dialog-Settings.md`).
-`SECURITY.md` says what the server protects, and what it does not.
+The read-only tool set is not a sandbox: a read-only tool still runs the server's own snippet in Inventor, and the
+server still answers the dialogs that `Docs/Dialog-Settings.md` permits. See `SECURITY.md`.
 
 ## Units and parameter kinds
 
-Inventor stores every length in centimeters and every angle in radians, whatever a document displays.
-Parameter results therefore carry `internalValue` in those units alongside `expression` and `displayValue`.
+A number with no unit is in centimeters and radians in the API, in the document's units in iLogic `Parameter()`, and
+in the parameter's units in an expression. A parameter result has `internalValue` (centimeters and radians),
+`expression` and `displayValue`.
 
-Not every parameter is numeric.
-Each one reports a `valueKind` of `Numeric`, `Text`, `Boolean`, or `Unknown`, because a write uses a different accessor for each.
-A text parameter has no internal value, and its expression is returned with the surrounding quotation marks removed.
+`valueKind` is `Numeric`, `Text`, `Boolean` or `Unknown`, because each kind is written differently. A text parameter
+has no internal value, and its expression has no quotation marks.
