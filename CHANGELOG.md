@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.4.2] - 2026-12-14
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.350 to 3.0.355. ([PR #61](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/61))
+- Update the NuGet package `OpenTelemetry.Exporter.OpenTelemetryProtocol` from 1.21.0 to 1.22.0. ([PR #61](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/61))
+- Update the NuGet package `OpenTelemetry.Extensions.Hosting` from 1.21.0 to 1.22.0. ([PR #61](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/61))
+- Update the NuGet package `Roslynator.Analyzers` from 5.0.1 to 5.1.0. ([PR #61](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/61))
+
 ## [2.4.1] - 2026-12-11
 
 ### Changed
