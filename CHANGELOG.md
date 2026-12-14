@@ -9,10 +9,10 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.4.3] - 2026-12-14
 
 ### Changed
-- With telemetry on, the server no longer reads the OpenTelemetry variables for one signal (ex. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). Use the variables in `Docs/Telemetry.md` (ex. `OTEL_EXPORTER_OTLP_ENDPOINT`), which apply to the traces and the metrics.
+- With telemetry on, the server no longer reads the OpenTelemetry variables for one signal (ex. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). Use the variables in `Docs/Telemetry.md` (ex. `OTEL_EXPORTER_OTLP_ENDPOINT`), which apply to the traces and the metrics. ([PR #62](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/62))
 
 ### Security
-- With telemetry on, the server sends traces and metrics only, as `Docs/Telemetry.md` says. Before, it also sent its log lines to the OTLP endpoint, and a log line can hold a path, a dialog text or text from the client. The Collector in `Tools/Telemetry` has no logs pipeline, so it kept none of them. Telemetry is off by default.
+- With telemetry on, the server sends traces and metrics only, as `Docs/Telemetry.md` says. Before, it also sent its log lines to the OTLP endpoint, and a log line can hold a path, a dialog text or text from the client. The Collector in `Tools/Telemetry` has no logs pipeline, so it kept none of them. Telemetry is off by default. ([PR #62](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/62))
 
 ## [2.4.2] - 2026-12-14
 
