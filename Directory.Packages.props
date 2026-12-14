@@ -11,8 +11,8 @@
 		<!-- Keep it the version of ModelContextProtocol: the add-in uses Core, the server uses the full package. -->
 		<PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
 		<PackageVersion Include="ModelContextProtocol.Extensions.Skills" Version="2.4.1" />
-		<PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-		<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+		<PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+		<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
 		<PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
 		<PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
 		<!-- The .NET 8 build of the add-in only. See InventorMcp.AddIn.csproj. -->
@@ -26,8 +26,8 @@
 		which matters for the add-in loader. xunit.v3 brings xunit.analyzers itself.
 	-->
 	<ItemGroup>
-		<GlobalPackageReference Include="Meziantou.Analyzer" Version="3.0.350" />
-		<GlobalPackageReference Include="Roslynator.Analyzers" Version="5.0.1" />
+		<GlobalPackageReference Include="Meziantou.Analyzer" Version="3.0.355" />
+		<GlobalPackageReference Include="Roslynator.Analyzers" Version="5.1.0" />
 		<GlobalPackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
 	</ItemGroup>
 
