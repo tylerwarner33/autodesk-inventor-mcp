@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.4.3] - 2026-12-14
+
+### Changed
+- With telemetry on, the server no longer reads the OpenTelemetry variables for one signal (ex. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). Use the variables in `Docs/Telemetry.md` (ex. `OTEL_EXPORTER_OTLP_ENDPOINT`), which apply to the traces and the metrics.
+
+### Security
+- With telemetry on, the server sends traces and metrics only, as `Docs/Telemetry.md` says. Before, it also sent its log lines to the OTLP endpoint, and a log line can hold a path, a dialog text or text from the client. The Collector in `Tools/Telemetry` has no logs pipeline, so it kept none of them. Telemetry is off by default.
+
 ## [2.4.2] - 2026-12-14
 
 ### Changed

@@ -42,7 +42,7 @@ internal static class TelemetryRegistration
 	public static readonly TimeSpan DefaultExportTimeout = TimeSpan.FromMilliseconds(500);
 
 	/// <summary>
-	/// 	Adds the SDK, with the server's sources and meter only, the allowlist, and the OTLP exporter.
+	/// 	Adds the SDK, with the server's sources and meter only, the allowlist, and an OTLP exporter for the traces and the metrics.
 	/// </summary>
 	/// <param name="builder">
 	/// 	The host builder.
@@ -56,6 +56,8 @@ internal static class TelemetryRegistration
 
 		// Each source and meter is named, never "*", so a source of another package cannot export a value that the
 		// allowlist did not plan for. No host or process resource detector: they send the machine and the user name.
+		// The exporter is added to each signal, never with UseOtlpExporter(): that turns on the logs too, and a log line can
+		// hold a path or a dialog text.
 		_ = builder.Services.AddOpenTelemetry()
 			.ConfigureResource(static resource => resource.AddService(
 				ServerTelemetry.Name,
@@ -63,7 +65,9 @@ internal static class TelemetryRegistration
 				autoGenerateServiceInstanceId: true))
 			.WithTracing(static tracing => tracing
 				.AddSource(ServerTelemetry.Name, ServerTelemetry.LibrarySourceName)
-				.AddProcessor(new AllowlistProcessor()))
+				.AddProcessor(new AllowlistProcessor())
+				// After the allowlist: the processors run in this order, and the exporter must get the span without its other tags.
+				.AddOtlpExporter())
 			// Not the meter of the MCP library: its metrics have the tool and the method name as the client wrote them, and a
 			// view cannot change a value. inventor.tool.duration gives the same durations.
 			.WithMetrics(static metrics => metrics
@@ -71,8 +75,8 @@ internal static class TelemetryRegistration
 				// A measurement inside a span keeps its trace ID, so a point on a duration panel opens its trace. The
 				// SDK's default records none.
 				.SetExemplarFilter(ExemplarFilterType.TraceBased)
-				.AddView(MetricView))
-			.UseOtlpExporter();
+				.AddView(MetricView)
+				.AddOtlpExporter());
 	}
 
 	private static void SetDefault(IConfigurationManager configuration, string variable, TimeSpan value)

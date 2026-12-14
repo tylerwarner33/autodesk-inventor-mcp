@@ -194,6 +194,12 @@ end of each line, and Tempo finds the trace by that ID.
 start writes the path of the user's dialog settings. So the server exports no log. The trace ID in the file log links
 a line to its trace.
 
+`UseOtlpExporter()` turns on the logs, the metrics and the traces, also with no `WithLogging()`: it registers an
+`OpenTelemetryLoggerProvider`. With it, a local OTLP/HTTP receiver got `/v1/logs` requests, with the content root path
+of the host and text that the client wrote. With `AddOtlpExporter()` on the traces and on the metrics, the receiver got
+`/v1/traces` and `/v1/metrics` only. The cost: `AddOtlpExporter()` does not read the variables for one signal (ex.
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). `TelemetryRegistrationTests` fails when a logger provider is registered.
+
 ### Claude Code sends no `traceparent` to a stdio server
 
 With `CLAUDE_CODE_ENABLE_TELEMETRY=1`, `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` and `OTEL_TRACES_EXPORTER=otlp`, an

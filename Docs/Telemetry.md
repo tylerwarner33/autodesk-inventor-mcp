@@ -51,6 +51,7 @@ Set the standard OpenTelemetry variables in the `env` of the server's entry in e
 | `OTEL_METRIC_EXPORT_INTERVAL` | 10000 ms, set by the server | The time between metric exports. A client can end the server with no warning, and the data since the last export is lost. |
 | `OTEL_RESOURCE_ATTRIBUTES` | Not set | Your own resource attributes (ex. a team name). The Collector removes them. |
 
+- The server does not read the variables for one signal (ex. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`).
 - Write `127.0.0.1`, not `localhost`. The programs listen on IPv4 only.
 - In Claude Code, remove the entry and add it again with the new `env`.
 - The server log says "Telemetry on, endpoint ..." or "Telemetry off." at start.

@@ -508,7 +508,8 @@ checks are in `Docs/Research/OpenTelemetry-Findings.md`.
 	left out, because its metrics have the client's tool and method names. `LibraryTelemetryTests` fails when a library
 	update changes a name or adds a tag.
 11. **No sensitive attribute.** Never `gen_ai.tool.call.arguments`, `gen_ai.tool.call.result` or
-	`gen_ai.prompt.variable.*`, and no log export.
+	`gen_ai.prompt.variable.*`, and no log export. `TelemetryRegistration` adds the exporter to the traces and to the
+	metrics, not with `UseOtlpExporter()`, which turns on the logs too.
 
 Not done: telemetry in the add-in, trace context over the pipe, a shared backend, a log store, and alerts.
 
