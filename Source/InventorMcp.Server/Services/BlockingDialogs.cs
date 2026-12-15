@@ -46,6 +46,7 @@ internal interface IBlockingDialogs
 /// 	Win32 finds the windows, because a UI Automation search from the desktop root can miss an owned WinForms dialog.
 /// 	UI Automation reads the text and the buttons of each window, in all three of Inventor's UI frameworks.
 /// 	A Win32 dialog in which UI Automation finds no button is read, and clicked, through its Win32 child windows.
+/// 	A Win32 dialog with no owner leaves the main window enabled, so it is found by its owner and its thread.
 /// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>.
 /// </remarks>
 /// <param name="isMainWindow">
@@ -64,6 +65,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	private const string TextSeparator = "\r\n---\r\n";
 	private const string Win32DialogClass = "#32770";
 	private const uint GetAncestorRoot = 2;
+	private const uint GetWindowOwner = 4;
 	private const uint CommandMessage = 0x0111;
 	private const uint SendAbortIfHung = 0x0002;
 
@@ -88,15 +90,32 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 			return new BlockState(processId, Blocked: false, MainWindowFound: false, []);
 
 		// A modal dialog disables its owner, so a disabled main window is the block signal.
-		if (main.Enabled)
-			return new BlockState(processId, Blocked: false, MainWindowFound: true, []);
+		// With the main window enabled, only a dialog with no owner can hold the main thread.
+		List<WindowInfo> blocking = [.. windows.Where(window => window != main
+			&& window.Enabled
+			&& window.Title.Length > 0
+			&& (main.Enabled is false || IsDialogWithNoOwner(window, main)))];
 
-		List<DialogSnapshot> dialogs = [.. windows
-			.Where(window => window != main && window.Enabled && window.Title.Length > 0)
-			.Select(ReadWithTimeout)];
-
-		return new BlockState(processId, Blocked: true, MainWindowFound: true, dialogs);
+		return new BlockState(
+			processId,
+			Blocked: main.Enabled is false || blocking.Count > 0,
+			MainWindowFound: true,
+			[.. blocking.Select(ReadWithTimeout)]);
 	}
+
+	/// <summary>
+	/// 	True for a Win32 dialog on the thread of the main window that has no owner, ex. the Vault "Check In Error".
+	/// </summary>
+	/// <remarks>
+	/// 	The test is narrow on purpose: the server sends no call while Inventor is blocked.
+	/// 	A modeless dialog of Inventor has the main window as its owner, and a window of a different thread does not
+	/// 	hold the main thread.
+	/// 	See <c>Docs/Research/Vault-Check-In.md</c>, "Dialogs".
+	/// </remarks>
+	private static bool IsDialogWithNoOwner(WindowInfo window, WindowInfo main) =>
+		window.ClassName == Win32DialogClass
+		&& GetWindow(window.Handle, GetWindowOwner) == IntPtr.Zero
+		&& GetWindowThreadProcessId(window.Handle, out _) == GetWindowThreadProcessId(main.Handle, out _);
 
 	public ClickOutcome TryClick(int processId, DialogSnapshot dialog, string buttonName) =>
 		TryClick(processId, dialog, buttonName, win32Only: false);
@@ -578,6 +597,8 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	[DllImport("user32.dll")]
 	private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
 
+	[DllImport("user32.dll")]
+	private static extern IntPtr GetWindow(IntPtr window, uint command);
 
 	[DllImport("user32.dll")]
 	private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);

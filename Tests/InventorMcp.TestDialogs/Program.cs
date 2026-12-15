@@ -22,6 +22,9 @@ internal static class Program
 {
 	public const string MainWindowTitle = "InventorMcp Test Main";
 
+	private const string NoOwnerTitle = "InventorMcp Test No Owner";
+	private const string Win32DialogClass = "#32770";
+	private const uint MessageBoxOkCancel = 1;
 	private const uint GetWindowOwner = 4;
 	private const uint WindowMessageClose = 0x0010;
 
@@ -30,7 +33,7 @@ internal static class Program
 	{
 		if (args.Length == 0)
 		{
-			Console.Error.WriteLine("Give a mode: none, ok, yesno, okcancel, ilogic-like, wpf, unknown-ok, advisor, advisor-folder, password or hang.");
+			Console.Error.WriteLine("Give a mode: none, ok, yesno, okcancel, ilogic-like, wpf, unknown-ok, advisor, advisor-folder, password, no-owner, no-owner-thread or hang.");
 			return 2;
 		}
 
@@ -60,7 +63,9 @@ internal static class Program
 
 			watch.Tick += (_, _) =>
 			{
-				IntPtr dialog = FindOwnedWindow(main.Handle);
+				IntPtr dialog = mode.StartsWith("no-owner", StringComparison.Ordinal)
+					? FindWindow(Win32DialogClass, NoOwnerTitle)
+					: FindOwnedWindow(main.Handle);
 
 				if (dialog == IntPtr.Zero)
 					return;
@@ -136,9 +141,30 @@ internal static class Program
 					_ = dialog.ShowDialog(owner);
 				break;
 
+			// The main window stays enabled, the same as with the Vault "Check In Error".
+			case "no-owner":
+				ShowMessageBoxWithNoOwner();
+				break;
+
+			// The same dialog on a different thread does not hold the main thread, which keeps its message loop.
+			case "no-owner-thread":
+				Thread thread = new(ShowMessageBoxWithNoOwner);
+				thread.Start();
+
+				while (thread.Join(TimeSpan.FromMilliseconds(20)) is false)
+					WinForms.Application.DoEvents();
+
+				break;
+
 			default:
 				throw new ArgumentException($"Unknown mode '{mode}'.", nameof(mode));
 		}
+	}
+
+	private static void ShowMessageBoxWithNoOwner()
+	{
+		if (MessageBox(IntPtr.Zero, "Test message", NoOwnerTitle, MessageBoxOkCancel) == 0)
+			throw new InvalidOperationException("Windows did not show the message box.");
 	}
 
 	/// <summary>
@@ -332,6 +358,12 @@ internal static class Program
 
 	[DllImport("user32.dll")]
 	private static extern bool EnumThreadWindows(uint threadId, EnumWindowsCallback callback, IntPtr parameter);
+
+	[DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
+	private static extern IntPtr FindWindow(string className, string title);
+
+	[DllImport("user32.dll", EntryPoint = "MessageBoxW", CharSet = CharSet.Unicode)]
+	private static extern int MessageBox(IntPtr owner, string text, string title, uint type);
 
 	[DllImport("kernel32.dll")]
 	private static extern uint GetCurrentThreadId();

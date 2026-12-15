@@ -46,6 +46,38 @@ public sealed class BlockingDialogsTests
 		Assert.True(DialogPolicy.ShouldClose(dialog, DialogSettings.Defaults));
 	}
 
+	/// <summary>
+	/// 	The main window stays enabled, the same as with the Vault "Check In Error".
+	/// </summary>
+	[Fact]
+	public async Task DialogWithNoOwnerIsDetectedAndClicked()
+	{
+		using DialogFixture fixture = await DialogFixture.StartAsync("no-owner");
+
+		BlockState state = _detector.Detect(fixture.ProcessId);
+
+		Assert.True(state.Blocked);
+		DialogSnapshot dialog = Assert.Single(state.Dialogs);
+		Assert.Equal(fixture.DialogHandle, dialog.Handle);
+		Assert.Contains("Test message", dialog.Text);
+		Assert.Equal(["OK", "Cancel"], dialog.GetClickableButtons());
+		Assert.False(DialogPolicy.ShouldClose(dialog, DialogSettings.Defaults));
+
+		Assert.Equal(ClickStatus.Clicked, _detector.TryClick(fixture.ProcessId, dialog, "Cancel").Status);
+		Assert.True(fixture.WaitForExit(_exitTimeout), "The fixture did not exit, so the dialog did not close.");
+	}
+
+	[Fact]
+	public async Task DialogWithNoOwnerOnADifferentThreadDoesNotBlock()
+	{
+		using DialogFixture fixture = await DialogFixture.StartAsync("no-owner-thread");
+
+		BlockState state = _detector.Detect(fixture.ProcessId);
+
+		Assert.False(state.Blocked);
+		Assert.Empty(state.Dialogs);
+	}
+
 	[Fact]
 	public async Task ILogicLikeDialogHasOnlyOk()
 	{

@@ -716,10 +716,17 @@ internal sealed partial class BridgeClient(
 		ServerTelemetry.RecordDialog(type, telemetryAction);
 	}
 
-	private static InventorBridgeException BlockedByDialog(DialogSnapshot dialog)
+	internal static InventorBridgeException BlockedByDialog(DialogSnapshot dialog)
 	{
 		string? type = DialogPolicy.Classify(dialog);
-		string text = dialog.Text.Length > MaxTextInMessage ? dialog.Text[..MaxTextInMessage] + " ..." : dialog.Text;
+
+		// Some dialogs paint their message (ex. the Vault "Check In Error"), so it has no text to read.
+		string text = dialog.Text.Length switch
+		{
+			0 => "(the server cannot read it. Ask the user what the dialog says.)",
+			> MaxTextInMessage => dialog.Text[..MaxTextInMessage] + " ...",
+			_ => dialog.Text
+		};
 
 		string message =
 			"Inventor is blocked by a modal dialog. The call cannot run until the dialog is closed." + Environment.NewLine +

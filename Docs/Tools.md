@@ -16,6 +16,7 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | `inventor_documents` | Every open document with path, type, and unsaved state |
 | `inventor_close_documents` | Close the open documents under a folder, drawings first, and never one outside it |
 | `inventor_file_info` | Saved release, model states, iProperties, work points and iMates of many files, in pages |
+| `inventor_vault_status` | The Vault status of files (checked in, checked out to whom, not in the vault). Reads only |
 | `inventor_test_copy` | Copy a document tree to a test folder through Apprentice, and point the copies at each other |
 | `inventor_assembly_tree` | Occurrence tree with suppression, visibility, and referenced files |
 | `inventor_parameters` | Parameters with kind, expression, display value, and internal value |
