@@ -9,11 +9,11 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.6.0] - 2026-12-15
 
 ### Added
-- `inventor_vault_status` reads the Vault status of files: checked in, checked out to this user or to a different user, or not in the vault. It only reads. No tool checks a file in or out.
+- `inventor_vault_status` reads the Vault status of files: checked in, checked out to this user or to a different user, or not in the vault. It only reads. No tool checks a file in or out. ([PR #64](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/64))
 
 ### Fixed
-- The server finds a Vault dialog that has no owner window, ex. "Check In Error" after a snippet that calls `Execute2(true)`. Before, `inventor_dialogs` gave `blocked: false`, and the call waited until a person closed the dialog.
-- When the text of a blocking dialog cannot be read, the error says so, in place of an empty text.
+- The server finds a Vault dialog that has no owner window, ex. "Check In Error" after a snippet that calls `Execute2(true)`. Before, `inventor_dialogs` gave `blocked: false`, and the call waited until a person closed the dialog. ([PR #64](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/64))
+- When the text of a blocking dialog cannot be read, the error says so, in place of an empty text. ([PR #64](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/64))
 
 ## [2.5.0] - 2026-12-15
 
