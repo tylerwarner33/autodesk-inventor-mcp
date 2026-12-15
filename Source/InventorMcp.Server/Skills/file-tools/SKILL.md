@@ -16,6 +16,8 @@ this server.
   open document `isModifiable`, `readOnlyFile` and `library`.
 - A write to a file that is not modifiable fails with E_FAIL. The result of `inventor_eval_csharp` then has a
   `CONTEXT:` line with the state of the target document.
+- When a file is read-only and not in a library path, `inventor_vault_status` says if Vault is the cause (ex.
+  `checked in`). It finds a file through the workspace of the active project. Ask the user to check the file out.
 - Do not change the active project for the user, and never check files in or out of Vault.
 
 ## Vault downloads

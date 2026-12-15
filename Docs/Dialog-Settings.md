@@ -54,7 +54,7 @@ A write runs with `SilentOperation` set, so Inventor answers most dialogs with t
 because that default changes behavior.
 
 Some dialogs still open (ex. the iLogic error). While a call waits, after 3 s and then every 2 s, the server checks
-whether the Inventor main window is disabled. If it is, the server reads each dialog with UI Automation, writes it to
+whether the Inventor main window is disabled, or a dialog with no owner window is open. If so, the server reads each dialog with UI Automation, writes it to
 the server log, and:
 
 - **A button in the settings:** clicks it. The call continues, and the result lists the click in `blockingDialogs`.

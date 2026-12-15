@@ -34,3 +34,4 @@ inventor_styles | Read drawing styles | readOnly=true destructive=- idempotent=-
 inventor_test_copy | Make a test copy of a design | readOnly=false destructive=true idempotent=false openWorld=false | sources*, target*, sourceFolder, prefix
 inventor_update | Rebuild a document | readOnly=false destructive=false idempotent=true openWorld=false | documentName, full
 inventor_use_release | Choose the Inventor release | readOnly=false destructive=false idempotent=true openWorld=false | version, processId
+inventor_vault_status | Read the Vault status of files | readOnly=true destructive=- idempotent=- openWorld=false | paths, offset, limit

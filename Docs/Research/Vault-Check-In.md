@@ -4,7 +4,10 @@ Run on Autodesk Inventor 2025.4 and 2027.2 with the Vault add-in (`Inventor Vaul
 the user. Inventor 2026 was not tested. Each check used new files that were made for the test.
 
 The question was whether a tool can check the active document in, check it out, and undo the check out through the
-Vault add-in. No tool is built. The recommendation needs a decision.
+Vault add-in.
+
+**Decision:** the server detects the Vault dialogs that have no owner, and `inventor_vault_status` reads the status. No
+tool checks a file in or out, and none undoes a check out.
 
 ## Recommendation
 
@@ -17,25 +20,22 @@ release:
 - The .NET class that does it correctly is only in the 2027 add-in and has no documentation. Autodesk's own MCP server
   for Inventor 2027 has `checkin` and `checkout` tools. Use that server on 2027, in place of a copy of its tools.
 
-**Build these, if the user agrees:**
+| Item | Route | Decision |
+| --- | --- | --- |
+| Detect the Vault dialogs that have no owner window (see "Dialogs") | Server | Built |
+| `inventor_vault_status`: the Vault status of files. Reads only | `IFileUtility.CheckFileStatus` | Built |
+| `inventor_vault_check_out`: check out the files that the user names | `IFileUtility.CheckOutFile` | Not built. It can work on 2025 and 2027, but the user checks files out |
 
-| Order | Item | Route | Releases |
-| --- | --- | --- | --- |
-| 1 | Detect the Vault dialogs that have no owner window (see "Dialogs") | Server | Each |
-| 2 | `inventor_vault_status`: the Vault status of the open files. Reads only | `IFileUtility.CheckFileStatus` | 2025 and 2027 tested |
-| 3 | `inventor_vault_check_out`: check out the files that the user names | `IFileUtility.CheckOutFile` | 2025 and 2027 tested |
+Check in, check out and undo check out stay with the user, in the Vault tab.
 
-Check in and undo check out stay with the user, in the Vault tab. Items 2 and 3 can be canned snippets, with no
-new bridge operation.
-
-### The rule that a tool changes
+### The rule that a check out tool changes
 
 Two skills tell the model to never check files in or out of Vault:
 
 - `Source/InventorMcp.Server/Skills/file-tools/SKILL.md`, the active project section.
 - `Source/InventorMcp.Server/Skills/safe-template-edit/SKILL.md`, steps 8 and 9.
 
-Item 3 changes the "out" half of that rule, so the same pull request must change both skills. The "in" half stays. The
+A check out tool changes the "out" half of that rule, so the same pull request must change both skills. The "in" half stays. The
 ban on checking test copies into Vault also stays.
 
 ### Safeguards for a check out tool
@@ -95,6 +95,9 @@ Inventor. Late binding fails with `TYPE_E_LIBNOTREGISTERED`, so load that assemb
 
 It has no check in and no undo check out.
 
+`CheckFileStatus` finds the file through the workspace of the active project. With a project that is not a Vault
+project, a file that is in the vault gives `kStatusNotInVault`. So `inventor_vault_status` gives the active project too.
+
 ## The .NET classes of the add-in
 
 These classes are public in `Autodesk.DataManagement.Addin.Vault.dll`, but they have no documentation. An update of Inventor can change them.
@@ -119,9 +122,19 @@ each part, and the BOM had the quantities 2 and 1. The route was `FileOperations
 
 - The 4 command dialogs and `Properties out of date` disable the main window, so `inventor_dialogs` reports them. It
   does not read the names in the file list, so a client cannot show the user what a click on OK adds.
-- `Check In Error` and `Vault Validation Results` (the project folder is not mapped) have no owner window and leave the
-  main window enabled. `inventor_dialogs` then gives `blocked: false`, and the watchdog does not stop the call. One
-  `Execute2(true)` call waited until a person closed the dialog.
+- **The way to start a command decides the owner.** `Check In Error` (the project folder is not mapped) was opened in
+  both ways on 2027:
+
+	| Command | Owner of the dialog | Main window |
+	| --- | --- | --- |
+	| `Execute2(false)` | The main window | Disabled |
+	| `Execute2(true)` | None | Enabled |
+
+  The second one was not found by the test on the main window alone, and the call waited until a person closed the
+  dialog. So the server also looks for a `#32770` window with no owner on the thread of the main window.
+- `Vault Validation Results` also had no owner. It opened when a snippet set `VaultVirtualPath`.
+- Both dialogs paint their message in an owner-drawn list box, so no window API gives the text. The server gives the
+  title and the buttons, and says that it cannot read the text.
 - `Updating file status from the vault` is a progress dialog that closes by itself. The server reported it as a blocking
   dialog while the snippet completed. Read the state before a retry.
 

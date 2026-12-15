@@ -44,6 +44,13 @@ public sealed class BridgeClientTests
 		[new DialogButton("Yes", true, true), new DialogButton("No", true, true)]);
 
 	[Fact]
+	public void DialogWithNoTextAsksForTheUser()
+	{
+		Assert.Contains("Ask the user what the dialog says.", BridgeClient.BlockedByDialog(_question with { Text = string.Empty }).Message, StringComparison.Ordinal);
+		Assert.Contains("Text: Save changes to Part1.ipt?", BridgeClient.BlockedByDialog(_question).Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public async Task PipeOfAProcessThatIsNotInventorIsRefused()
 	{
 		int? checkedProcess = null;

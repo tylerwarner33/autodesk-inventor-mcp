@@ -653,6 +653,9 @@ Live tests on Inventor 2025, 2026 and 2027 found each rule. See `Research/Blocki
 - **Find windows with Win32, and read them with UI Automation.** `EnumWindows` finds each visible top-level window of
 	the Inventor process, because UI Automation puts an owned window below the main frame. A disabled main frame
 	(`IsWindowEnabled`) is the block signal.
+- **Find a dialog with no owner by its thread.** It leaves the main frame enabled (ex. the Vault "Check In Error" from
+	`Execute2(true)`). A titled `#32770` window with no owner, on the thread of the main frame, is also a block. Keep the
+	test narrow, because the server sends no call while Inventor is blocked. See `Research/Vault-Check-In.md`, "Dialogs".
 - **Walk the tree by hand**, and stop at each element of a different top-level window, so two dialogs do not mix.
 - **Read each Win32 child window from its own handle too.** UI Automation sometimes misses the DevExpress buttons of
 	the iLogic error, and returns no button of the migration dialog. With no button in a `#32770` dialog, each `Button`

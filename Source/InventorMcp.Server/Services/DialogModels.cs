@@ -7,13 +7,15 @@ namespace InventorMcp.Server.Services;
 /// 	The Inventor process that was examined.
 /// </param>
 /// <param name="Blocked">
-/// 	True when the main window is disabled, which a modal dialog does to its owner.
+/// 	True when the main window is disabled, which a modal dialog does to its owner, or when a Win32 dialog with no
+/// 	owner is open on the main thread.
 /// </param>
 /// <param name="MainWindowFound">
 /// 	False when the process has no visible main window, so the state is not known.
 /// </param>
 /// <param name="Dialogs">
 /// 	The visible, enabled top level windows of the process other than the main window.
+/// 	With the main window enabled, only the Win32 dialogs with no owner.
 /// 	Empty when <paramref name="Blocked"/> is false, or when the blocking dialog belongs to a different process.
 /// </param>
 internal sealed record BlockState(int ProcessId, bool Blocked, bool MainWindowFound, IReadOnlyList<DialogSnapshot> Dialogs)
