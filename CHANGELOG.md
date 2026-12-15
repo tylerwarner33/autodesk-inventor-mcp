@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.5.0] - 2026-12-15
 
 ### Added
-- `Docs/Research/Vault-Check-In.md`: what the Inventor Vault add-in can do from a tool (check in, check out, undo check out) on Inventor 2025 and 2027, and a recommendation. No tool changes.
+- `Docs/Research/Vault-Check-In.md`: what the Inventor Vault add-in can do from a tool (check in, check out, undo check out) on Inventor 2025 and 2027, and a recommendation. No tool changes. ([PR #63](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/63))
 
 ## [2.4.3] - 2026-12-14
 
