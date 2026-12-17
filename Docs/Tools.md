@@ -77,13 +77,14 @@ A snippet that throws, or does not compile, returns the exception or the diagnos
 
 ## Limit what a model can do
 
-Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. Two settings add
-limits that a model cannot change, because the server reads them only at start:
+Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. These settings add
+limits that a model cannot change. The server reads them at start, and reads `alwaysAllowTools` again before each write:
 
 | Setting | Values | Effect |
 | --- | --- | --- |
 | `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
-| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before each call with `allowUnsavedChanges`. If you decline, the call does not run. |
+| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before each call with `allowUnsavedChanges`. If you deny, the call does not run. |
+| `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
 
 ### Where the settings come from
 
@@ -106,9 +107,6 @@ Your own file has the same keys as the shared default, and comments are allowed:
 }
 ```
 
-`INVENTORMCP_CONFIRM_RISKY_CALLS` is the old name of `INVENTORMCP_CONFIRM_WRITE_TOOLS`. It still works when the new
-name is not set, and the server log has a warning. A later release removes it.
-
 A change of a file or a variable has an effect after you restart the server (in Claude Desktop, restart Claude).
 
 ### A settings problem
@@ -129,9 +127,27 @@ A wrong policy value selects `read-only` and asks before each write. Only the IT
 
 | Client | How |
 | --- | --- |
-| Claude Code | A question in the terminal, with Accept and Decline. It shows the tool name and fixed text. |
-| Claude Desktop chat | A panel under the tool call, with the tool, its arguments, Allow and Decline. The panel runs the call when you click Allow, and shows the result. Tell Claude to continue after it ran. |
+| Claude Code | A question in the terminal, with the tool, and the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". The answers are the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". |
+| Claude Desktop chat | A panel under the tool call, with the tool, its arguments, and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. Tell Claude to continue after it ran. |
 | A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
+
+### Always Allow
+
+Always Allow in the panel, or "Yes, and don't ask again for <tool>" in Claude Code, allows this call and adds the tool to
+`alwaysAllowTools` in your own `ToolSettings.json`. The server makes the file when it does not exist, and keeps your
+comments and other keys. After that, the tool runs with no question, in each client. To be asked again, remove the name
+from the list. The change has an effect at the next call, with no restart.
+
+Always Allow is not offered, and the list has no effect:
+
+- For the tools that run code or click a dialog: `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`,
+	`inventor_ilogic_rule_set` and `inventor_dialog_click`. A name of one of these in the list is a settings problem.
+- For a call with `allowUnsavedChanges`, which can lose your work.
+- When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
+	exists. Then each write asks.
+
+Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
+call writes the file.
 
 The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. A client that
 shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for

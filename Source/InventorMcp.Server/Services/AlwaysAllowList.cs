@@ -1,0 +1,247 @@
+using System.Text;
+using System.Text.Json;
+
+namespace InventorMcp.Server.Services;
+
+/// <summary>
+/// 	The write tools that the user answered "Always allow" for: the key <c>alwaysAllowTools</c> of the user's own
+/// 	<c>ToolSettings.json</c>.
+/// </summary>
+/// <remarks>
+/// 	Claude Desktop starts the server two times: the process of the panel writes the list, and the process of the model
+/// 	reads it before its next write call. So each check reads the file again, and no list stays in memory.
+/// 	Only the answer of the user writes the list: the panel (through <c>inventor_confirm</c>, which the model cannot
+/// 	call) and the question in Claude Code. A change keeps the comments and the other keys of the file.
+/// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
+/// </remarks>
+/// <param name="filePath">
+/// 	The user's own settings file, <see cref="SafetySettings.LocalFilePath"/>. Only a test passes another path.
+/// </param>
+/// <param name="settings">
+/// 	The settings that the server read at start. They tell if the list applies.
+/// </param>
+internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
+{
+	private static readonly JsonReaderOptions _readerOptions = new()
+	{
+		CommentHandling = JsonCommentHandling.Skip,
+		AllowTrailingCommas = true
+	};
+
+	private static readonly byte[] _byteOrderMark = [0xEF, 0xBB, 0xBF];
+
+	/// <summary>
+	/// 	The file that holds the list.
+	/// </summary>
+	public string FilePath { get; } = filePath;
+
+	/// <summary>
+	/// 	Says if the user can answer "Always allow" for a tool.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The name of the tool.
+	/// </param>
+	/// <param name="removesUnsavedGuard">
+	/// 	True for a call with <c>allowUnsavedChanges</c>, which always asks, because it can lose the user's work.
+	/// </param>
+	/// <returns>
+	/// 	True when the settings let the list apply, and the tool is not one that always asks.
+	/// </returns>
+	public bool CanAllow(string tool, bool removesUnsavedGuard) =>
+		settings.CanAlwaysAllow && removesUnsavedGuard is false && SafetySettings.AlwaysAskTools.Contains(tool) is false;
+
+	/// <summary>
+	/// 	Says if a call runs with no question.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The name of the tool.
+	/// </param>
+	/// <param name="removesUnsavedGuard">
+	/// 	True for a call with <c>allowUnsavedChanges</c>.
+	/// </param>
+	/// <returns>
+	/// 	True when <see cref="CanAllow"/> is true and the list names the tool. A file that the server cannot read or that
+	/// 	is not correct gives false, so the call asks.
+	/// </returns>
+	public bool Allows(string tool, bool removesUnsavedGuard) =>
+		CanAllow(tool, removesUnsavedGuard) && Read() is { } tools && tools.Contains(tool, StringComparer.Ordinal);
+
+	/// <summary>
+	/// 	Adds a tool to the list in the user's file. Makes the file when it does not exist.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The name of the tool.
+	/// </param>
+	/// <returns>
+	/// 	Null when the list names the tool now, or why the server did not change the file.
+	/// </returns>
+	public string? Add(string tool)
+	{
+		if (CanAllow(tool, removesUnsavedGuard: false) is false)
+			return $"The settings do not let {tool} run with no question, so the server did not change {FilePath}.";
+
+		try
+		{
+			string updated;
+
+			if (File.Exists(FilePath))
+			{
+				byte[] bytes = File.ReadAllBytes(FilePath);
+				bool byteOrderMark = bytes.AsSpan().StartsWith(_byteOrderMark);
+				byte[] json = byteOrderMark ? bytes[_byteOrderMark.Length..] : bytes;
+				string text = Encoding.UTF8.GetString(json);
+
+				if (SafetySettings.TryReadAlwaysAllow(text, out IReadOnlyList<string>? current) is false)
+					return $"{FilePath} is not correct, so the server did not change it. Fix the file, then restart Claude.";
+
+				List<string> tools = [.. current ?? settings.DefaultAlwaysAllowTools];
+
+				if (tools.Contains(tool, StringComparer.Ordinal))
+					return null;
+
+				tools.Add(tool);
+				updated = Splice(json, ListText(tools), text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+
+				if (byteOrderMark)
+					updated = "\uFEFF" + updated;
+			}
+			else
+			{
+				List<string> tools = [.. settings.DefaultAlwaysAllowTools.Where(name => name != tool), tool];
+				updated =
+					"// Your own Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
+					$"// \"{SafetySettings.AlwaysAllowKey}\" lists the write tools that run with no question. Remove a name to be asked again.\n" +
+					$"{{\n\t\"{SafetySettings.AlwaysAllowKey}\": {ListText(tools)}\n}}\n";
+			}
+
+			Write(updated);
+
+			return null;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+		{
+			return $"The server could not change {FilePath}: {exception.Message}";
+		}
+	}
+
+	/// <summary>
+	/// 	Reads the list from the file, or from the embedded default when the file has no list.
+	/// </summary>
+	/// <returns>
+	/// 	The list, or null when the file cannot be read or is not correct.
+	/// </returns>
+	private IReadOnlyList<string>? Read()
+	{
+		try
+		{
+			if (File.Exists(FilePath) is false)
+				return settings.DefaultAlwaysAllowTools;
+
+			return SafetySettings.TryReadAlwaysAllow(File.ReadAllText(FilePath), out IReadOnlyList<string>? tools)
+				? tools ?? settings.DefaultAlwaysAllowTools
+				: null;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// 	Writes the text to a file next to the target, then moves it over the target, so a reader never sees half a file.
+	/// </summary>
+	private void Write(string text)
+	{
+		string folder = Path.GetDirectoryName(FilePath)!;
+		_ = Directory.CreateDirectory(folder);
+
+		string temporary = Path.Combine(folder, $"{Path.GetFileName(FilePath)}.{Guid.NewGuid():N}.tmp");
+
+		try
+		{
+			File.WriteAllText(temporary, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			File.Move(temporary, FilePath, overwrite: true);
+		}
+		finally
+		{
+			File.Delete(temporary);
+		}
+	}
+
+	private static string ListText(IEnumerable<string> tools) => $"[{string.Join(", ", tools.Select(static tool => $"\"{tool}\""))}]";
+
+	/// <summary>
+	/// 	Puts the list into the text of the file: in place of the old list, or as a new key after the last key.
+	/// </summary>
+	/// <param name="json">
+	/// 	The UTF-8 text of the file, with no byte order mark. It holds one correct JSON object.
+	/// </param>
+	/// <param name="list">
+	/// 	The new list, as JSON.
+	/// </param>
+	/// <param name="newLine">
+	/// 	The line break that the file uses.
+	/// </param>
+	/// <returns>
+	/// 	The new text.
+	/// </returns>
+	private static string Splice(byte[] json, string list, string newLine)
+	{
+		Utf8JsonReader reader = new(json, _readerOptions);
+		long objectStart = -1;
+		long lastValueEnd = -1;
+		long listStart = -1;
+		long listEnd = -1;
+
+		while (reader.Read())
+		{
+			if (reader.CurrentDepth == 0 && reader.TokenType is JsonTokenType.StartObject)
+			{
+				objectStart = reader.BytesConsumed;
+				continue;
+			}
+
+			if (reader.CurrentDepth != 1 || reader.TokenType is not JsonTokenType.PropertyName)
+				continue;
+
+			bool isList = reader.ValueTextEquals(SafetySettings.AlwaysAllowKey);
+			_ = reader.Read();
+			long start = reader.TokenStartIndex;
+			reader.Skip();
+			long end = reader.BytesConsumed;
+
+			if (isList)
+			{
+				listStart = start;
+				listEnd = end;
+			}
+
+			lastValueEnd = end;
+		}
+
+		string head;
+		string tail;
+		string insert;
+
+		if (listStart >= 0)
+		{
+			head = Encoding.UTF8.GetString(json, 0, (int)listStart);
+			tail = Encoding.UTF8.GetString(json, (int)listEnd, json.Length - (int)listEnd);
+			insert = list;
+		}
+		else if (lastValueEnd >= 0)
+		{
+			head = Encoding.UTF8.GetString(json, 0, (int)lastValueEnd);
+			tail = Encoding.UTF8.GetString(json, (int)lastValueEnd, json.Length - (int)lastValueEnd);
+			insert = $",{newLine}\t\"{SafetySettings.AlwaysAllowKey}\": {list}";
+		}
+		else
+		{
+			head = Encoding.UTF8.GetString(json, 0, (int)objectStart);
+			tail = Encoding.UTF8.GetString(json, (int)objectStart, json.Length - (int)objectStart);
+			insert = $"{newLine}\t\"{SafetySettings.AlwaysAllowKey}\": {list}{newLine}";
+		}
+
+		return head + insert + tail;
+	}
+}

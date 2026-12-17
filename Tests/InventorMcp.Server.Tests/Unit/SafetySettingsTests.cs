@@ -20,7 +20,6 @@ public sealed class SafetySettingsTests
 		string? local = null,
 		string? tools = null,
 		string? confirm = null,
-		string? oldConfirm = null,
 		SafetyPolicy? policy = null,
 		string? readError = null) =>
 		SafetySettings.Create(
@@ -31,7 +30,6 @@ public sealed class SafetySettingsTests
 			{
 				SafetySettings.ToolsVariable => tools,
 				SafetySettings.ConfirmVariable => confirm,
-				SafetySettings.OldConfirmVariable => oldConfirm,
 				_ => null
 			},
 			policy ?? SafetyPolicy.None);
@@ -142,22 +140,51 @@ public sealed class SafetySettingsTests
 	}
 
 	[Fact]
-	public void OldVariableNameStillWorksWithAWarning()
+	public void OldVariableNameHasNoEffect()
 	{
-		SafetySettings settings = Create(oldConfirm: "false");
+		SafetySettings settings = SafetySettings.Create(
+			Default,
+			null,
+			null,
+			static name => name == "INVENTORMCP_CONFIRM_RISKY_CALLS" ? "false" : null,
+			SafetyPolicy.None);
 
-		Assert.False(settings.ConfirmWriteTools);
+		Assert.True(settings.ConfirmWriteTools);
 		Assert.Empty(settings.Problems);
-		Assert.Contains(settings.Warnings, static warning => warning.Contains(SafetySettings.ConfirmVariable, StringComparison.Ordinal));
 	}
 
 	[Fact]
-	public void NewVariableNameWinsOverTheOldName()
+	public void AlwaysAllowListAppliesWhenOnlyTheFilesDecide()
 	{
-		SafetySettings settings = Create(confirm: "true", oldConfirm: "false");
+		SafetySettings settings = Create(local: """{ "alwaysAllowTools": ["inventor_set_parameter", "inventor_set_parameter"] }""");
+
+		Assert.True(settings.CanAlwaysAllow);
+		Assert.Equal(["inventor_set_parameter"], settings.AlwaysAllowTools);
+		Assert.Empty(settings.Problems);
+	}
+
+	[Theory]
+	[InlineData("true")]
+	[InlineData("false")]
+	public void ConfirmVariableTurnsTheAlwaysAllowListOff(string confirm) =>
+		Assert.False(Create(confirm: confirm).CanAlwaysAllow);
+
+	[Fact]
+	public void PolicyConfirmTurnsTheAlwaysAllowListOff() =>
+		Assert.False(Create(policy: new SafetyPolicy(LocksReadOnly: false, LocksConfirm: true)).CanAlwaysAllow);
+
+	[Theory]
+	[InlineData("""{ "alwaysAllowTools": ["inventor_eval_csharp"] }""", "always asks")]
+	[InlineData("""{ "alwaysAllowTools": "inventor_stop" }""", "list of tool names")]
+	[InlineData("""{ "alwaysAllowTools": ["Stop Inventor"] }""", "not a tool name")]
+	public void ProblemInTheAlwaysAllowListAsksBeforeEachWrite(string local, string expected)
+	{
+		SafetySettings settings = Create(local: local);
 
 		Assert.True(settings.ConfirmWriteTools);
-		Assert.Empty(settings.Warnings);
+		Assert.False(settings.CanAlwaysAllow);
+		Assert.Empty(settings.AlwaysAllowTools);
+		Assert.Contains(settings.Problems, problem => problem.Contains(expected, StringComparison.Ordinal));
 	}
 
 	[Fact]

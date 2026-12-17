@@ -36,7 +36,11 @@ internal static class LiveInventor
 	/// <param name="processId">
 	/// 	The Inventor process to use, when more than one Inventor of the release runs. Needs a release.
 	/// </param>
-	public static BridgeClient CreateClient(int? releaseYear = null, int? processId = null)
+	/// <param name="dialogSettings">
+	/// 	The dialog settings, ex. from <see cref="TestDialogSettings.WithUserFile(string)"/>. Null reads the files of this
+	/// 	machine.
+	/// </param>
+	public static BridgeClient CreateClient(int? releaseYear = null, int? processId = null, DialogSettings? dialogSettings = null)
 	{
 		ReleaseSelection selection = new();
 
@@ -45,7 +49,12 @@ internal static class LiveInventor
 		else
 			selection.Choose(releaseYear);
 
-		return new BridgeClient(new TestOutputLogger<BridgeClient>(), new BlockingDialogs(), TimeProvider.System, selection);
+		return new BridgeClient(
+			new TestOutputLogger<BridgeClient>(),
+			new BlockingDialogs(),
+			TimeProvider.System,
+			selection,
+			dialogSettings is null ? null : () => dialogSettings);
 	}
 
 	/// <summary>

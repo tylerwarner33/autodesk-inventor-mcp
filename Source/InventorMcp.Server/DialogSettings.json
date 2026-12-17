@@ -14,9 +14,6 @@
 //
 // The server skips comments, the same as in appsettings.json. An editor can mark them, but they are valid here.
 //
-// INVENTORMCP_AUTOCLOSE_DIALOGS=false on the server makes every entry "Ask".
-// INVENTORMCP_ACCEPT_MIGRATION_DIALOG=true makes "migration" "OK".
-//
 // See Docs/Dialog-Settings.md, for how a dialog matches an entry, and Docs/Research/Blocking-Dialog-Detection.md
 // for the example of each dialog that was read.
 {

@@ -49,6 +49,19 @@ internal static class ToolPipeline
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
 
 	/// <summary>
+	/// 	The most characters of the arguments in the question of Claude Code. The panel shows more.
+	/// </summary>
+	private const int QuestionArgumentsLimit = 2000;
+
+	private const string AnswerField = "answer";
+
+	private const string AllowAnswer = "allow";
+
+	private const string AlwaysAllowAnswer = "always-allow";
+
+	private const string DenyAnswer = "deny";
+
+	/// <summary>
 	/// 	The JSON options for the parameters and the results of the tools.
 	/// </summary>
 	/// <remarks>
@@ -293,10 +306,38 @@ internal static class ToolPipeline
 		tool is not null
 		&& call is not null
 		&& ConfirmationPanel.IsAppOnly(call.Name) is false
-		&& (IsWriteTool(tool)
-			|| (call.Arguments is { } arguments
-				&& arguments.TryGetValue(AllowUnsavedChangesArgument, out JsonElement allow)
-				&& allow.ValueKind is JsonValueKind.True));
+		&& (IsWriteTool(tool) || RemovesUnsavedGuard(call.Arguments));
+
+	/// <summary>
+	/// 	Says if a call removes the guard for unsaved changes. Such a call always asks, because it can lose the user's work.
+	/// </summary>
+	/// <param name="arguments">
+	/// 	The arguments of the call, or null.
+	/// </param>
+	internal static bool RemovesUnsavedGuard(IDictionary<string, JsonElement>? arguments) =>
+		arguments is not null
+		&& arguments.TryGetValue(AllowUnsavedChangesArgument, out JsonElement allow)
+		&& allow.ValueKind is JsonValueKind.True;
+
+	/// <summary>
+	/// 	Writes the arguments of a call as JSON on one line, cut to a length, for a question in plain text.
+	/// </summary>
+	/// <remarks>
+	/// 	A line break or a quotation mark in an argument stays escaped, so text in an argument cannot look like a line of
+	/// 	the question.
+	/// </remarks>
+	/// <param name="arguments">
+	/// 	The arguments, or null.
+	/// </param>
+	/// <param name="limit">
+	/// 	The most characters to keep.
+	/// </param>
+	internal static string ArgumentsLine(IDictionary<string, JsonElement>? arguments, int limit)
+	{
+		string line = JsonSerializer.Serialize(arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), ResultSerializerOptions);
+
+		return line.Length > limit ? $"{line[..limit]}... ({line.Length - limit} more characters)" : line;
+	}
 
 	/// <summary>
 	/// 	Says if the client can show a form for this request.
@@ -337,9 +378,16 @@ internal static class ToolPipeline
 
 		bool write = settings.ConfirmWriteTools && IsWriteCall(tool.ProtocolTool, context.Params);
 
+		// A tool that the user answered "Always allow" for runs with no question.
+		if (write && context.Services?.GetService<AlwaysAllowList>() is { } list
+			&& list.Allows(context.Params!.Name, RemovesUnsavedGuard(context.Params.Arguments)))
+		{
+			write = false;
+		}
+
 		// A write call asks anyway, and its question shows the problem.
-		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } declined)
-			return declined;
+		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } denied)
+			return denied;
 
 		return write ? await ConfirmationAsync(context, tool, settings, cancellationToken).ConfigureAwait(false) : null;
 	}
@@ -376,7 +424,7 @@ internal static class ToolPipeline
 				? null
 				: Refusal(new
 				{
-					error = "declined-by-user",
+					error = "denied-by-user",
 					message = "The user did not continue after the settings notice. Nothing was done.",
 					settingsProblems = settings.Problems
 				});
@@ -416,7 +464,9 @@ internal static class ToolPipeline
 					bridge.ReleaseYear ?? selection.Chosen,
 					selection.ChosenProcessId);
 
-				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, token, settings);
+				bool panelCanAlwaysAllow = services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+
+				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, token, settings, panelCanAlwaysAllow);
 			}
 
 			return Refusal(new
@@ -428,22 +478,24 @@ internal static class ToolPipeline
 		}
 
 		ElicitResult answer;
+		AlwaysAllowList? alwaysAllow = context.Services?.GetService<AlwaysAllowList>();
+		bool canAlwaysAllow = alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
 		try
 		{
 			string problems = settings.Problems.Count == 0 ? "" : $" Settings problem: {string.Join(" ", settings.Problems)}";
 
+			// The arguments are JSON on one line after a fixed label, so text in an argument cannot look like the question.
+			string question = (IsWriteTool(tool.ProtocolTool)
+				? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
+				: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?")
+				+ $" Arguments from the model (not checked by the server): {ArgumentsLine(context.Params.Arguments, QuestionArgumentsLimit)}";
+
 			answer = await context.Server.ElicitAsync(
 				new ElicitRequestParams
 				{
-					// Only the tool name and fixed text. An argument can hold any text, so it is not shown as a question.
-					Message = (IsWriteTool(tool.ProtocolTool)
-						? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
-						: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?") + problems,
-					RequestedSchema = new ElicitRequestParams.RequestSchema
-					{
-						Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
-					}
+					Message = question + problems,
+					RequestedSchema = AnswerSchema(name, canAlwaysAllow)
 				},
 				cancellationToken).ConfigureAwait(false);
 		}
@@ -456,14 +508,52 @@ internal static class ToolPipeline
 			});
 		}
 
-		return answer.IsAccepted
-			? null
-			: Refusal(new
-			{
-				error = "declined-by-user",
-				message = "The user did not allow this call. Nothing was done. Do not try another tool to get the same effect."
-			});
+		string choice = answer.Content?.TryGetValue(AnswerField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String
+			? value.GetString() ?? AllowAnswer
+			: AllowAnswer;
+
+		if (answer.IsAccepted is false || choice == DenyAnswer)
+			return DeniedByUser();
+
+		// The call runs also when the file cannot change: the user allowed it. The next call asks again.
+		if (choice == AlwaysAllowAnswer && canAlwaysAllow)
+			_ = alwaysAllow!.Add(name);
+
+		return null;
 	}
+
+	/// <summary>
+	/// 	The answers of the question in Claude Code, with the words of the Claude Code permission prompt.
+	/// </summary>
+	private static ElicitRequestParams.RequestSchema AnswerSchema(string tool, bool canAlwaysAllow)
+	{
+		List<ElicitRequestParams.EnumSchemaOption> options = [new() { Const = AllowAnswer, Title = "Yes" }];
+
+		if (canAlwaysAllow)
+			options.Add(new() { Const = AlwaysAllowAnswer, Title = $"Yes, and don't ask again for {tool}" });
+
+		options.Add(new() { Const = DenyAnswer, Title = "No" });
+
+		return new ElicitRequestParams.RequestSchema
+		{
+			Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
+			{
+				[AnswerField] = new ElicitRequestParams.TitledSingleSelectEnumSchema
+				{
+					Title = "Allow this call?",
+					OneOf = options,
+					Default = AllowAnswer
+				}
+			},
+			Required = [AnswerField]
+		};
+	}
+
+	private static CallToolResult DeniedByUser() => Refusal(new
+	{
+		error = "denied-by-user",
+		message = "The user denied this call. Nothing was done. Do not try another tool to get the same effect."
+	});
 
 	/// <summary>
 	/// 	Adds the settings problems to a result while they exist, for the model and for the notice panel.

@@ -25,7 +25,7 @@ If Inventor is already open, make sure the Inventor MCP Bridge add-in is loaded.
 
 Inventor starts with Explorer as its parent, so it stays open when Claude closes. The call waits up to 45 s for the
 add-in, then returns `still-starting`, because a sign-in or recovery dialog can hold Inventor. `inventor_session`
-with `waitSeconds` waits longer. `INVENTOR_MCP_RELEASES` (ex. `2025`) on the server limits the releases it considers.
+with `waitSeconds` waits longer.
 
 </details>
 
@@ -61,7 +61,13 @@ uses one release. To use two releases, say "start Inventor 2025" in one session 
 The release of a session comes from, in order:
 
 1. `inventor_start` with `version`, or `inventor_use_release` (a version of 0 clears the choice).
-2. `INVENTORMCP_RELEASE` (ex. `2025`) in the `env` of the MCP entry, ex. at project scope with `-s local`.
+2. `INVENTORMCP_RELEASE` in the `env` of the MCP entry, ex. at project scope with `-s local`. It names one release
+	(ex. `2025`) or a list (ex. `2025,2027`). It is a strong preference, not a hard pin:
+	- The listed release that runs is used. When more than one listed release runs, Claude asks you.
+	- When no listed release runs and another release runs, a tool returns `release-required`, and Claude asks you to
+		start a listed release or to use the one that runs. The session never uses a release that is not listed unasked.
+	- A listed release with no add-in is dropped. When no listed release has the add-in, a tool returns
+		`addin-not-deployed`.
 3. The one release that runs. When more than one runs, a tool returns `release-required`, and Claude asks you.
 
 A chosen release never falls back to another one. If its Inventor is closed, the result names the release.
@@ -73,7 +79,8 @@ Two sessions on one process share its documents, and Inventor runs their calls o
 
 | Error | Meaning |
 | --- | --- |
-| `release-required` | More than one release runs, and this session has not chosen one. Call `inventor_use_release`. |
+| `release-required` | More than one release runs, and this session has not chosen one, or no release that `INVENTORMCP_RELEASE` lists runs. Call `inventor_use_release`, or `inventor_start`. |
+| `addin-not-deployed` | No release that `INVENTORMCP_RELEASE` lists has the add-in. Deploy the add-in, or fix the variable. |
 | `instance-required` | More than one Inventor of the release runs. Call `inventor_use_release` with the release and the `processId`. `inventor_session` lists the processes. |
 | `bridge-outdated` | The add-in is of protocol version 2 or older, with an old pipe name. Close Inventor, deploy the add-in again for each release, and start it again. |
 | `version-mismatch` | The add-in is newer than the server. Restart the MCP client. |

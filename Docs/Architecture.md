@@ -84,7 +84,8 @@ whether the process still runs.
 Which release a server uses (`ReleaseSelection`), in order:
 
 1. The release the session chose with `inventor_use_release` or `inventor_start`.
-2. `INVENTORMCP_RELEASE` in the `env` of the MCP entry.
+2. The releases that `INVENTORMCP_RELEASE` lists in the `env` of the MCP entry (one year or a list), with the add-in.
+	The listed release that runs is used. When none runs but another release does, `release-required`.
 3. The one release pipe that exists. More than one gives `release-required`.
 
 Two processes of the release give `instance-required` with the id, start time and window title of each, because a

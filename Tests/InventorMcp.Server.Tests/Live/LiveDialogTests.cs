@@ -156,9 +156,7 @@ public sealed class LiveDialogTests
 	{
 		LiveInventor.Require();
 		string part = LiveInventor.CopyOldReleasePart();
-		await using BridgeClient client = LiveInventor.CreateClient();
-		string? previous = Environment.GetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable);
-		Environment.SetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable, "true");
+		await using BridgeClient client = LiveInventor.CreateClient(dialogSettings: TestDialogSettings.WithUserFile("""{ "migration": "OK" }"""));
 
 		try
 		{
@@ -176,7 +174,6 @@ public sealed class LiveDialogTests
 		}
 		finally
 		{
-			Environment.SetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable, previous);
 			_ = await LiveInventor.EvalAsync(client, LiveInventor.CloseDocumentsUnderSnippet(Path.GetDirectoryName(part)!), Cancellation);
 			Directory.Delete(Path.GetDirectoryName(part)!, recursive: true);
 		}
@@ -187,9 +184,7 @@ public sealed class LiveDialogTests
 	{
 		LiveInventor.Require();
 		string part = LiveInventor.CopyOldReleasePart();
-		await using BridgeClient client = LiveInventor.CreateClient();
-		string? previous = Environment.GetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable);
-		Environment.SetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable, null);
+		await using BridgeClient client = LiveInventor.CreateClient(dialogSettings: TestDialogSettings.WithUserFile("{}"));
 
 		try
 		{
@@ -207,33 +202,22 @@ public sealed class LiveDialogTests
 		}
 		finally
 		{
-			Environment.SetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable, previous);
 			_ = await LiveInventor.EvalAsync(client, LiveInventor.CloseDocumentsUnderSnippet(Path.GetDirectoryName(part)!), Cancellation);
 			Directory.Delete(Path.GetDirectoryName(part)!, recursive: true);
 		}
 	}
 
 	[Fact]
-	public async Task SettingOffClicksNothing()
+	public async Task AskForEveryEntryClicksNothing()
 	{
 		LiveInventor.Require();
-		string? previous = Environment.GetEnvironmentVariable(DialogPolicy.AutoCloseVariable);
+		string everyEntryAsks = $"{{ {string.Join(", ", DialogPolicy.Choices.Keys.Select(static type => $"\"{type}\": \"Ask\""))} }}";
+		await using BridgeClient client = LiveInventor.CreateClient(dialogSettings: TestDialogSettings.WithUserFile(everyEntryAsks));
 
-		// The client reads the dialog settings when it is made, so the variable is set first.
-		Environment.SetEnvironmentVariable(DialogPolicy.AutoCloseVariable, "false");
-		await using BridgeClient client = LiveInventor.CreateClient();
+		Task<ExecutionResult> error = LiveInventor.EvalAsync(client, LiveInventor.ILogicErrorSnippet(LiveInventor.UniqueName("McpTest"), LiveInventor.UniqueName("DoesNotExist")), Cancellation);
 
-		try
-		{
-			Task<ExecutionResult> error = LiveInventor.EvalAsync(client, LiveInventor.ILogicErrorSnippet(LiveInventor.UniqueName("McpTest"), LiveInventor.UniqueName("DoesNotExist")), Cancellation);
-
-			InventorBridgeException exception = await Assert.ThrowsAsync<InventorBridgeException>(() => error.WaitAsync(TimeSpan.FromSeconds(20), Cancellation));
-			Assert.Equal(BridgeErrorCodes.BlockedByDialog, exception.Code);
-		}
-		finally
-		{
-			Environment.SetEnvironmentVariable(DialogPolicy.AutoCloseVariable, previous);
-		}
+		InventorBridgeException exception = await Assert.ThrowsAsync<InventorBridgeException>(() => error.WaitAsync(TimeSpan.FromSeconds(20), Cancellation));
+		Assert.Equal(BridgeErrorCodes.BlockedByDialog, exception.Code);
 
 		// Close the dialog, so the snippet can close its part.
 		(int processId, DialogSnapshot dialog) = await LiveInventor.WaitForDialogAsync(client, Cancellation);

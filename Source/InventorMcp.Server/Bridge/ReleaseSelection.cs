@@ -49,7 +49,9 @@ internal sealed record PipeInstance(string PipeName, int ReleaseYear, int Proces
 /// 	The Inventor release, and the Inventor process, that this server talks to.
 /// </summary>
 /// <remarks>
-/// 	The order is: the process or release a tool chose, then <c>INVENTORMCP_RELEASE</c>, then the pipes that exist now.
+/// 	The order is: the process or release a tool chose, then the releases that <c>INVENTORMCP_RELEASE</c> lists, then
+/// 	the pipes that exist now. The variable is a strong preference, not a hard pin: a listed release that runs is used,
+/// 	and when none runs but another release does, the session asks the user and connects to nothing.
 /// 	A chosen release never falls back to another release, and a session never moves to another process unasked.
 /// 	Each pipe name has the protocol version, the release and the process id, so the pipe list tells all three with no
 /// 	connect. Each Claude session has its own server process, so one session cannot change the release of another.
@@ -58,9 +60,15 @@ internal sealed record PipeInstance(string PipeName, int ReleaseYear, int Proces
 internal sealed class ReleaseSelection
 {
 	/// <summary>
-	/// 	The variable that fixes the release for a project, in the <c>env</c> of the MCP entry.
+	/// 	The variable that names the release, or a list of releases (ex. <c>2025,2027</c>), for a project, in the
+	/// 	<c>env</c> of the MCP entry.
 	/// </summary>
 	public const string EnvironmentVariable = "INVENTORMCP_RELEASE";
+
+	/// <summary>
+	/// 	The error code when no listed release has the add-in. <c>inventor_start</c> returns the same code.
+	/// </summary>
+	public const string AddInNotDeployedCode = "addin-not-deployed";
 
 	private const string PipeDirectory = @"\\.\pipe\";
 
@@ -70,6 +78,7 @@ internal sealed class ReleaseSelection
 	private readonly Func<int, bool> _inSession;
 	private readonly Func<PipeInstance, string> _describe;
 	private readonly Func<int, bool> _isAutomation;
+	private readonly Func<int, bool> _isAddInDeployed;
 	private int? _chosen;
 	private int? _chosenProcess;
 
@@ -96,13 +105,18 @@ internal sealed class ReleaseSelection
 	/// 	Tells if a program started a process through COM. Null reads its command line
 	/// 	(<see cref="AutomationProcess.IsAutomation"/>). Only a test passes it.
 	/// </param>
+	/// <param name="isAddInDeployed">
+	/// 	Tells if the add-in is deployed for a release. A listed release without the add-in is dropped. Null reads the
+	/// 	manifests (<see cref="InventorInstallations.IsAddInDeployed(int)"/>). Only a test passes it.
+	/// </param>
 	public ReleaseSelection(
 		string pipePrefix = BridgeProtocol.PipeNamePrefix,
 		string? environmentValue = null,
 		Func<IReadOnlyCollection<string>>? listPipes = null,
 		Func<int, bool>? inSession = null,
 		Func<PipeInstance, string>? describe = null,
-		Func<int, bool>? isAutomation = null)
+		Func<int, bool>? isAutomation = null,
+		Func<int, bool>? isAddInDeployed = null)
 	{
 		_pipePrefix = pipePrefix;
 		_environmentValue = environmentValue ?? Environment.GetEnvironmentVariable(EnvironmentVariable);
@@ -110,6 +124,8 @@ internal sealed class ReleaseSelection
 		_inSession = inSession ?? ProcessInSession;
 		_describe = describe ?? DescribeProcess;
 		_isAutomation = isAutomation ?? AutomationProcess.IsAutomation;
+		_isAddInDeployed = isAddInDeployed ?? InventorInstallations.IsAddInDeployed;
+		EnvironmentReleases = ParseReleases(_environmentValue);
 	}
 
 	/// <summary>
@@ -118,9 +134,10 @@ internal sealed class ReleaseSelection
 	public int Generation { get; private set; }
 
 	/// <summary>
-	/// 	The release from a tool, or from the environment. Null when the selection is automatic.
+	/// 	The release from a tool, or the one release that the environment lists. Null when the selection is automatic,
+	/// 	or when the environment lists more than one release.
 	/// </summary>
-	public int? Chosen => _chosen ?? EnvironmentRelease;
+	public int? Chosen => _chosen ?? (ListedReleases() is [int only] ? only : null);
 
 	/// <summary>
 	/// 	The process that a tool chose, or null.
@@ -130,13 +147,45 @@ internal sealed class ReleaseSelection
 	/// <summary>
 	/// 	Where <see cref="Chosen"/> comes from: <c>chosen</c>, <c>environment</c> or <c>automatic</c>.
 	/// </summary>
-	public string Source => _chosen is not null ? "chosen" : EnvironmentRelease is not null ? "environment" : "automatic";
+	public string Source => _chosen is not null ? "chosen" : EnvironmentReleases is not null ? "environment" : "automatic";
 
-	private int? EnvironmentRelease =>
-		int.TryParse(_environmentValue, NumberStyles.None, CultureInfo.InvariantCulture, out int year)
-			&& InventorReleases.TryGetSoftwareVersion(year, out _)
-			? year
-			: null;
+	/// <summary>
+	/// 	The releases that the environment lists, in its order, or null when the variable is empty or not valid.
+	/// </summary>
+	/// <remarks>
+	/// 	One value that is not a supported release makes the whole value not valid, so a typo never narrows the list.
+	/// </remarks>
+	public IReadOnlyList<int>? EnvironmentReleases { get; }
+
+	private static List<int>? ParseReleases(string? value)
+	{
+		if (string.IsNullOrWhiteSpace(value))
+			return null;
+
+		List<int> years = [];
+
+		foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+		{
+			if (int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out int year) is false
+				|| InventorReleases.TryGetSoftwareVersion(year, out _) is false)
+			{
+				return null;
+			}
+
+			if (years.Contains(year) is false)
+				years.Add(year);
+		}
+
+		return years.Count == 0 ? null : years;
+	}
+
+	/// <summary>
+	/// 	Lists the listed releases that have the add-in. A release without it can never host the bridge.
+	/// </summary>
+	/// <returns>
+	/// 	The releases, in the order of the variable.
+	/// </returns>
+	private List<int> ListedReleases() => [.. (EnvironmentReleases ?? []).Where(_isAddInDeployed)];
 
 	/// <summary>
 	/// 	Sets the release of this session, or clears it. A change also clears the chosen process.
@@ -253,14 +302,26 @@ internal sealed class ReleaseSelection
 	/// </returns>
 	public PipeResolution Resolve(int? lockedProcessId = null, bool retry = false)
 	{
-		if (_chosen is null && string.IsNullOrWhiteSpace(_environmentValue) is false && EnvironmentRelease is null)
+		if (_chosen is null && string.IsNullOrWhiteSpace(_environmentValue) is false && EnvironmentReleases is null)
 		{
 			return new PipeResolution(
 				null,
 				null,
 				BridgeErrorCodes.ReleaseRequired,
 				$"The variable {EnvironmentVariable} holds '{_environmentValue}', which is not a supported release " +
-				$"({string.Join(", ", InventorReleases.Years)}). Ask the user to fix the MCP entry, or call inventor_use_release.");
+				$"({string.Join(", ", InventorReleases.Years)}). It holds one release or a list (ex. 2025,2027). Ask the user to fix " +
+				"the MCP entry, or call inventor_use_release.");
+		}
+
+		if (_chosen is null && EnvironmentReleases is { } listedYears && ListedReleases().Count == 0)
+		{
+			return new PipeResolution(
+				null,
+				listedYears.Count == 1 ? listedYears[0] : null,
+				AddInNotDeployedCode,
+				$"The variable {EnvironmentVariable} lists {string.Join(", ", listedYears)}, but the Inventor MCP Bridge add-in is " +
+				"not deployed for any of them, so no bridge can exist. Tell the user to deploy the add-in for the release (see the " +
+				"README), or to fix the MCP entry. Or call inventor_use_release to use a different release.");
 		}
 
 		if (_chosenProcess is int chosenProcess)
@@ -272,9 +333,16 @@ internal sealed class ReleaseSelection
 				: new PipeResolution(null, Chosen, BridgeErrorCodes.NotRunning, DescribeMissingProcess(chosenProcess, hosting));
 		}
 
-		int? year = Chosen;
+		int? year = _chosen;
 
-		if (year is null)
+		if (year is null && ListedReleases().Count > 0)
+		{
+			PipeResolution? preference = ResolveListed(out year);
+
+			if (preference is not null)
+				return preference;
+		}
+		else if (year is null)
 		{
 			IReadOnlyList<int> running = RunningReleases();
 
@@ -334,6 +402,65 @@ internal sealed class ReleaseSelection
 				: $"More than one Inventor {year} hosts the MCP bridge: {list}. " +
 					$"Ask the user which one to use, then call inventor_use_release with the release {year} and its processId. " +
 					"Do not call inventor_start.");
+	}
+
+	/// <summary>
+	/// 	Applies the releases that the environment lists, when no tool chose a release.
+	/// </summary>
+	/// <param name="year">
+	/// 	The release to look in, or null for none (ex. nothing runs and more than one release is listed).
+	/// </param>
+	/// <returns>
+	/// 	The error that tells the model what to do, or null to go on with <paramref name="year"/>.
+	/// </returns>
+	private PipeResolution? ResolveListed(out int? year)
+	{
+		List<int> listed = ListedReleases();
+		IReadOnlyList<int> running = RunningReleases();
+		List<int> listedRunning = [.. running.Where(listed.Contains)];
+
+		if (listedRunning.Count > 1)
+		{
+			year = null;
+
+			return new PipeResolution(
+				null,
+				null,
+				BridgeErrorCodes.ReleaseRequired,
+				$"More than one release that {EnvironmentVariable} lists hosts the MCP bridge ({string.Join(", ", listedRunning)}), " +
+				"and this session has not chosen one. Ask the user which release to use, then call inventor_use_release with its year.");
+		}
+
+		if (listedRunning.Count == 1)
+		{
+			year = listedRunning[0];
+			return null;
+		}
+
+		// A listed release that runs only in a process that a program started through COM gives its own message below.
+		if (RunningInstances().FirstOrDefault(instance => listed.Contains(instance.ReleaseYear)) is { } automationOnly)
+		{
+			year = automationOnly.ReleaseYear;
+			return null;
+		}
+
+		if (running.Count > 0)
+		{
+			year = null;
+			string names = listed.Count == 1 ? $"release {listed[0]}" : $"releases {string.Join(", ", listed)}";
+
+			return new PipeResolution(
+				null,
+				null,
+				BridgeErrorCodes.ReleaseRequired,
+				$"The variable {EnvironmentVariable} prefers the {names}, which is not running. Inventor {string.Join(", ", running)} " +
+				"runs. This session does not use a release that the variable does not list unasked. Ask the user, then call " +
+				$"inventor_start to start {(listed.Count == 1 ? listed[0].ToString(CultureInfo.InvariantCulture) : "a listed release")}, " +
+				"or call inventor_use_release to use a different release.");
+		}
+
+		year = listed.Count == 1 ? listed[0] : null;
+		return null;
 	}
 
 	/// <summary>

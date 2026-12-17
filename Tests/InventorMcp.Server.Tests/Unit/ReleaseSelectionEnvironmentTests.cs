@@ -17,10 +17,11 @@ public sealed class ReleaseSelectionEnvironmentTests
 {
 	private const string Prefix = "InventorMcp.Test.SelectionEnvironment";
 
-	private const string PlannedRule = "The planned rule for INVENTORMCP_RELEASE. See Docs/Tasks/Tool-Settings-Plan.md, \"Logic changes for the release variable\".";
-
 	private static ReleaseSelection Selection(string environmentValue = "", params string[] pipes) =>
-		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", static _ => false);
+		SelectionWithAddIns([2025, 2026, 2027], environmentValue, pipes);
+
+	private static ReleaseSelection SelectionWithAddIns(int[] deployed, string environmentValue, params string[] pipes) =>
+		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", static _ => false, deployed.Contains);
 
 	private static string Pipe(int year, int processId = 100) => BridgeProtocol.PipeNameFor(year, processId, Prefix);
 
@@ -51,7 +52,7 @@ public sealed class ReleaseSelectionEnvironmentTests
 		Assert.Equal(BridgeErrorCodes.NotRunning, resolution.ErrorCode);
 	}
 
-	[Fact(Skip = PlannedRule)]
+	[Fact]
 	public void VariableOfAReleaseThatIsNotRunningAsksForAChoiceWhenOneOtherReleaseRuns()
 	{
 		PipeResolution resolution = Selection("2026", Pipe(2025)).Resolve();
@@ -62,7 +63,7 @@ public sealed class ReleaseSelectionEnvironmentTests
 		Assert.Contains("2025", resolution.Message);
 	}
 
-	[Fact(Skip = PlannedRule)]
+	[Fact]
 	public void VariableOfAReleaseThatIsNotRunningAsksForAChoiceWhenTwoOtherReleasesRun()
 	{
 		PipeResolution resolution = Selection("2026", Pipe(2025), Pipe(2027)).Resolve();
@@ -74,7 +75,7 @@ public sealed class ReleaseSelectionEnvironmentTests
 		Assert.Contains("2027", resolution.Message);
 	}
 
-	[Fact(Skip = PlannedRule)]
+	[Fact]
 	public void ListUsesTheOneListedReleaseThatRuns()
 	{
 		PipeResolution resolution = Selection("2025,2027", Pipe(2027)).Resolve();
@@ -83,7 +84,7 @@ public sealed class ReleaseSelectionEnvironmentTests
 		Assert.Equal(2027, resolution.ReleaseYear);
 	}
 
-	[Fact(Skip = PlannedRule)]
+	[Fact]
 	public void ListUsesTheListedReleaseAndIgnoresAReleaseThatIsNotListed()
 	{
 		PipeResolution resolution = Selection("2025,2027", Pipe(2026), Pipe(2027)).Resolve();
@@ -111,13 +112,40 @@ public sealed class ReleaseSelectionEnvironmentTests
 		Assert.Contains("2026", resolution.Message);
 	}
 
-	[Fact(Skip = PlannedRule)]
+	[Fact]
 	public void ListIsNotRunningWhenNothingRuns()
 	{
 		PipeResolution resolution = Selection("2025,2027").Resolve();
 
 		Assert.Null(resolution.PipeName);
 		Assert.Equal(BridgeErrorCodes.NotRunning, resolution.ErrorCode);
+	}
+
+	[Fact]
+	public void ListedReleaseWithoutTheAddInIsDropped()
+	{
+		PipeResolution resolution = SelectionWithAddIns([2027], "2025,2027", Pipe(2025), Pipe(2027)).Resolve();
+
+		Assert.Equal(Pipe(2027), resolution.PipeName);
+	}
+
+	[Fact]
+	public void ListWithNoReleaseThatHasTheAddInIsNotDeployed()
+	{
+		PipeResolution resolution = SelectionWithAddIns([2026], "2025,2027", Pipe(2026)).Resolve();
+
+		Assert.Null(resolution.PipeName);
+		Assert.Equal(ReleaseSelection.AddInNotDeployedCode, resolution.ErrorCode);
+		Assert.Contains("2025, 2027", resolution.Message);
+	}
+
+	[Fact]
+	public void OneListedReleaseIsTheChosenReleaseAndAListIsNot()
+	{
+		Assert.Equal(2025, Selection("2025").Chosen);
+		Assert.Null(Selection("2025,2027").Chosen);
+		Assert.Equal("environment", Selection("2025,2027").Source);
+		Assert.Equal([2027, 2025], Selection(" 2027, 2025 ,2027").EnvironmentReleases);
 	}
 
 	[Theory]

@@ -82,19 +82,10 @@ public sealed class DialogSettingsTests
 	}
 
 	[Fact]
-	public void AutoCloseOffMakesEveryTypeAsk()
-	{
-		DialogSettings settings = DialogSettings.Create(_defaultText, userText: null, autoCloseValue: " FALSE ", acceptMigrationValue: "true");
+	public void UserFileSetsMigrationToOk() =>
+		Assert.Equal("OK", Create("""{ "migration": "OK" }""").ButtonFor("migration"));
 
-		Assert.All(DialogPolicy.Choices.Keys, type => Assert.Null(settings.ButtonFor(type)));
-	}
-
-	[Fact]
-	public void AcceptMigrationSetsMigrationToOk() =>
-		Assert.Equal("OK", DialogSettings.Create(_defaultText, userText: null, autoCloseValue: null, acceptMigrationValue: "true").ButtonFor("migration"));
-
-	private static DialogSettings Create(string userText) =>
-		DialogSettings.Create(_defaultText, userText, autoCloseValue: null, acceptMigrationValue: null);
+	private static DialogSettings Create(string userText) => DialogSettings.Create(_defaultText, userText);
 
 	private static string DefaultText()
 	{

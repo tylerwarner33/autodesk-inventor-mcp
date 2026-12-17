@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using InventorMcp.Server.Bridge;
 using InventorMcp.Server.Services;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -20,6 +23,8 @@ internal static partial class InventorTool
 	/// 	from a client that shows no panel. The token is in the result <c>_meta</c> of the write call, which the model does
 	/// 	not see. The call runs in this process, which can be a different process than the one that got the write call.
 	/// 	See <see cref="PendingConfirmations"/>.
+	/// 	"Always allow" adds the tool to the user's settings file before the call runs (see <see cref="AlwaysAllowList"/>).
+	/// 	The result <c>_meta</c> tells the panel if that worked.
 	/// </remarks>
 	[McpServerTool(Name = ConfirmationPanel.ConfirmTool, Title = "Answer a confirmation", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
 	[Description("Only the confirmation panel calls this tool, with the answer of the user. A model must never call it.")]
@@ -29,20 +34,21 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		[Description("The token of the pending call, from the panel.")]
 		string token,
-		[Description("allow or decline.")]
+		[Description("allow, always-allow or deny.")]
 		string answer,
 		CancellationToken cancellationToken)
 	{
-		bool allow = string.Equals(answer, "allow", StringComparison.Ordinal);
+		bool alwaysAllow = string.Equals(answer, "always-allow", StringComparison.Ordinal);
+		bool allow = alwaysAllow || string.Equals(answer, "allow", StringComparison.Ordinal);
 
-		if (allow is false && string.Equals(answer, "decline", StringComparison.Ordinal) is false)
-			return PanelFailure("answer-not-valid", "The answer must be allow or decline. Nothing changed.");
+		if (allow is false && string.Equals(answer, "deny", StringComparison.Ordinal) is false)
+			return PanelFailure("answer-not-valid", "The answer must be allow, always-allow or deny. Nothing changed.");
 
 		if (confirmations.Take(token) is not { } call)
 			return PanelFailure("token-not-valid", "This confirmation is not valid: it was answered, it expired, or it is not from this server. Nothing changed. Ask Claude to make the change again.");
 
 		if (allow is false)
-			return PanelText(new { declined = call.Tool, message = "The user declined the call. Nothing changed." });
+			return PanelText(new { denied = call.Tool, message = "The user denied the call. Nothing changed." });
 
 		if (context.Server.ServerOptions.ToolCollection?.FirstOrDefault(tool => string.Equals(tool.ProtocolTool.Name, call.Tool, StringComparison.Ordinal)) is not { } target
 			|| ConfirmationPanel.IsAppOnly(call.Tool))
@@ -65,9 +71,30 @@ internal static partial class InventorTool
 			MatchedPrimitive = target
 		};
 
-		CallToolResult result = await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false);
+		// Saved before the call runs: the answer is about the tool, not about the result of this one call.
+		string? saveProblem = null;
 
-		return ToolPipeline.MarkFailure(result, call.Tool);
+		if (alwaysAllow)
+		{
+			saveProblem = context.Services?.GetService<AlwaysAllowList>() is { } list
+				? list.Add(call.Tool)
+				: "The server has no settings file for this answer.";
+		}
+
+		CallToolResult result = ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
+
+		if (alwaysAllow)
+		{
+			result.Meta ??= [];
+			result.Meta[ConfirmationPanel.AlwaysAllowKey] = new JsonObject
+			{
+				["tool"] = call.Tool,
+				["saved"] = saveProblem is null,
+				["message"] = saveProblem
+			};
+		}
+
+		return result;
 	}
 
 	/// <summary>

@@ -9,5 +9,12 @@
 	"tools": "all",
 
 	// true asks the user before each tool that writes, and before each call with allowUnsavedChanges.
-	"confirmWriteTools": true
+	"confirmWriteTools": true,
+
+	// The write tools that run with no question while "confirmWriteTools" is true. "Always allow" in the panel, or
+	// "Yes, and don't ask again" in Claude Code, adds a tool to this key in your own file. Remove a name to be asked
+	// again. A call with allowUnsavedChanges always asks. These tools always ask, because they run code or click a
+	// dialog: inventor_eval_csharp, inventor_run_ilogic, inventor_run_plugin, inventor_ilogic_rule_set and
+	// inventor_dialog_click. A variable or a policy that sets the confirmation makes each write ask.
+	"alwaysAllowTools": []
 }

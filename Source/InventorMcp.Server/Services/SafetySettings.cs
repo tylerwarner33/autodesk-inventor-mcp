@@ -10,7 +10,9 @@ namespace InventorMcp.Server.Services;
 /// 	Four layers, read one time at start: the embedded <c>ToolSettings.json</c>, the user's own file of the same name in
 /// 	<c>%LOCALAPPDATA%\InventorMcp\</c>, the variables, and the policy registry key. The first three replace each other
 /// 	key by key. The policy is a lock: the stricter value wins.
-/// 	A model cannot change the settings, because the server reads them only at start.
+/// 	The server reads them at start. Only <c>alwaysAllowTools</c> is read again before each write call, because the
+/// 	"Always allow" answer of the user writes it (see <see cref="AlwaysAllowList"/>). No tool that the model can call
+/// 	writes the file.
 /// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
 /// </remarks>
 /// <param name="ReadOnlyTools">
@@ -37,11 +39,6 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	public const string ConfirmVariable = "INVENTORMCP_CONFIRM_WRITE_TOOLS";
 
 	/// <summary>
-	/// 	The old name of <see cref="ConfirmVariable"/>, read when the new name is not set.
-	/// </summary>
-	public const string OldConfirmVariable = "INVENTORMCP_CONFIRM_RISKY_CALLS";
-
-	/// <summary>
 	/// 	The value of <c>tools</c> that offers every tool.
 	/// </summary>
 	public const string AllTools = "all";
@@ -54,6 +51,24 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	private const string ToolsKey = "tools";
 
 	private const string ConfirmKey = "confirmWriteTools";
+
+	/// <summary>
+	/// 	The key that lists the write tools that run with no question.
+	/// </summary>
+	public const string AlwaysAllowKey = "alwaysAllowTools";
+
+	/// <summary>
+	/// 	The write tools that always ask, also when <see cref="AlwaysAllowKey"/> lists them: they run code that the model
+	/// 	writes, or click a dialog (ex. the iLogic security alert, which runs a rule).
+	/// </summary>
+	public static IReadOnlySet<string> AlwaysAskTools { get; } = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"inventor_eval_csharp",
+		"inventor_run_ilogic",
+		"inventor_run_plugin",
+		"inventor_ilogic_rule_set",
+		"inventor_dialog_click"
+	};
 
 	private const string ResourceName = "InventorMcp.Server.ToolSettings.json";
 
@@ -81,9 +96,23 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	public IReadOnlyList<string> Problems { get; init; } = [];
 
 	/// <summary>
-	/// 	Notes for the server log that change no setting, ex. an old variable name.
+	/// 	The write tools that run with no question, from <see cref="AlwaysAllowKey"/>, as the server read them at start.
 	/// </summary>
-	public IReadOnlyList<string> Warnings { get; init; } = [];
+	public IReadOnlyList<string> AlwaysAllowTools { get; init; } = [];
+
+	/// <summary>
+	/// 	The list of <see cref="AlwaysAllowKey"/> in the embedded file, which applies when the user's file has no such key.
+	/// </summary>
+	public IReadOnlyList<string> DefaultAlwaysAllowTools { get; init; } = [];
+
+	/// <summary>
+	/// 	True when <see cref="AlwaysAllowKey"/> applies, and the user can answer "Always allow".
+	/// </summary>
+	/// <remarks>
+	/// 	False when the files ask nothing, when a settings problem exists, when <see cref="ConfirmVariable"/> is set, or
+	/// 	when a policy locks the confirmation: then each write asks.
+	/// </remarks>
+	public bool CanAlwaysAllow { get; init; }
 
 	/// <summary>
 	/// 	True when a problem is in the user's own file, so the user can open it and fix it.
@@ -144,10 +173,11 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	{
 		Layers values = new();
 		List<string> problems = [];
-		List<string> warnings = [];
 
 		if (ApplyFile(defaultText, $"the embedded {FileName}", values, problems) is false || problems.Count > 0)
 			throw new InvalidOperationException($"The embedded {FileName} is not correct: {string.Join(" ", problems)}");
+
+		IReadOnlyList<string> defaultAlwaysAllow = values.AlwaysAllow;
 
 		if (localReadError is not null)
 			problems.Add($"{LocalFilePath} could not be read: {localReadError}");
@@ -156,7 +186,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 
 		bool localFileProblem = problems.Count > 0;
 
-		ApplyVariables(variable, values, problems, warnings);
+		bool confirmVariableSet = ApplyVariables(variable, values, problems);
 
 		// A settings problem keeps the tools of the layer below, and each write asks first until the user fixes it.
 		if (problems.Count > 0)
@@ -167,12 +197,16 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		if (policyProblem)
 			problems.Add($"{policy.Problem} The server offers only the read-only tools and asks before each write. Contact your IT department.");
 
+		bool confirm = values.Asks || policy.LocksConfirm;
+
 		return new SafetySettings(
 			ReadOnlyTools: values.ToolsAreReadOnly || policy.LocksReadOnly,
-			ConfirmWriteTools: values.Asks || policy.LocksConfirm)
+			ConfirmWriteTools: confirm)
 		{
 			Problems = problems,
-			Warnings = warnings,
+			AlwaysAllowTools = values.AlwaysAllow,
+			DefaultAlwaysAllowTools = defaultAlwaysAllow,
+			CanAlwaysAllow = confirm && problems.Count == 0 && confirmVariableSet is false && policy.LocksConfirm is false,
 			LocalFileProblem = localFileProblem,
 			PolicyProblem = policyProblem
 		};
@@ -188,7 +222,84 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// </summary>
 	internal static bool IsReadOnly(string? value) => string.Equals(value?.Trim(), ReadOnly, StringComparison.OrdinalIgnoreCase);
 
-	private static void ApplyVariables(Func<string, string?> variable, Layers values, List<string> problems, List<string> warnings)
+	/// <summary>
+	/// 	Reads the list of <see cref="AlwaysAllowKey"/> from the text of a settings file.
+	/// </summary>
+	/// <param name="text">
+	/// 	The text of the file.
+	/// </param>
+	/// <param name="tools">
+	/// 	The list, or null when the file has no such key.
+	/// </param>
+	/// <returns>
+	/// 	False when the file or the list is not correct. The caller then asks before each write.
+	/// </returns>
+	internal static bool TryReadAlwaysAllow(string text, out IReadOnlyList<string>? tools)
+	{
+		tools = null;
+
+		try
+		{
+			using JsonDocument document = JsonDocument.Parse(text, _jsonOptions);
+
+			if (document.RootElement.ValueKind is not JsonValueKind.Object)
+				return false;
+
+			if (document.RootElement.TryGetProperty(AlwaysAllowKey, out JsonElement value) is false)
+				return true;
+
+			tools = ToolList(value, out string? problem);
+
+			return problem is null;
+		}
+		catch (JsonException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// 	Reads a list of tool names, and finds what is wrong with it.
+	/// </summary>
+	private static List<string> ToolList(JsonElement value, out string? problem)
+	{
+		problem = null;
+
+		if (value.ValueKind is not JsonValueKind.Array)
+		{
+			problem = $"{value.GetRawText()} is not a value of \"{AlwaysAllowKey}\". The value is a list of tool names, ex. [\"inventor_set_parameter\"].";
+			return [];
+		}
+
+		List<string> tools = [];
+
+		foreach (JsonElement item in value.EnumerateArray())
+		{
+			string? name = item.ValueKind is JsonValueKind.String ? item.GetString()?.Trim() : null;
+
+			if (name is null || ToolNamePattern().IsMatch(name) is false)
+			{
+				problem = $"{item.GetRawText()} in \"{AlwaysAllowKey}\" is not a tool name, ex. \"inventor_set_parameter\".";
+				return [];
+			}
+
+			if (AlwaysAskTools.Contains(name))
+			{
+				problem = $"\"{name}\" in \"{AlwaysAllowKey}\" always asks, because it runs code or clicks a dialog. Remove it from the list.";
+				return [];
+			}
+
+			if (tools.Contains(name, StringComparer.Ordinal) is false)
+				tools.Add(name);
+		}
+
+		return tools;
+	}
+
+	/// <returns>
+	/// 	True when <see cref="ConfirmVariable"/> is set, so the files do not decide the confirmation.
+	/// </returns>
+	private static bool ApplyVariables(Func<string, string?> variable, Layers values, List<string> problems)
 	{
 		string? tools = variable(ToolsVariable)?.Trim();
 
@@ -201,22 +312,16 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		}
 
 		string? confirm = variable(ConfirmVariable)?.Trim();
-		string confirmName = ConfirmVariable;
-
-		if (string.IsNullOrEmpty(confirm) && variable(OldConfirmVariable)?.Trim() is { Length: > 0 } old)
-		{
-			confirm = old;
-			confirmName = OldConfirmVariable;
-			warnings.Add($"{OldConfirmVariable} is the old name of {ConfirmVariable}. Use the new name. A later release removes the old name.");
-		}
 
 		if (string.IsNullOrEmpty(confirm))
-			return;
+			return false;
 
 		if (bool.TryParse(confirm, out bool value))
 			values.Asks = value;
 		else
-			problems.Add($"{confirmName} is '{confirm}'. The values are \"true\" and \"false\".");
+			problems.Add($"{ConfirmVariable} is '{confirm}'. The values are \"true\" and \"false\".");
+
+		return true;
 	}
 
 	/// <summary>
@@ -273,8 +378,17 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			case ConfirmKey:
 				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{ConfirmKey}\". The values are true and false, with no quotation marks.");
 				break;
+			case AlwaysAllowKey:
+				List<string> tools = ToolList(entry.Value, out string? problem);
+
+				if (problem is null)
+					values.AlwaysAllow = tools;
+				else
+					problems.Add($"{where}: {problem}");
+
+				break;
 			default:
-				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\" and \"{ConfirmKey}\".");
+				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\" and \"{AlwaysAllowKey}\".");
 				break;
 		}
 	}
@@ -292,6 +406,9 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 
 	[GeneratedRegex("\"(?<key>[^\"\\\\]*)\"\\s*:", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex KeyPattern();
+
+	[GeneratedRegex("^inventor_[a-z0-9_]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+	private static partial Regex ToolNamePattern();
 
 	private static string ReadDefaultText()
 	{
@@ -311,5 +428,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		public bool ToolsAreReadOnly { get; set; }
 
 		public bool Asks { get; set; }
+
+		public IReadOnlyList<string> AlwaysAllow { get; set; } = [];
 	}
 }

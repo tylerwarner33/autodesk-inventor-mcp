@@ -2,12 +2,11 @@
 
 Created: 2026-12-17
 
-Status: **the settings layers, the policy lock, the confirmation (elicitation and the MCP App panel) and the settings
-notice are implemented (version 2.7.0), with unit tests and a check of two server processes over stdio.** Open: a check
-by hand in Claude Desktop chat and Claude Code, the policy check in the add-in, `inventor_health`, the removal of the
-dialog variables, and the release variable. The tests of the planned release rule are in
-`Tests/InventorMcp.Server.Tests/Unit/ReleaseSelectionEnvironmentTests.cs`. 5 of them are skipped until the logic
-changes.
+Status: **implemented in version 3.0.0: the settings layers, the policy lock, the confirmation (elicitation and the MCP
+App panel), Always Allow, the settings notice, the merged release variable, and the removal of the old variable names,
+with unit tests and a check of two server processes over stdio.** Claude Desktop chat was checked by hand (Allow).
+Open: a check by hand of Always Allow and Deny in Desktop chat and of the question in Claude Code, the policy check in
+the add-in, `inventor_health`, and `ElicitAsync` on 2026-07-28.
 
 The evidence for each decision is in `Docs/Research/Tool-Settings-Checks.md`: the release variable checks, the
 elicitation support of each client, and the MCP Apps checks in Claude Desktop. The probe server that made the MCP Apps
@@ -71,7 +70,8 @@ Rules, to match `DialogSettings.json` and `SafetySettings.cs`:
 	keeps the write tools, and each write asks first. The server tells the user (see "Notice of a settings problem").
 	The dialog file makes every dialog `Ask` in the same case.
 - A settings problem in the policy (layer 4) selects the strictest values (`read-only` and `true`).
-- A model cannot change the file, because the server reads it only at start. No tool writes it.
+- A model cannot change the file. The server reads it at start, and reads only `alwaysAllowTools` again before each
+	write. Only the user's answer (Always Allow) writes that key. See "Always Allow".
 - A key that is missing in the local file keeps the value of the layer below it.
 
 ## Names
@@ -88,8 +88,8 @@ test switch.
 | `INVENTORMCP_RELEASE` and `INVENTOR_MCP_RELEASES` | `INVENTORMCP_RELEASE` | One variable: one year, or a list of years. The server prefers those releases and asks the user when none of them runs. |
 | `OTEL_*` | Same | They are the standard OpenTelemetry names, which other tools use. |
 
-All of these names shipped in server releases 2.2 to 2.6. Each old name keeps working for at least one release. The
-server logs a warning that names the new one, and a later release removes the old name.
+All of these names shipped in server releases 2.2 to 2.6. Version 3.0.0 makes a clean cut: an old name has no effect,
+and the `Breaking` entries of the changelog say what to use in its place.
 
 `INVENTORMCP_CONFIRM_WRITE_TOOLS` covers each tool that writes: the four calls that `INVENTORMCP_CONFIRM_RISKY_CALLS`
 covers today, and the tools that run C# or iLogic code and set values.
@@ -97,7 +97,7 @@ covers today, and the tools that run C# or iLogic code and set values.
 ### The merged release variable
 
 Today `INVENTORMCP_RELEASE` picks the release to talk to, and a choice in the session (`inventor_start`,
-`inventor_use_release`) wins over it. `INVENTOR_MCP_RELEASES` hides the other installed releases, and is for tests.
+`inventor_use_release`) wins over it. `INVENTOR_MCP_RELEASES` hid the other installed releases, for tests.
 After the merge, the variable holds one year or a list of years (a single year is a list of one). It is a strong
 preference, not a hard pin: the server never uses a release that is not listed unless the user chooses it, but it asks
 the user when no listed release is available. A choice in the session still wins over the variable.
@@ -132,8 +132,8 @@ supports:
 
 | Client | Channel |
 | --- | --- |
-| Claude Code | MCP elicitation. Accept and Decline, with Decline selected by default. |
-| Claude Desktop chat | An MCP App confirmation panel under the tool call, with Allow and Decline. Desktop chat does not support elicitation for a local server. |
+| Claude Code | MCP elicitation, with the arguments as JSON on one line after a fixed label, and the answers of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", "No". |
+| Claude Desktop chat | An MCP App confirmation panel under the tool call, with the buttons Allow, Always Allow and Deny. Desktop chat does not support elicitation for a local server. |
 | A client with neither | The call is refused with `confirmation-not-supported`, as today. |
 
 Design rules for the panel:
@@ -150,6 +150,19 @@ Design rules for the panel:
 - Check the token format before use. A token works one time only, and expires.
 - Do not rely on `ui/update-model-context` to tell the model about the click. The result of the confirm tool goes to the
 	panel, and the panel shows it.
+
+### Always Allow
+
+The words follow each client: Always Allow is the button of Claude Desktop, and "Yes, and don't ask again for <tool>" is
+the answer of Claude Code. A button label has each word capitalized.
+
+- The answer allows the call and adds the tool to `alwaysAllowTools` in the user's own `ToolSettings.json`
+	(`AlwaysAllowList`). The change keeps the comments and the other keys of the file.
+- The server reads the list again before each write call, because the process of the panel writes it and the process of
+	the model reads it.
+- Never for the tools that run code or click a dialog, and never for a call with `allowUnsavedChanges`.
+- Off when `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy locks the confirmation, or while a settings problem
+	exists. The panel then shows no Always Allow button, and Claude Code shows no "don't ask again" answer.
 
 ## Notice of a settings problem
 
@@ -201,8 +214,9 @@ Settings:
 	A problem in layers 2 or 3 keeps `tools` from the layer below and sets `confirmWriteTools` to `true`. A problem in
 	the policy selects `read-only` and `true`.
 - [ ] In the add-in, read the same policy keys and refuse write requests when the policy says `read-only`.
-- [x] Rename the confirmation variable, and read the old name with a log warning.
-- [ ] Remove the two dialog variables after the transition.
+- [x] Rename the confirmation variable. Version 3.0.0 removes the old name, with no transition.
+- [x] Remove the two dialog variables.
+- [x] Add `alwaysAllowTools`, the Always Allow button of the panel and the "don't ask again" answer of Claude Code.
 - [x] Extend the confirmation from the four calls of today to each write tool: each tool with `Destructive = true`.
 
 Confirmation:
@@ -227,23 +241,21 @@ Docs and release:
 
 - [x] Update `Docs/Tools.md`, "Limit what a model can do", and `SECURITY.md` with the layers, the local file and the
 	policy keys.
-- [x] Add the next section to `CHANGELOG.md` and the same `<Version>` in `Directory.Build.props`. The removal of the old
-	names is a `Breaking` entry later.
+- [x] Add the next section to `CHANGELOG.md` and the same `<Version>` in `Directory.Build.props`: 3.0.0, with a
+	`Breaking` entry for each removed name.
 
 ## Logic changes for the release variable
 
-- [ ] The release variable checks the add-in. When the release is known and has no manifest, return
-	`addin-not-deployed` with the same text as `inventor_start`. `Diagnose` in `BridgeClient.cs` already passes the
-	deployed flag to `ConnectionDiagnosis`, but the flag has no effect when no process runs. Start there. The add-in
-	check is in `BridgeClient`, not in `ReleaseSelection`, so its test goes in the `BridgeClient` tests.
-- [ ] Merge `INVENTOR_MCP_RELEASES` into `INVENTORMCP_RELEASE`. The variable accepts a list. Today the parser reads one
-	value, and `2025,2027` is "not a supported release".
-- [ ] A variable that names a release that is not running returns `release-required` when another release runs. The
+- [x] The release variable checks the add-in. `ReleaseSelection` drops a listed release that has no manifest, and
+	returns `addin-not-deployed` when no listed release has one. The check is in `ReleaseSelection`, because it decides
+	which releases the variable lists.
+- [x] Merge `INVENTOR_MCP_RELEASES` into `INVENTORMCP_RELEASE`. The variable accepts a list.
+- [x] A variable that names a release that is not running returns `release-required` when another release runs. The
 	message names the variable and the release, lists the running releases, and offers `inventor_start` and
-	`inventor_use_release`. With nothing else running, the answer stays `inventor-not-running`. Do not connect.
-- [ ] Keep the message "or call `inventor_use_release` to use a different release". A choice in the session still wins
+	`inventor_use_release`. With nothing else running, the answer stays `inventor-not-running`. It does not connect.
+- [x] Keep the message "or call `inventor_use_release` to use a different release". A choice in the session still wins
 	over the variable.
-- [ ] Remove `Skip = PlannedRule` from the 5 tests in `ReleaseSelectionEnvironmentTests.cs`, and remove the constant.
+- [x] Remove `Skip = PlannedRule` from the 5 tests in `ReleaseSelectionEnvironmentTests.cs`, and remove the constant.
 
 ## Tests
 
@@ -258,8 +270,10 @@ Docs and release:
 - [x] A token works one time only. A token from another call, a token with a bad format, and an expired token are
 	refused.
 - [x] The read tools declare the notice panel only while a settings problem exists.
-- [ ] By hand, in Claude Desktop chat and Claude Code: Allow, Decline, the banner, "Open File", and the light and the
-	dark theme.
+- [x] Always Allow: the list in the file (a new file, comments kept, a file that is not correct), the tools that always
+	ask, the call with `allowUnsavedChanges`, and the read again from another process.
+- [ ] By hand, in Claude Desktop chat and Claude Code: Allow (done in Desktop chat), Always Allow, Deny, the banner,
+	Open File, and the light and the dark theme.
 
 ## Decided
 
@@ -273,6 +287,8 @@ Docs and release:
 - Claude Code confirms through elicitation, and Claude Desktop chat through an MCP App panel.
 - A choice in the session wins over the release variable. The variable is a strong preference, not a hard pin.
 - The merged release variable accepts a list, and checks the add-in.
+- Version 3.0.0 makes a clean cut of the old variable names, with no transition.
+- Always Allow is for one tool, in the user's own file. It is never for the tools that run code or click a dialog.
 
 ## Open questions
 

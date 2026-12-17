@@ -52,6 +52,11 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string SettingsKey = "inventormcp/settings";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> of <c>inventor_confirm</c> that tells if "Always allow" was saved.
+	/// </summary>
+	public const string AlwaysAllowKey = "inventormcp/always-allow";
+
 	private const string ResourceName = "InventorMcp.Server.Panels.Panel.html";
 
 	/// <summary>
@@ -167,10 +172,13 @@ internal static class ConfirmationPanel
 	/// <param name="settings">
 	/// 	The safety settings, for the banner.
 	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to show "Always allow" (see <see cref="AlwaysAllowList.CanAllow"/>).
+	/// </param>
 	/// <returns>
 	/// 	The result.
 	/// </returns>
-	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings)
+	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings, bool canAlwaysAllow)
 	{
 		string arguments = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented);
 
@@ -182,7 +190,8 @@ internal static class ConfirmationPanel
 				["token"] = token,
 				["tool"] = call.Name,
 				["title"] = title,
-				["arguments"] = arguments.Length > ArgumentsLimit ? arguments[..ArgumentsLimit] + "..." : arguments
+				["arguments"] = arguments.Length > ArgumentsLimit ? arguments[..ArgumentsLimit] + "..." : arguments,
+				["canAlwaysAllow"] = canAlwaysAllow
 			}
 		};
 

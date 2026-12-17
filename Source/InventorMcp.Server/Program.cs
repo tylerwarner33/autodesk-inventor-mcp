@@ -70,21 +70,20 @@ foreach (string problem in dialogSettings.Problems)
 SkillCatalog skillCatalog = new();
 _ = builder.Services.AddInventorServices(skillCatalog, () => dialogSettings);
 
-// Read one time, at start, so a model cannot change them. See SafetySettings.Load.
+// Read one time, at start, so a model cannot change them. Only the "Always allow" list is read again. See SafetySettings.
 SafetySettings safety = SafetySettings.Load();
+_ = builder.Services.AddSingleton(new AlwaysAllowList(SafetySettings.LocalFilePath, safety));
 
 Log.Information(
-	"Tools {Tools}. Confirmation of write tools {Confirmation}. User file {UserFile} {UserFileState}.",
+	"Tools {Tools}. Confirmation of write tools {Confirmation}. Always allow {AlwaysAllow}. User file {UserFile} {UserFileState}.",
 	safety.ReadOnlyTools ? "read-only" : "all",
 	safety.ConfirmWriteTools ? "on" : "off",
+	safety.CanAlwaysAllow ? $"[{string.Join(", ", safety.AlwaysAllowTools)}]" : "off",
 	SafetySettings.LocalFilePath,
 	File.Exists(SafetySettings.LocalFilePath) ? "found" : "not found");
 
 foreach (string problem in safety.Problems)
 	Log.Warning("Safety settings: {Problem}", problem);
-
-foreach (string warning in safety.Warnings)
-	Log.Warning("Safety settings: {Warning}", warning);
 
 // The modeling rules go to every client in the initialize response, not only to agents that read .agents/rules.
 _ = builder.Services

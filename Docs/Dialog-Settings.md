@@ -42,8 +42,8 @@ the same name, and the other entries keep their defaults. The server reads the f
 server in the client after a change. A file that the server cannot read makes every dialog `"Ask"`, and
 `inventor_dialogs` lists the problems in `dialogSettingsProblems`.
 
-Two variables on the server apply after both files: `INVENTORMCP_AUTOCLOSE_DIALOGS=false` makes every dialog `"Ask"`,
-and `INVENTORMCP_ACCEPT_MIGRATION_DIALOG=true` makes `migration` `"OK"`.
+No variable changes the dialog settings. To leave every dialog for a person, set each entry to `"Ask"` in your own
+file. To let the server click OK on the migration dialog, set `"migration": "OK"`.
 
 </details>
 

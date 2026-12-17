@@ -19,6 +19,7 @@ interface Confirmation {
 	tool: string;
 	title: string | null;
 	arguments: string;
+	canAlwaysAllow: boolean;
 }
 
 /** The settings problems, from the result `_meta` of any call while a problem exists. */
@@ -30,6 +31,7 @@ interface SettingsNotice {
 }
 
 const ConfirmationKey = "inventormcp/confirmation";
+const AlwaysAllowKey = "inventormcp/always-allow";
 const SettingsKey = "inventormcp/settings";
 const ConfirmTool = "inventor_confirm";
 const OpenSettingsTool = "inventor_open_settings";
@@ -62,7 +64,8 @@ const page = {
 	toolTitle: element("tool-title"),
 	arguments: element("arguments"),
 	allow: element<HTMLButtonElement>("allow"),
-	decline: element<HTMLButtonElement>("decline"),
+	alwaysAllow: element<HTMLButtonElement>("always-allow"),
+	deny: element<HTMLButtonElement>("deny"),
 	result: element("result"),
 	status: element("status"),
 };
@@ -83,6 +86,7 @@ function readConfirmation(value: unknown): Confirmation | null {
 		tool: value.tool,
 		title: typeof value.title === "string" ? value.title : null,
 		arguments: typeof value.arguments === "string" ? value.arguments : "{}",
+		canAlwaysAllow: value.canAlwaysAllow === true,
 	};
 }
 
@@ -160,22 +164,41 @@ function showConfirmation(confirmation: Confirmation): void {
 	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
 	page.arguments.textContent = confirmation.arguments;
 	page.allow.disabled = false;
-	page.decline.disabled = false;
+	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
+	page.alwaysAllow.disabled = false;
+	page.deny.disabled = false;
 	showStatus("Nothing changes until you answer.");
 }
 
 const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
 
 let token: string | null = null;
+let toolName = "";
 
-async function answer(choice: "allow" | "decline"): Promise<void> {
+type Answer = "allow" | "always-allow" | "deny";
+
+/** The status after the call ran, with the result of "Always Allow" when the user chose it. */
+function doneText(choice: Answer, meta: Record<string, unknown>): string {
+	if (choice !== "always-allow") {
+		return "Done. Tell Claude to continue.";
+	}
+
+	const saved = meta[AlwaysAllowKey];
+
+	return isRecord(saved) && saved.saved === true
+		? `Done. Inventor MCP no longer asks before ${toolName}. Tell Claude to continue.`
+		: `Done, but Always Allow was not saved: ${isRecord(saved) && typeof saved.message === "string" ? saved.message : "no answer from the server."} Tell Claude to continue.`;
+}
+
+async function answer(choice: Answer): Promise<void> {
 	if (token === null) {
 		return;
 	}
 
 	page.allow.disabled = true;
-	page.decline.disabled = true;
-	showStatus(choice === "allow" ? "Running the call..." : "Sending your answer...");
+	page.alwaysAllow.disabled = true;
+	page.deny.disabled = true;
+	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
 	try {
 		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, answer: choice } });
@@ -183,7 +206,7 @@ async function answer(choice: "allow" | "decline"): Promise<void> {
 
 		showStatus(result.isError === true
 			? "The call did not run, or it failed. Tell Claude."
-			: choice === "allow" ? "Done. Tell Claude to continue." : "Declined. Nothing was changed.");
+			: choice === "deny" ? "Denied. Nothing was changed." : doneText(choice, result._meta ?? {}));
 
 		if (text !== "") {
 			page.result.hidden = false;
@@ -202,7 +225,8 @@ async function answer(choice: "allow" | "decline"): Promise<void> {
 }
 
 page.allow.addEventListener("click", () => void answer("allow"));
-page.decline.addEventListener("click", () => void answer("decline"));
+page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
+page.deny.addEventListener("click", () => void answer("deny"));
 
 // The server opens only its own settings file. The panel sends no path.
 page.openFile.addEventListener("click", () => void (async () => {
@@ -230,6 +254,7 @@ app.ontoolresult = (result) => {
 
 	if (confirmation !== null) {
 		token = confirmation.token;
+		toolName = confirmation.tool;
 		showConfirmation(confirmation);
 		return;
 	}
