@@ -2,7 +2,10 @@
 
 Created: 2026-12-17
 
-Status: **designed, not implemented.** The tests of the planned release rule are in
+Status: **the settings layers, the policy lock, the confirmation (elicitation and the MCP App panel) and the settings
+notice are implemented (version 2.7.0), with unit tests and a check of two server processes over stdio.** Open: a check
+by hand in Claude Desktop chat and Claude Code, the policy check in the add-in, `inventor_health`, the removal of the
+dialog variables, and the release variable. The tests of the planned release rule are in
 `Tests/InventorMcp.Server.Tests/Unit/ReleaseSelectionEnvironmentTests.cs`. 5 of them are skipped until the logic
 changes.
 
@@ -33,7 +36,7 @@ The server reads four layers one time, at start. Layers 1 to 3 replace each othe
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository. A change needs a build. |
 | 2. Local value | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | One person, for their own machine. An installer never writes or removes it. |
 | 3. Variable | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` | A client entry or a test. It replaces layers 1 and 2, so each existing entry keeps its meaning. |
-| 4. Policy | `HKLM\SOFTWARE\Policies\<Manufacturer>\InventorMcp` and `HKCU\Software\Policies\<Manufacturer>\InventorMcp`, values `Tools` (string) and `ConfirmWriteTools` (DWORD) | An IT department, with Group Policy or Intune. A standard user cannot write these keys. |
+| 4. Policy | `HKLM\SOFTWARE\Policies\InventorMcp` and `HKCU\SOFTWARE\Policies\InventorMcp`, values `Tools` (string) and `ConfirmWriteTools` (DWORD) | An IT department, with Group Policy or Intune. A standard user cannot write these keys. |
 
 The file has two keys, each with the values of its variable:
 
@@ -191,36 +194,40 @@ and the app-only tools.
 
 Settings:
 
-- [ ] Add `ToolSettings.json` as an embedded file with the shared default. If `release` joins it later, rename it
+- [x] Add `ToolSettings.json` as an embedded file with the shared default. If `release` joins it later, rename it
 	`ServerSettings.json`.
-- [ ] Change `SafetySettings.Read` to merge layers 1 to 3, then apply the policy as a lock (the stricter value wins).
+- [x] Change `SafetySettings.Read` to merge layers 1 to 3, then apply the policy as a lock (the stricter value wins).
 	A problem in layers 2 or 3 keeps `tools` from the layer below and sets `confirmWriteTools` to `true`. A problem in
 	the policy selects `read-only` and `true`.
 - [ ] In the add-in, read the same policy keys and refuse write requests when the policy says `read-only`.
-- [ ] Rename the confirmation variable, and read the old name with a log warning. Remove the two dialog variables
-	after the transition.
-- [ ] Extend the confirmation from the four calls of today to each write tool.
+- [x] Rename the confirmation variable, and read the old name with a log warning.
+- [ ] Remove the two dialog variables after the transition.
+- [x] Extend the confirmation from the four calls of today to each write tool: each tool with `Destructive = true`.
 
 Confirmation:
 
-- [ ] `ToolPipeline.RefusalAsync` must use the same check as `CanAskUser` in `InventorTool.Start.cs`: multi round-trip
-	support, and a form mode. Today it checks only that the client declares `elicitation`.
-- [ ] Add the confirmation panel, the app-only confirm tool, and the pending write store outside the server process.
-- [ ] Add a snapshot entry for each new tool and resource (`ToolList.txt`).
+- [x] The confirmation checks the form mode, as `CanAskUser` in `InventorTool.Start.cs` does. It does not require multi
+	round-trip requests: it sends the question with `ElicitAsync`, which works on 2025-11-25 (Claude Code).
+- [ ] On 2026-07-28, check that `ElicitAsync` in a call filter still works, or ask through an input request as
+	`inventor_start` does.
+- [x] Add the confirmation panel, the app-only confirm tool, and the pending write store outside the server process
+	(`ConfirmationPanel`, `inventor_confirm`, `PendingConfirmations`).
+- [x] The app-only tools are hidden from a client that shows no panel, so `ToolList.txt` does not change.
 
 Notice:
 
-- [ ] Add the settings problem to the server log, and to the `Problem` text that `SafetySettings` already carries.
-- [ ] Add the banner to the panel and to the elicitation message, the notice panel on the read tools while a problem
-	exists, the one-time notice in Claude Code, `settingsProblems` in each result, and the problem in `inventor_health`.
-- [ ] Add the app-only "Open File" tool, with the fixed path of the local file.
+- [x] Add the settings problems to the server log (`SafetySettings.Problems`).
+- [x] Add the banner to the panel and to the elicitation message, the notice panel on the read tools while a problem
+	exists, the one-time notice in Claude Code, and `settingsProblems` in each result.
+- [ ] Show the problem in `inventor_health`.
+- [x] Add the app-only "Open File" tool, with the fixed path of the local file (`inventor_open_settings`).
 
 Docs and release:
 
-- [ ] Update `Docs/Tools.md`, "Limit what a model can do", and `SECURITY.md` with the layers, the local file and the
+- [x] Update `Docs/Tools.md`, "Limit what a model can do", and `SECURITY.md` with the layers, the local file and the
 	policy keys.
-- [ ] Add the next section to `CHANGELOG.md` and the same `<Version>` in `Directory.Build.props`. The renames are a
-	`Breaking` entry when the old names stop working.
+- [x] Add the next section to `CHANGELOG.md` and the same `<Version>` in `Directory.Build.props`. The removal of the old
+	names is a `Breaking` entry later.
 
 ## Logic changes for the release variable
 
@@ -239,17 +246,17 @@ Docs and release:
 
 ## Tests
 
-- [ ] Each layer alone, each pair, and all three. A missing key. An unknown value. An unreadable file. A comment in
+- [x] Each layer alone, each pair, and all three. A missing key. An unknown value. An unreadable file. A comment in
 	the file.
-- [ ] The variable still wins over a file value.
-- [ ] The policy: a policy `read-only` with a file and a variable `all` gives `read-only`. A policy `true` with a
+- [x] The variable still wins over a file value.
+- [x] The policy: a policy `read-only` with a file and a variable `all` gives `read-only`. A policy `true` with a
 	variable `false` gives `true`. A policy `all` with a file `read-only` gives `read-only`. A policy value that the
 	server cannot read gives `read-only` and `true`.
-- [ ] A settings problem in the file keeps the write tools and sets `confirmWriteTools` to `true`.
+- [x] A settings problem in the file keeps the write tools and sets `confirmWriteTools` to `true`.
 - [ ] The add-in refuses a write request when the policy says `read-only`.
-- [ ] A token works one time only. A token from another call, a token with a bad format, and an expired token are
+- [x] A token works one time only. A token from another call, a token with a bad format, and an expired token are
 	refused.
-- [ ] The read tools declare the notice panel only while a settings problem exists.
+- [x] The read tools declare the notice panel only while a settings problem exists.
 - [ ] By hand, in Claude Desktop chat and Claude Code: Allow, Decline, the banner, "Open File", and the light and the
 	dark theme.
 
@@ -269,7 +276,8 @@ Docs and release:
 ## Open questions
 
 - Whether `INVENTORMCP_RELEASE` moves into the settings file later. This task covers only the two safety settings.
-- The manufacturer name in the policy key path (`<Manufacturer>`).
+- The policy key path. The implementation uses `SOFTWARE\Policies\InventorMcp`, with no manufacturer name, because the
+	server is not one company's product. An installer for a company can document the same path.
 
 ## Work outside this repository
 

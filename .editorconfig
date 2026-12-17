@@ -389,6 +389,10 @@ dotnet_diagnostic.MCPEXP005.severity = none
 [{Source/InventorMcp.AddIn/Bridge/OperationDispatcher.cs,Source/InventorMcp.AddIn/Bridge/BridgeServer.cs}]
 dotnet_diagnostic.MCPEXP002.severity = none
 
+# The MCP Apps extension is experimental in the C# SDK. Only this file uses it, so a change of the API changes one file.
+[Source/InventorMcp.Server/McpTools/ConfirmationPanel.cs]
+dotnet_diagnostic.MCPEXP003.severity = none
+
 [Tests/**/*.cs]
 
 # xUnit names a collection definition '...Collection', and finds it by its class, which must not be static

@@ -1,6 +1,7 @@
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using InventorMcp.Server.McpTools;
 using InventorMcp.Server.Services;
@@ -23,7 +24,7 @@ namespace InventorMcp.Server.Tests.Unit;
 [Trait("Level", "Unit")]
 public sealed class ToolPipelineTests
 {
-	private static readonly SafetySettings _allTools = new(ReadOnlyTools: false, ConfirmRiskyCalls: false);
+	private static readonly SafetySettings _allTools = new(ReadOnlyTools: false, ConfirmWriteTools: false);
 
 	private static readonly string[] _documentNames = ["Part1.ipt"];
 
@@ -78,7 +79,7 @@ public sealed class ToolPipelineTests
 	[Fact]
 	public async Task ReadOnlyToolSetHasNoToolThatWrites()
 	{
-		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: true, ConfirmRiskyCalls: false));
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: true, ConfirmWriteTools: false));
 
 		IList<McpClientTool> tools = await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 		string[] names = [.. tools.Select(static tool => tool.Name)];
@@ -100,7 +101,7 @@ public sealed class ToolPipelineTests
 	[Fact]
 	public async Task ToolOutsideTheReadOnlySetCannotBeCalled()
 	{
-		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: true, ConfirmRiskyCalls: false));
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: true, ConfirmWriteTools: false));
 
 		// The library answers an unknown tool with a protocol error or an error result, and never runs it.
 		try
@@ -193,28 +194,36 @@ public sealed class ToolPipelineTests
 	[InlineData("inventor_dialog_click", "{}", true)]
 	[InlineData("inventor_close_documents", "{}", true)]
 	[InlineData("inventor_stop", """{"processId":4242}""", true)]
-	[InlineData("inventor_eval_csharp", """{"code":"return 1;","allowUnsavedChanges":true}""", true)]
-	[InlineData("inventor_eval_csharp", """{"code":"return 1;","allowUnsavedChanges":false}""", false)]
-	[InlineData("inventor_eval_csharp", """{"code":"return 1;"}""", false)]
+	[InlineData("inventor_set_parameter", """{"name":"d0","expression":"10 mm"}""", true)]
+	[InlineData("inventor_eval_csharp", """{"code":"return 1;"}""", true)]
+	[InlineData("inventor_update", """{"allowUnsavedChanges":true}""", true)]
+	[InlineData("inventor_update", "{}", false)]
+	[InlineData("inventor_start", "{}", false)]
 	[InlineData("inventor_session", "{}", false)]
-	public void RiskyCallsAreTheGuardRemovalTheDialogClickAndTheClose(string tool, string arguments, bool risky)
+	[InlineData("inventor_confirm", """{"token":"x","answer":"allow"}""", false)]
+	public async Task WriteCallsAreTheDestructiveToolsAndTheGuardRemoval(string tool, string arguments, bool write)
 	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		Tool definition = (await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken))
+			.Single(candidate => candidate.Name == tool).ProtocolTool;
+
 		CallToolRequestParams call = new()
 		{
 			Name = tool,
 			Arguments = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(arguments)
 		};
 
-		Assert.Equal(risky, ToolPipeline.IsRisky(call));
+		Assert.Equal(write, ToolPipeline.IsWriteCall(definition, call));
 	}
 
 	[Fact]
-	public async Task RiskyCallThatTheUserDeclinesDoesNotRun()
+	public async Task WriteCallThatTheUserDeclinesDoesNotRun()
 	{
 		List<string> questions = [];
 
 		await using ToolServer server = await ToolServer.StartAsync(
-			new SafetySettings(ReadOnlyTools: false, ConfirmRiskyCalls: true),
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
 			(request, _) =>
 			{
 				questions.Add(request?.Message ?? "");
@@ -237,9 +246,9 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
-	public async Task RiskyCallIsRefusedWhenTheClientCannotAsk()
+	public async Task WriteCallIsRefusedWhenTheClientCanShowNeitherAQuestionNorAPanel()
 	{
-		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmRiskyCalls: true));
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true));
 
 		CallToolResult result = await server.Client.CallToolAsync(
 			"inventor_dialog_click",
@@ -251,12 +260,12 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
-	public async Task CallThatIsNotRiskyAsksNothing()
+	public async Task ReadCallAsksNothing()
 	{
 		int questions = 0;
 
 		await using ToolServer server = await ToolServer.StartAsync(
-			new SafetySettings(ReadOnlyTools: false, ConfirmRiskyCalls: true),
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
 			(_, _) =>
 			{
 				questions++;
@@ -273,26 +282,179 @@ public sealed class ToolPipelineTests
 		Assert.Equal(0, questions);
 	}
 
-	[Theory]
-	[InlineData(null, null, false, false, false)]
-	[InlineData("all", "false", false, false, false)]
-	[InlineData("read-only", "true", true, true, false)]
-	[InlineData(" Read-Only ", " TRUE ", true, true, false)]
-	[InlineData("readonly", null, true, false, true)]
-	[InlineData(null, "yes", false, true, true)]
-	public void UnknownSafetyValueSelectsTheStricterSetting(string? tools, string? confirm, bool readOnly, bool confirms, bool problem)
+	[Fact]
+	public async Task AppOnlyToolsAreOnlyInTheListOfAClientThatShowsPanels()
 	{
-		SafetySettings settings = SafetySettings.Read(name => name switch
-		{
-			SafetySettings.ToolsVariable => tools,
-			SafetySettings.ConfirmVariable => confirm,
-			_ => null
-		});
+		await using ToolServer plain = await ToolServer.StartAsync(_allTools);
+		await using ToolServer panels = await ToolServer.StartAsync(_allTools, panels: true);
 
-		Assert.Equal(readOnly, settings.ReadOnlyTools);
-		Assert.Equal(confirms, settings.ConfirmRiskyCalls);
-		Assert.Equal(problem, settings.Problem is not null);
+		IList<McpClientTool> plainTools = await plain.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+		IList<McpClientTool> panelTools = await panels.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.DoesNotContain(plainTools, static tool => tool.Name is "inventor_confirm" or "inventor_open_settings");
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_confirm" && Visibility(tool) == "app");
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_open_settings" && Visibility(tool) == "app");
 	}
+
+	[Fact]
+	public async Task AppOnlyToolIsRefusedForAClientThatShowsNoPanels()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = Guid.NewGuid().ToString(), ["answer"] = "allow" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("tool-not-available", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task WriteToolsDeclareThePanelOnlyWhenTheConfirmationIsOn()
+	{
+		await using ToolServer off = await ToolServer.StartAsync(_allTools, panels: true);
+		await using ToolServer on = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true), panels: true);
+
+		McpClientTool offTool = (await off.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_close_documents");
+		McpClientTool onTool = (await on.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_close_documents");
+
+		Assert.Null(Visibility(offTool));
+		Assert.Equal("model,app", Visibility(onTool));
+	}
+
+	[Fact]
+	public async Task ReadToolsDeclareThePanelOnlyWhileASettingsProblemExists()
+	{
+		SafetySettings problem = new(ReadOnlyTools: false, ConfirmWriteTools: true) { Problems = ["A problem."], LocalFileProblem = true };
+
+		await using ToolServer good = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true), panels: true);
+		await using ToolServer bad = await ToolServer.StartAsync(problem, panels: true);
+
+		Assert.Null(Visibility((await good.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_skill")));
+		Assert.Equal("model,app", Visibility((await bad.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_skill")));
+	}
+
+	[Fact]
+	public async Task WriteCallWaitsForThePanelAndTheTokenWorksOneTime()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true), panels: true);
+
+		CallToolResult waiting = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, waiting.IsError);
+		Assert.Contains("waiting-for-user", Text(waiting), StringComparison.Ordinal);
+
+		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
+		string token = confirmation["token"]!.GetValue<string>();
+
+		// The model reads only the text, so the token must not be in it.
+		Assert.DoesNotContain(token, Text(waiting), StringComparison.Ordinal);
+		Assert.Equal("inventor_close_documents", confirmation["tool"]!.GetValue<string>());
+		Assert.Contains("C:\\\\Work", confirmation["arguments"]!.GetValue<string>(), StringComparison.Ordinal);
+		_ = Assert.Single(Directory.EnumerateFiles(server.ConfirmationFolder));
+
+		CallToolResult declined = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "decline" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, declined.IsError);
+		Assert.Contains("declined", Text(declined), StringComparison.Ordinal);
+		Assert.Empty(Directory.EnumerateFiles(server.ConfirmationFolder));
+
+		CallToolResult again = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "allow" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(again.IsError);
+		Assert.Contains("token-not-valid", Text(again), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task ClientThatCanAskGetsAQuestionAndNoPanel()
+	{
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			panels: true);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(1, questions);
+		Assert.Contains("declined-by-user", Text(result), StringComparison.Ordinal);
+		Assert.False(Directory.Exists(server.ConfirmationFolder));
+	}
+
+	[Fact]
+	public async Task SettingsProblemIsInEachResultAndTheNoticeAsksOneTime()
+	{
+		List<string> questions = [];
+		SafetySettings problem = new(ReadOnlyTools: false, ConfirmWriteTools: true) { Problems = ["ToolSettings.json line 3: wrong value."], LocalFileProblem = true };
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			problem,
+			(request, _) =>
+			{
+				questions.Add(request?.Message ?? "");
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept" });
+			},
+			panels: true);
+
+		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["action"] = "list" };
+
+		CallToolResult first = await server.Client.CallToolAsync("inventor_skill", arguments, cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult second = await server.Client.CallToolAsync("inventor_skill", arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+		string question = Assert.Single(questions);
+		Assert.Contains("line 3", question, StringComparison.Ordinal);
+
+		foreach (CallToolResult result in (CallToolResult[])[first, second])
+		{
+			Assert.NotEqual(true, result.IsError);
+			Assert.Contains(result.Content, static block => block is TextContentBlock { Text: { } text } && text.Contains("settingsProblems", StringComparison.Ordinal));
+			Assert.NotNull(result.Meta?["inventormcp/settings"]);
+		}
+	}
+
+	[Fact]
+	public async Task ResultHasNoSettingsProblemsWhenTheSettingsAreGood()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_skill",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["action"] = "list" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.DoesNotContain(result.Content, static block => block is TextContentBlock { Text: { } text } && text.Contains("settingsProblems", StringComparison.Ordinal));
+		Assert.Null(result.Meta?["inventormcp/settings"]);
+	}
+
+	private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(result.Content[0]).Text;
+
+	/// <summary>
+	/// 	The visibility of the panel of a tool, ex. <c>model,app</c>, or null when the tool has no panel.
+	/// </summary>
+	private static string? Visibility(McpClientTool tool) =>
+		tool.ProtocolTool.Meta?["ui"]?["visibility"] is JsonArray visibility
+			? string.Join(",", visibility.Select(static value => value!.GetValue<string>()))
+			: null;
 
 	/// <summary>
 	/// 	One line for each tool: its name, title, hints and parameters, with <c>*</c> on a required parameter.
@@ -348,24 +510,35 @@ public sealed class ToolPipelineTests
 	/// <summary>
 	/// 	An MCP server with the tools and the call filter of <c>Program.cs</c>, and a client, in memory.
 	/// </summary>
-	private sealed class ToolServer(IHost host, McpClient client) : IAsyncDisposable
+	private sealed class ToolServer(IHost host, McpClient client, string confirmationFolder) : IAsyncDisposable
 	{
 		public McpClient Client { get; } = client;
 
+		/// <summary>
+		/// 	The folder of the pending confirmations of this server, which no other test uses.
+		/// </summary>
+		public string ConfirmationFolder { get; } = confirmationFolder;
+
+		public static Task<ToolServer> StartAsync(SafetySettings settings, bool panels) => StartAsync(settings, answer: null, panels);
+
 		public static async Task<ToolServer> StartAsync(
 			SafetySettings settings,
-			Func<ElicitRequestParams?, CancellationToken, ValueTask<ElicitResult>>? answer = null)
+			Func<ElicitRequestParams?, CancellationToken, ValueTask<ElicitResult>>? answer = null,
+			bool panels = false)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
+			string confirmationFolder = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N"));
 
 			HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 			_ = builder.Logging.ClearProviders();
 			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
+			_ = builder.Services.AddSingleton(new PendingConfirmations(confirmationFolder, TimeProvider.System));
 
 			_ = builder.Services.AddMcpServer()
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())
 				.WithInventorTools(settings)
+				.WithInventorPanels(settings)
 				.WithInventorCallFilter(settings);
 
 			IHost host = builder.Build();
@@ -376,12 +549,24 @@ public sealed class ToolPipelineTests
 			if (answer is not null)
 				options.Handlers = new McpClientHandlers { ElicitationHandler = answer };
 
+			// The MCP Apps extension, as Claude Desktop declares it.
+			if (panels)
+			{
+				options.Capabilities = new ClientCapabilities
+				{
+					Extensions = new Dictionary<string, object>(StringComparer.Ordinal)
+					{
+						["io.modelcontextprotocol/ui"] = new JsonObject { ["mimeTypes"] = new JsonArray("text/html;profile=mcp-app") }
+					}
+				};
+			}
+
 			McpClient client = await McpClient.CreateAsync(
 				new StreamClientTransport(toServer.Writer.AsStream(), toClient.Reader.AsStream()),
 				options,
 				cancellationToken: TestContext.Current.CancellationToken);
 
-			return new ToolServer(host, client);
+			return new ToolServer(host, client, confirmationFolder);
 		}
 
 		public async ValueTask DisposeAsync()
@@ -389,6 +574,9 @@ public sealed class ToolPipelineTests
 			await Client.DisposeAsync();
 			await host.StopAsync(TestContext.Current.CancellationToken);
 			host.Dispose();
+
+			if (Directory.Exists(ConfirmationFolder))
+				Directory.Delete(ConfirmationFolder, recursive: true);
 		}
 	}
 }

@@ -38,7 +38,7 @@ and that this session uses. It never closes an Inventor that you or another sess
 - A document with unsaved changes stops the close, and the result lists the documents.
 - The close is the same as the close button of the window. It is never forced.
 - Other sessions that use the same Inventor lose it.
-- With `INVENTORMCP_CONFIRM_RISKY_CALLS`, you confirm each call.
+- With `confirmWriteTools` (on by default), you confirm each call.
 - When the client restarts the server, the server forgets which Inventors it started. Close those yourself.
 
 | Result | Meaning |

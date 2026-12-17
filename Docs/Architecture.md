@@ -364,7 +364,7 @@ connections, so the tool does only what the server knows for certain:
 - The process must be the one this session uses, because the check for unsaved changes (a canned snippet that reads
 	`Dirty`) runs through the session's bridge.
 - The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. There is no force option.
-- `INVENTORMCP_CONFIRM_RISKY_CALLS` confirms it, and the read-only tool set does not have it.
+- `confirmWriteTools` confirms it, and the read-only tool set does not have it.
 
 Not selected: `Application.Quit()` over the bridge, which would end the add-in that must answer. A count of other
 connections would need a new bridge operation, so the description tells the model to ask the user.
@@ -721,10 +721,20 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	`inventor_dialogs`, and `inventor-starting-or-no-bridge` and `version-required` from `inventor_start`. A partial
 	batch is not a failure either, because the flag invites a repeat of the whole batch. `inventor_set_parameters` adds
 	`error: "no-parameter-set"` only when no item succeeded.
-- `INVENTORMCP_TOOLS=read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
-	session. `INVENTORMCP_CONFIRM_RISKY_CALLS=true` asks the user, through elicitation, before a call that removes the
-	unsaved changes guard, answers a dialog or closes documents. The question shows the tool name and fixed text only.
-	Both are read at start, and an unknown value selects the stricter setting. They limit the model, and are not a sandbox.
+- `tools` set to `read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
+	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before each
+	call with `allowUnsavedChanges`: through elicitation when the client can ask, or through an MCP App panel when the
+	client shows one (Claude Desktop chat). The question shows the tool name and fixed text only. The panel also shows
+	the arguments, as text. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
+	user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file
+	or a variable keeps the tools of the layer below and turns the confirmation on. All are read at start. They limit
+	the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
+- Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
+	calls. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
+	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
+	GUID in the result `_meta`, which the model does not see, and works one time. `inventor_confirm` and
+	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See
+	`Docs/Research/Tool-Settings-Checks.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
 	limit counts the characters after JSON escaping, and the tools use the relaxed encoder

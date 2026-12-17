@@ -70,21 +70,28 @@ foreach (string problem in dialogSettings.Problems)
 SkillCatalog skillCatalog = new();
 _ = builder.Services.AddInventorServices(skillCatalog, () => dialogSettings);
 
-SafetySettings safety = SafetySettings.Read(Environment.GetEnvironmentVariable);
+// Read one time, at start, so a model cannot change them. See SafetySettings.Load.
+SafetySettings safety = SafetySettings.Load();
 
 Log.Information(
-	"Tools {Tools}. Confirmation of risky calls {Confirmation}.",
+	"Tools {Tools}. Confirmation of write tools {Confirmation}. User file {UserFile} {UserFileState}.",
 	safety.ReadOnlyTools ? "read-only" : "all",
-	safety.ConfirmRiskyCalls ? "on" : "off");
+	safety.ConfirmWriteTools ? "on" : "off",
+	SafetySettings.LocalFilePath,
+	File.Exists(SafetySettings.LocalFilePath) ? "found" : "not found");
 
-if (safety.Problem is not null)
-	Log.Warning("Safety settings: {Problem}", safety.Problem);
+foreach (string problem in safety.Problems)
+	Log.Warning("Safety settings: {Problem}", problem);
+
+foreach (string warning in safety.Warnings)
+	Log.Warning("Safety settings: {Warning}", warning);
 
 // The modeling rules go to every client in the initialize response, not only to agents that read .agents/rules.
 _ = builder.Services
 	.AddMcpServer(static options => options.ServerInstructions = ReadServerInstructions())
 	.WithStdioServerTransport()
 	.WithInventorTools(safety)
+	.WithInventorPanels(safety)
 	// inventor_skill serves the same skills, so the server starts without the extension when the SDK refuses them.
 	.WithInventorSkills(
 		skillCatalog,

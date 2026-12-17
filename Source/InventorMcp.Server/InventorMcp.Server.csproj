@@ -36,6 +36,7 @@
 		<PackageReference Include="Interop.UIAutomationClient" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
 		<PackageReference Include="ModelContextProtocol" />
+		<PackageReference Include="ModelContextProtocol.Extensions.Apps" />
 		<PackageReference Include="ModelContextProtocol.Extensions.Skills" />
 		<PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
 		<PackageReference Include="OpenTelemetry.Extensions.Hosting" />
@@ -59,6 +60,16 @@
 	<!-- How the server answers each blocking dialog. Services/DialogSettings.cs reads it. Docs/Dialog-Settings.md points here. -->
 	<ItemGroup>
 		<EmbeddedResource Include="DialogSettings.json" LogicalName="InventorMcp.Server.DialogSettings.json" />
+	</ItemGroup>
+
+	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md points here. -->
+	<ItemGroup>
+		<EmbeddedResource Include="ToolSettings.json" LogicalName="InventorMcp.Server.ToolSettings.json" />
+	</ItemGroup>
+
+	<!-- The MCP App panel of the confirmation and the settings notice. McpTools/ConfirmationPanel.cs serves it. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Panels\Panel.html" LogicalName="InventorMcp.Server.Panels.Panel.html" />
 	</ItemGroup>
 
 	<!-- The helpers put before an inventor_eval_csharp snippet that calls one. Services/ScriptPrelude.cs reads it. -->

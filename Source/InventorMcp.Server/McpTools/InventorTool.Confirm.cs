@@ -1,0 +1,103 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
+
+using InventorMcp.Server.Bridge;
+using InventorMcp.Server.Services;
+
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace InventorMcp.Server.McpTools;
+
+internal static partial class InventorTool
+{
+	/// <summary>
+	/// 	Runs or drops a write call with the answer that the user gave in the confirmation panel.
+	/// </summary>
+	/// <remarks>
+	/// 	Only the panel calls it. The tool is app-only, so Claude Desktop hides it from the model, and the server hides it
+	/// 	from a client that shows no panel. The token is in the result <c>_meta</c> of the write call, which the model does
+	/// 	not see. The call runs in this process, which can be a different process than the one that got the write call.
+	/// 	See <see cref="PendingConfirmations"/>.
+	/// </remarks>
+	[McpServerTool(Name = ConfirmationPanel.ConfirmTool, Title = "Answer a confirmation", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+	[Description("Only the confirmation panel calls this tool, with the answer of the user. A model must never call it.")]
+	public static async Task<CallToolResult> ConfirmAsync(
+		RequestContext<CallToolRequestParams> context,
+		PendingConfirmations confirmations,
+		ReleaseSelection selection,
+		[Description("The token of the pending call, from the panel.")]
+		string token,
+		[Description("allow or decline.")]
+		string answer,
+		CancellationToken cancellationToken)
+	{
+		bool allow = string.Equals(answer, "allow", StringComparison.Ordinal);
+
+		if (allow is false && string.Equals(answer, "decline", StringComparison.Ordinal) is false)
+			return PanelFailure("answer-not-valid", "The answer must be allow or decline. Nothing changed.");
+
+		if (confirmations.Take(token) is not { } call)
+			return PanelFailure("token-not-valid", "This confirmation is not valid: it was answered, it expired, or it is not from this server. Nothing changed. Ask Claude to make the change again.");
+
+		if (allow is false)
+			return PanelText(new { declined = call.Tool, message = "The user declined the call. Nothing changed." });
+
+		if (context.Server.ServerOptions.ToolCollection?.FirstOrDefault(tool => string.Equals(tool.ProtocolTool.Name, call.Tool, StringComparison.Ordinal)) is not { } target
+			|| ConfirmationPanel.IsAppOnly(call.Tool))
+		{
+			return PanelFailure("tool-not-found", $"The tool {call.Tool} is not available. Nothing changed.");
+		}
+
+		// The release of the session of the model, because this process can have no choice of its own.
+		if (call.ReleaseYear is { } year)
+		{
+			if (call.ProcessId is { } processId)
+				selection.ChooseProcess(year, processId);
+			else
+				selection.Choose(year);
+		}
+
+		RequestContext<CallToolRequestParams> targetContext = new(context.Server, context.JsonRpcRequest, new CallToolRequestParams { Name = call.Tool, Arguments = call.Arguments })
+		{
+			Services = context.Services,
+			MatchedPrimitive = target
+		};
+
+		CallToolResult result = await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false);
+
+		return ToolPipeline.MarkFailure(result, call.Tool);
+	}
+
+	/// <summary>
+	/// 	Opens the user's settings file in its default app.
+	/// </summary>
+	/// <remarks>
+	/// 	Only the panel calls it. It takes no path: it opens only <see cref="SafetySettings.LocalFilePath"/>.
+	/// </remarks>
+	[McpServerTool(Name = ConfirmationPanel.OpenSettingsTool, Title = "Open the settings file", ReadOnly = true, OpenWorld = false)]
+	[Description("Only the settings panel calls this tool. A model must never call it.")]
+	public static CallToolResult OpenSettings()
+	{
+		string path = SafetySettings.LocalFilePath;
+
+		if (File.Exists(path) is false)
+			return PanelFailure("file-not-found", $"{path} does not exist.");
+
+		using Process? process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+		return PanelText(new { opened = path, message = "After you save the file, restart Claude." });
+	}
+
+	private static CallToolResult PanelFailure(string error, string message) => new()
+	{
+		Content = [new TextContentBlock { Text = JsonSerializer.Serialize(new { error, message }, ToolPipeline.ResultSerializerOptions) }],
+		IsError = true
+	};
+
+	private static CallToolResult PanelText(object payload) => new()
+	{
+		Content = [new TextContentBlock { Text = JsonSerializer.Serialize(payload, ToolPipeline.ResultSerializerOptions) }]
+	};
+}

@@ -29,11 +29,6 @@ internal static class ToolPipeline
 	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release" };
 
 	/// <summary>
-	/// 	The tools that answer a dialog or close documents, which the user confirms when the setting is on.
-	/// </summary>
-	private static readonly HashSet<string> _confirmedTools = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_close_documents", "inventor_stop" };
-
-	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
 	/// </summary>
 	/// <remarks>
@@ -99,7 +94,8 @@ internal static class ToolPipeline
 			.AddSingleton<ApiReferenceService>()
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
-			.AddSingleton(static _ => new StartedInventors());
+			.AddSingleton(static _ => new StartedInventors())
+			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
 
 	/// <summary>
 	/// 	Registers the tools that the settings permit.
@@ -168,8 +164,12 @@ internal static class ToolPipeline
 	public static IMcpServerBuilder WithInventorCallFilter(
 		this IMcpServerBuilder builder,
 		SafetySettings settings,
-		Action<string?, string, string, string>? finished = null) =>
-		builder.WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
+		Action<string?, string, string, string>? finished = null)
+	{
+		// One notice through elicitation for each server process, at the first tool call.
+		SettingsNotice notice = new();
+
+		return builder.WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
 		{
 			BridgeClient bridge = context.Services!.GetRequiredService<BridgeClient>();
 			ReleaseSelection selection = context.Services!.GetRequiredService<ReleaseSelection>();
@@ -183,11 +183,13 @@ internal static class ToolPipeline
 			{
 				// The client writes the name. A name that matched no tool is not exported.
 				CallToolResult result = await ServerTelemetry.RunToolCallAsync(
-					async () => settings.ConfirmRiskyCalls && await RefusalAsync(context, cancellationToken).ConfigureAwait(false) is { } refusal
-						? refusal
+					async () => await GateAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } answer
+						? answer
 						: await next(context, cancellationToken).ConfigureAwait(false),
 					context.MatchedPrimitive is null ? null : context.Params?.Name,
 					() => (bridge.ReleaseYear, bridge.ClientName, selection.Source)).ConfigureAwait(false);
+
+				AddSettingsProblems(result, context, settings);
 
 				CallToolResult marked = MarkFailure(result, context.Params?.Name);
 				outcome = marked.IsError is true ? "error" : "ok";
@@ -202,6 +204,7 @@ internal static class ToolPipeline
 					selection.Source);
 			}
 		}));
+	}
 
 	/// <summary>
 	/// 	Sets <c>isError</c> on a result that reports a failure.
@@ -266,35 +269,158 @@ internal static class ToolPipeline
 		|| (payload.TryGetProperty("Succeeded", out JsonElement succeededPascal) && succeededPascal.ValueKind is JsonValueKind.False);
 
 	/// <summary>
-	/// 	Says if the user must confirm a call.
+	/// 	Says if a tool writes: it changes a document, a file or the session in a way that the user must confirm.
 	/// </summary>
-	internal static bool IsRisky(CallToolRequestParams? call) =>
-		call is not null
-		&& (_confirmedTools.Contains(call.Name)
+	/// <remarks>
+	/// 	Each tool that says <c>Destructive = true</c>. The tool of the panel runs a confirmed call, so it is not one.
+	/// </remarks>
+	internal static bool IsWriteTool(Tool tool) =>
+		tool.Annotations?.DestructiveHint is true && ConfirmationPanel.IsAppOnly(tool.Name) is false;
+
+	/// <summary>
+	/// 	Says if the user must confirm a call: a write tool, or a call that removes the guard for unsaved changes.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The tool of the call, or null when no tool matched.
+	/// </param>
+	/// <param name="call">
+	/// 	The call.
+	/// </param>
+	internal static bool IsWriteCall(Tool? tool, CallToolRequestParams? call) =>
+		tool is not null
+		&& call is not null
+		&& ConfirmationPanel.IsAppOnly(call.Name) is false
+		&& (IsWriteTool(tool)
 			|| (call.Arguments is { } arguments
 				&& arguments.TryGetValue(AllowUnsavedChangesArgument, out JsonElement allow)
 				&& allow.ValueKind is JsonValueKind.True));
 
 	/// <summary>
-	/// 	Asks the user to confirm a risky call.
+	/// 	Says if the client can show a form for this request.
+	/// </summary>
+	/// <remarks>
+	/// 	An empty elicitation capability means form mode. A client that declares only URL mode cannot show a form.
+	/// 	The confirmation sends the question with <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
+	/// 	which works on 2025-11-25, so it does not need multi round-trip requests as <c>inventor_start</c> does.
+	/// </remarks>
+	internal static bool CanAskUser(McpServer server) =>
+		server.ClientCapabilities?.Elicitation is { } elicitation
+		&& (elicitation.Form is not null || elicitation.Url is null);
+
+	/// <summary>
+	/// 	Decides what happens before a call runs: the one-time settings notice, the refusal of an app-only tool, and the
+	/// 	confirmation of a write call.
 	/// </summary>
 	/// <returns>
 	/// 	Null when the call can run, or the result to return in its place.
 	/// </returns>
-	private static async ValueTask<CallToolResult?> RefusalAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
+	private static async ValueTask<CallToolResult?> GateAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		SettingsNotice notice,
+		CancellationToken cancellationToken)
 	{
-		if (context.MatchedPrimitive is null || IsRisky(context.Params) is false)
+		if (context.MatchedPrimitive is not McpServerTool tool)
 			return null;
 
-		string tool = context.Params.Name;
-
-		if (context.Server.ClientCapabilities?.Elicitation is null)
+		if (ConfirmationPanel.IsAppOnly(context.Params?.Name) && ConfirmationPanel.ClientShowsPanels(context.Server) is false)
 		{
 			return Refusal(new
 			{
+				error = "tool-not-available",
+				message = "Only the panel of the server calls this tool. Nothing changed."
+			});
+		}
+
+		bool write = settings.ConfirmWriteTools && IsWriteCall(tool.ProtocolTool, context.Params);
+
+		// A write call asks anyway, and its question shows the problem.
+		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } declined)
+			return declined;
+
+		return write ? await ConfirmationAsync(context, tool, settings, cancellationToken).ConfigureAwait(false) : null;
+	}
+
+	/// <summary>
+	/// 	Asks the user one time for each server process to read the settings problems, before the first call runs.
+	/// </summary>
+	/// <remarks>
+	/// 	Only a client that can ask shows it (ex. Claude Code). Claude Desktop chat shows the banner of the panel.
+	/// </remarks>
+	private static async ValueTask<CallToolResult?> NoticeAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		SettingsNotice notice,
+		CancellationToken cancellationToken)
+	{
+		if (settings.Problems.Count == 0 || CanAskUser(context.Server) is false || notice.TryClaim() is false)
+			return null;
+
+		try
+		{
+			ElicitResult answer = await context.Server.ElicitAsync(
+				new ElicitRequestParams
+				{
+					Message = $"Inventor MCP settings problem. {SettingsEffect(settings)} {string.Join(" ", settings.Problems)} Continue with this call?",
+					RequestedSchema = new ElicitRequestParams.RequestSchema
+					{
+						Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
+					}
+				},
+				cancellationToken).ConfigureAwait(false);
+
+			return answer.IsAccepted
+				? null
+				: Refusal(new
+				{
+					error = "declined-by-user",
+					message = "The user did not continue after the settings notice. Nothing was done.",
+					settingsProblems = settings.Problems
+				});
+		}
+		catch (McpException)
+		{
+			// The settingsProblems of the result still tell the model.
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// 	Asks the user to confirm a write call: through elicitation, through the panel, or not at all.
+	/// </summary>
+	/// <returns>
+	/// 	Null when the call can run, or the result to return in its place.
+	/// </returns>
+	private static async ValueTask<CallToolResult?> ConfirmationAsync(
+		RequestContext<CallToolRequestParams> context,
+		McpServerTool tool,
+		SafetySettings settings,
+		CancellationToken cancellationToken)
+	{
+		string name = context.Params.Name;
+
+		if (CanAskUser(context.Server) is false)
+		{
+			if (ConfirmationPanel.ClientShowsPanels(context.Server))
+			{
+				IServiceProvider services = context.Services!;
+				BridgeClient bridge = services.GetRequiredService<BridgeClient>();
+				ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
+
+				string token = services.GetRequiredService<PendingConfirmations>().Add(
+					name,
+					context.Params.Arguments,
+					bridge.ReleaseYear ?? selection.Chosen,
+					selection.ChosenProcessId);
+
+				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, token, settings);
+			}
+
+			return Refusal(new
+			{
 				error = "confirmation-not-supported",
-				message = $"The user set {SafetySettings.ConfirmVariable}, so the user must confirm this call, but this client cannot show a question. " +
-					"Nothing was done. Tell the user. Do not try another tool to get the same effect."
+				message = $"The settings ask the user before each write tool ({SafetySettings.ConfirmVariable} or confirmWriteTools in {SafetySettings.FileName}), " +
+					"but this client can show neither a question nor a panel. Nothing was done. Tell the user. Do not try another tool to get the same effect."
 			});
 		}
 
@@ -302,13 +428,15 @@ internal static class ToolPipeline
 
 		try
 		{
+			string problems = settings.Problems.Count == 0 ? "" : $" Settings problem: {string.Join(" ", settings.Problems)}";
+
 			answer = await context.Server.ElicitAsync(
 				new ElicitRequestParams
 				{
 					// Only the tool name and fixed text. An argument can hold any text, so it is not shown as a question.
-					Message = _confirmedTools.Contains(tool)
-						? $"The model wants to call {tool} in Inventor. Allow this call?"
-						: $"The model wants to call {tool} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?",
+					Message = (IsWriteTool(tool.ProtocolTool)
+						? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
+						: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?") + problems,
 					RequestedSchema = new ElicitRequestParams.RequestSchema
 					{
 						Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
@@ -334,6 +462,36 @@ internal static class ToolPipeline
 			});
 	}
 
+	/// <summary>
+	/// 	Adds the settings problems to a result while they exist, for the model and for the notice panel.
+	/// </summary>
+	private static void AddSettingsProblems(CallToolResult result, RequestContext<CallToolRequestParams> context, SafetySettings settings)
+	{
+		if (settings.Problems.Count == 0 || context.MatchedPrimitive is null || ConfirmationPanel.IsAppOnly(context.Params?.Name))
+			return;
+
+		result.Content.Add(new TextContentBlock
+		{
+			Text = JsonSerializer.Serialize(
+				new
+				{
+					settingsProblems = settings.Problems,
+					message = $"Tell the user about these settings problems. {SettingsEffect(settings)}"
+				},
+				ResultSerializerOptions)
+		});
+
+		// A waiting write already has the panel and the banner.
+		if (result.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is not true)
+			ConfirmationPanel.AddNotice(result, settings);
+	}
+
+	private static string SettingsEffect(SafetySettings settings) => settings.PolicyProblem
+		? "The server offers only the read-only tools and asks before each write. Only the IT department can fix a policy."
+		: settings.LocalFileProblem
+			? $"The server ignores the wrong values and asks before each write tool. Fix {SafetySettings.LocalFilePath}, then restart Claude."
+			: "The server ignores the wrong values and asks before each write tool. Fix the variable in the client entry, then restart Claude.";
+
 	private static CallToolResult Refusal(object payload) => new()
 	{
 		Content = [new TextContentBlock { Text = JsonSerializer.Serialize(payload, ResultSerializerOptions) }],
@@ -346,5 +504,18 @@ internal static class ToolPipeline
 		options.MakeReadOnly();
 
 		return options;
+	}
+
+	/// <summary>
+	/// 	The one-time settings notice of a server process.
+	/// </summary>
+	private sealed class SettingsNotice
+	{
+		private int _shown;
+
+		/// <summary>
+		/// 	True for the first caller only.
+		/// </summary>
+		public bool TryClaim() => Interlocked.Exchange(ref _shown, 1) == 0;
 	}
 }

@@ -77,18 +77,72 @@ A snippet that throws, or does not compile, returns the exception or the diagnos
 
 ## Limit what a model can do
 
-Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. Two variables in the
-`env` of the MCP entry add limits that a model cannot change, because the server reads them only at start:
+Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. Two settings add
+limits that a model cannot change, because the server reads them only at start:
 
-| Variable | Value | Effect |
+| Setting | Values | Effect |
 | --- | --- | --- |
-| `INVENTORMCP_TOOLS` | `read-only` | The server offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. The default is `all`. |
-| `INVENTORMCP_CONFIRM_RISKY_CALLS` | `true` | The client asks you before `inventor_dialog_click`, before `inventor_close_documents`, before `inventor_stop`, and before each call with `allowUnsavedChanges`. If you decline, or if the client cannot show a question, the call does not run. The default is `false`. |
+| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
+| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before each call with `allowUnsavedChanges`. If you decline, the call does not run. |
 
-An unknown value selects the stricter setting, and the server log has a warning.
+### Where the settings come from
+
+The server reads four layers. The first three replace each other, key by key. The policy is a lock: the stricter value
+wins, so a user can make a locked install stricter, never less strict.
+
+| Layer | Where | Who changes it |
+| --- | --- | --- |
+| 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
+| 2. Your own file | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
+| 3. Variables | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` in the `env` of the MCP entry | You, for one client entry |
+| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\InventorMcp` or `HKCU\SOFTWARE\Policies\InventorMcp` | An IT department. A standard user cannot write these keys. |
+
+Your own file has the same keys as the shared default, and comments are allowed:
+
+```json
+{
+	// Do not ask before each write.
+	"confirmWriteTools": false
+}
+```
+
+`INVENTORMCP_CONFIRM_RISKY_CALLS` is the old name of `INVENTORMCP_CONFIRM_WRITE_TOOLS`. It still works when the new
+name is not set, and the server log has a warning. A later release removes it.
+
+A change of a file or a variable has an effect after you restart the server (in Claude Desktop, restart Claude).
+
+### A settings problem
+
+A wrong value in your file or in a variable (a value that is not known, a key that is not a setting, a file that is not
+valid JSON) does not give a model more tools. The server ignores the wrong value, keeps `tools` from the layer below, and
+asks before each write until you fix it. The server tells you:
+
+- In Claude Desktop chat, each panel shows a banner with the problem, the file and the line. An **Open File** button
+  opens your `ToolSettings.json`. While a problem exists, the read tools show the banner too.
+- In Claude Code, the first tool call asks you one time, with the problem in the question.
+- Each tool result has `settingsProblems`, so the model can tell you.
+- The server log has a warning.
+
+A wrong policy value selects `read-only` and asks before each write. Only the IT department can fix it.
+
+### How the client asks you
+
+| Client | How |
+| --- | --- |
+| Claude Code | A question in the terminal, with Accept and Decline. It shows the tool name and fixed text. |
+| Claude Desktop chat | A panel under the tool call, with the tool, its arguments, Allow and Decline. The panel runs the call when you click Allow, and shows the result. Tell Claude to continue after it ran. |
+| A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
+
+The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. A client that
+shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
+the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`. Its token works
+one time and expires after 10 minutes.
+
+### Limits
 
 The read-only tool set is not a sandbox: a read-only tool still runs the server's own snippet in Inventor, and the
-server still answers the dialogs that `Docs/Dialog-Settings.md` permits. See `SECURITY.md`.
+server still answers the dialogs that `Docs/Dialog-Settings.md` permits. The policy locks the settings, not the
+program: in a per-user install the user can replace the server files. See `SECURITY.md`.
 
 ## Units and parameter kinds
 

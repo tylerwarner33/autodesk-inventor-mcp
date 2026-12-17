@@ -9,9 +9,16 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.7.0] - 2026-12-17
 
 ### Added
-- `Docs/Tasks/Tool-Settings-Plan.md`: the plan for `ToolSettings.json`, a policy lock for IT departments, a confirmation of each write tool in Claude Code and Claude Desktop chat, a notice of a settings problem, and the merged `INVENTORMCP_RELEASE`. No tool changes. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
-- `Docs/Research/Tool-Settings-Checks.md`: the checks behind the plan, and `Tools/ConfirmationProbe`, the probe server that made them. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- `ToolSettings.json`: the safety settings in layers. The server reads the shared default in the server, your own `%LOCALAPPDATA%\InventorMcp\ToolSettings.json`, the variables, and a policy registry key that an IT department sets (`HKLM` or `HKCU\SOFTWARE\Policies\InventorMcp`, values `Tools` and `ConfirmWriteTools`). A policy value only makes the settings stricter. See `Docs/Tools.md`, "Limit what a model can do". ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- In Claude Desktop chat, a panel under a write call asks you, with the tool, its arguments, Allow and Decline. The panel runs the call when you click Allow, and shows the result. Before, Desktop chat refused each confirmed call with `confirmation-not-supported`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- A settings problem reaches you: a banner with an "Open File" button in each panel, one question in Claude Code at the first tool call, and `settingsProblems` in each tool result. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- `Docs/Tasks/Tool-Settings-Plan.md`, `Docs/Research/Tool-Settings-Checks.md`, and `Tools/ConfirmationProbe`, the probe server that made the checks. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 - Unit tests of the planned `INVENTORMCP_RELEASE` rule. 5 of them are skipped until the server changes. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+
+### Changed
+- The server asks you before each tool that writes (each tool with `destructiveHint`), and before each call with `allowUnsavedChanges`. Before, it asked only before `inventor_dialog_click`, `inventor_close_documents` and `inventor_stop`, and only when you set the variable. To turn it off, set `"confirmWriteTools": false` in your own `ToolSettings.json`, or `INVENTORMCP_CONFIRM_WRITE_TOOLS=false`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- `INVENTORMCP_CONFIRM_RISKY_CALLS` is now `INVENTORMCP_CONFIRM_WRITE_TOOLS`. The old name still works, with a warning in the server log. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- A wrong value of `INVENTORMCP_TOOLS` no longer selects the read-only tools. The server ignores it, keeps the tools of the layer below, and asks before each write. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 
 ## [2.6.0] - 2026-12-15
 
