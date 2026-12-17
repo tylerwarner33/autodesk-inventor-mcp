@@ -46,10 +46,16 @@ internal sealed record SafetyPolicy(bool LocksReadOnly, bool LocksConfirm, strin
 	/// 	Reads the policy values of the machine and of the user.
 	/// </summary>
 	/// <returns>
-	/// 	The policy. A key that does not exist adds nothing.
+	/// 	The policy. A key that does not exist adds nothing. On a system other than Windows, no policy:
+	/// 	the registry fields are null there (ex. the telemetry stack runs the server on Linux).
 	/// </returns>
 	public static SafetyPolicy Read()
 	{
+		if (OperatingSystem.IsWindows() is false)
+		{
+			return None;
+		}
+
 		List<PolicyValues> values = [];
 
 		try
