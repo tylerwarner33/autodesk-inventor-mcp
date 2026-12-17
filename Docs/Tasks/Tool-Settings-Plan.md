@@ -11,7 +11,7 @@ changes.
 
 The evidence for each decision is in `Docs/Research/Tool-Settings-Checks.md`: the release variable checks, the
 elicitation support of each client, and the MCP Apps checks in Claude Desktop. The probe server that made the MCP Apps
-checks is `Tests/ConfirmationProbe/elicit-probe.js`.
+checks is in the git history at commit 8e9c47d (`Tests/ConfirmationProbe`).
 
 ## Goal
 
@@ -176,8 +176,8 @@ banner then says to contact the IT department.
 ## Panel design
 
 The panel is the TypeScript project `Source/InventorMcp.UI`, with the `App` class of `@modelcontextprotocol/ext-apps`.
-Vite builds it into one HTML file, which the server embeds. The probe, `Tests/ConfirmationProbe/elicit-probe.js`, was
-the first version, and is only for the checks.
+Vite builds it into one HTML file, which the server embeds. The probe server was the first version. It is removed, and
+stays in the git history at commit 8e9c47d.
 
 - Header: a letter tile and "Inventor MCP · Confirm a change" (or "· Settings"). The tile is 18 px, background
 	`#DBAE03`, the letter "I" in `#222222`, Artifakt Element at 17 px and weight 900, with no stretch. Autodesk products

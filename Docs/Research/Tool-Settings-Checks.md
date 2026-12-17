@@ -6,7 +6,9 @@ The checks behind `Docs/Tasks/Tool-Settings-Plan.md`, run on 2026-12-17:
 - Which clients can ask the user through MCP elicitation.
 - How a confirmation panel (MCP App) and a settings notice reach the user in Claude Desktop chat.
 
-The MCP Apps checks used a probe server, `Tests/ConfirmationProbe/elicit-probe.js`. See its `README.md`.
+The MCP Apps checks used a probe server, `elicit-probe.js`: a small stdio MCP server in Node.js. The server now does all
+that the probe did, so the probe is removed. It stays in the git history of PR #65, at commit
+[8e9c47d](https://github.com/tylerwarner33/autodesk-inventor-mcp/tree/8e9c47d/Tests/ConfirmationProbe), with its `README.md`.
 
 ## The release variable today
 
