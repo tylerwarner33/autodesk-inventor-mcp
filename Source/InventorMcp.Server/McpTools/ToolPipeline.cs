@@ -155,8 +155,9 @@ internal static class ToolPipeline
 	/// 	The limits from the environment.
 	/// </param>
 	/// <param name="finished">
-	/// 	Called after each call with the tool name, the outcome (<c>ok</c>, <c>error</c> or <c>exception</c>), the release
-	/// 	and how the session chose it, for the server log.
+	/// 	Called after each call with the tool name, the outcome (<c>ok</c>, <c>error</c>, <c>exception</c>, or
+	/// 	<c>waiting-for-user</c> for a write call that waits for the panel and did not run), the release and how the
+	/// 	session chose it, for the server log.
 	/// </param>
 	/// <returns>
 	/// 	The same builder.
@@ -192,7 +193,9 @@ internal static class ToolPipeline
 				AddSettingsProblems(result, context, settings);
 
 				CallToolResult marked = MarkFailure(result, context.Params?.Name);
-				outcome = marked.IsError is true ? "error" : "ok";
+				outcome = marked.IsError is true
+					? "error"
+					: marked.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true ? "waiting-for-user" : "ok";
 				return marked;
 			}
 			finally

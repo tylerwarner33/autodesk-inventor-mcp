@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Text;
 using System.Text.Json;
@@ -373,6 +374,11 @@ public sealed class ToolPipelineTests
 
 		Assert.True(again.IsError);
 		Assert.Contains("token-not-valid", Text(again), StringComparison.Ordinal);
+
+		// The write call did not run, so the log must not call it ok.
+		Assert.Equal(
+			["inventor_close_documents waiting-for-user", "inventor_confirm ok", "inventor_confirm error"],
+			server.Outcomes);
 	}
 
 	[Fact]
@@ -510,9 +516,14 @@ public sealed class ToolPipelineTests
 	/// <summary>
 	/// 	An MCP server with the tools and the call filter of <c>Program.cs</c>, and a client, in memory.
 	/// </summary>
-	private sealed class ToolServer(IHost host, McpClient client, string confirmationFolder) : IAsyncDisposable
+	private sealed class ToolServer(IHost host, McpClient client, string confirmationFolder, ConcurrentQueue<string> outcomes) : IAsyncDisposable
 	{
 		public McpClient Client { get; } = client;
+
+		/// <summary>
+		/// 	The tool name and the outcome of each finished call, as the server log writes them (ex. <c>inventor_stop ok</c>).
+		/// </summary>
+		public ConcurrentQueue<string> Outcomes { get; } = outcomes;
 
 		/// <summary>
 		/// 	The folder of the pending confirmations of this server, which no other test uses.
@@ -529,6 +540,7 @@ public sealed class ToolPipelineTests
 			Pipe toServer = new();
 			Pipe toClient = new();
 			string confirmationFolder = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N"));
+			ConcurrentQueue<string> outcomes = new();
 
 			HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 			_ = builder.Logging.ClearProviders();
@@ -539,7 +551,7 @@ public sealed class ToolPipelineTests
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())
 				.WithInventorTools(settings)
 				.WithInventorPanels(settings)
-				.WithInventorCallFilter(settings);
+				.WithInventorCallFilter(settings, (tool, outcome, _, _) => outcomes.Enqueue($"{tool} {outcome}"));
 
 			IHost host = builder.Build();
 			await host.StartAsync(TestContext.Current.CancellationToken);
@@ -566,7 +578,7 @@ public sealed class ToolPipelineTests
 				options,
 				cancellationToken: TestContext.Current.CancellationToken);
 
-			return new ToolServer(host, client, confirmationFolder);
+			return new ToolServer(host, client, confirmationFolder, outcomes);
 		}
 
 		public async ValueTask DisposeAsync()
