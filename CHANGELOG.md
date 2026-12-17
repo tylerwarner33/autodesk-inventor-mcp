@@ -11,8 +11,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Added
 - `ToolSettings.json`: the safety settings in layers. The server reads the shared default in the server, your own `%LOCALAPPDATA%\InventorMcp\ToolSettings.json`, the variables, and a policy registry key that an IT department sets (`HKLM` or `HKCU\SOFTWARE\Policies\InventorMcp`, values `Tools` and `ConfirmWriteTools`). A policy value only makes the settings stricter. See `Docs/Tools.md`, "Limit what a model can do". ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 - In Claude Desktop chat, a panel under a write call asks you, with the tool, its arguments, Allow and Decline. The panel runs the call when you click Allow, and shows the result. Before, Desktop chat refused each confirmed call with `confirmation-not-supported`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+  - The panel is a TypeScript project, `Source/InventorMcp.UI`, which the server build type checks and builds. A build of the server now needs Node.js 22.12 or later.
 - A settings problem reaches you: a banner with an "Open File" button in each panel, one question in Claude Code at the first tool call, and `settingsProblems` in each tool result. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
-- `Docs/Tasks/Tool-Settings-Plan.md`, `Docs/Research/Tool-Settings-Checks.md`, and `Tools/ConfirmationProbe`, the probe server that made the checks. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- `Docs/Tasks/Tool-Settings-Plan.md`, `Docs/Research/Tool-Settings-Checks.md`, and `Tests/ConfirmationProbe`, the probe server that made the checks. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 - Unit tests of the planned `INVENTORMCP_RELEASE` rule. 5 of them are skipped until the server changes. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 
 ### Changed

@@ -32,6 +32,10 @@
   <Project Path="Source/InventorMcp.AddIn.Loader/InventorMcp.AddIn.Loader.csproj" />
   <Project Path="Source/InventorMcp.Contracts/InventorMcp.Contracts.csproj" />
   <Project Path="Source/InventorMcp.Server/InventorMcp.Server.csproj" />
+  <Project Path="Source/InventorMcp.UI/InventorMcp.UI.esproj">
+    <Build />
+    <Deploy />
+  </Project>
   <Folder Name="/Tests/">
     <Project Path="Tests/InventorMcp.Server.Tests/InventorMcp.Server.Tests.csproj" />
     <Project Path="Tests/InventorMcp.TestDialogs/InventorMcp.TestDialogs.csproj" />

@@ -67,10 +67,32 @@
 		<EmbeddedResource Include="ToolSettings.json" LogicalName="InventorMcp.Server.ToolSettings.json" />
 	</ItemGroup>
 
-	<!-- The MCP App panel of the confirmation and the settings notice. McpTools/ConfirmationPanel.cs serves it. -->
+	<!--
+		The MCP App panel of the confirmation and the settings notice. McpTools/ConfirmationPanel.cs serves it.
+		Its source is the TypeScript project ../InventorMcp.UI. BuildPanel type checks it and builds one HTML file with Vite,
+		only when a source file changed. The build needs Node.js and npm.
+	-->
+	<PropertyGroup>
+		<PanelProjectDirectory>$(MSBuildThisFileDirectory)..\InventorMcp.UI\</PanelProjectDirectory>
+		<PanelOutput>$(PanelProjectDirectory)dist\panel.html</PanelOutput>
+	</PropertyGroup>
+
 	<ItemGroup>
-		<EmbeddedResource Include="Panels\Panel.html" LogicalName="InventorMcp.Server.Panels.Panel.html" />
+		<PanelSource Include="$(PanelProjectDirectory)src\**\*" />
+		<PanelSource Include="$(PanelProjectDirectory)package.json;$(PanelProjectDirectory)package-lock.json;$(PanelProjectDirectory)tsconfig.json;$(PanelProjectDirectory)vite.config.ts" />
+		<EmbeddedResource Include="$(PanelOutput)" LogicalName="InventorMcp.Server.Panels.Panel.html" Link="Panels\panel.html" />
 	</ItemGroup>
+
+	<!-- npm writes node_modules\.package-lock.json at each install, so the install runs again only when the lock file changes. -->
+	<Target Name="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="$(PanelProjectDirectory)package-lock.json" Outputs="$(PanelProjectDirectory)node_modules\.package-lock.json">
+		<Exec Command="npm ci --no-fund --no-audit" WorkingDirectory="$(PanelProjectDirectory)" />
+	</Target>
+
+	<Target Name="BuildPanel" BeforeTargets="BeforeBuild" DependsOnTargets="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(PanelSource)" Outputs="$(PanelOutput)">
+		<Exec Command="npm run build" WorkingDirectory="$(PanelProjectDirectory)" />
+		<!-- Vite keeps the time of an unchanged output, so the next build would run again. -->
+		<Touch Files="$(PanelOutput)" />
+	</Target>
 
 	<!-- The helpers put before an inventor_eval_csharp snippet that calls one. Services/ScriptPrelude.cs reads it. -->
 	<ItemGroup>

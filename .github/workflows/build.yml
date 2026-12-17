@@ -1,5 +1,5 @@
-# Builds every project with the analyzers as errors, builds the add-in for each Inventor release, and runs the unit
-# tests. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
+# Builds every project with the analyzers as errors, type checks the panel, builds the add-in for each Inventor release,
+# and runs the unit tests. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
 name: Build
 
 on:
@@ -34,6 +34,13 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+
+      # The server build type checks and builds the panel (Source/InventorMcp.UI) with npm.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Source/InventorMcp.UI/package-lock.json
 
       - name: Build
         run: dotnet build InventorMcp.slnx -c Release

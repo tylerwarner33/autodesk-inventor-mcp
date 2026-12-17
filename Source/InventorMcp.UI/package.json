@@ -1,0 +1,20 @@
+{
+	"name": "inventormcp.ui",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The MCP App panel of the Inventor MCP server. The server project builds it and embeds dist/panel.html.",
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc --noEmit",
+		"build": "tsc --noEmit && vite build"
+	},
+	"license": "MIT",
+	"dependencies": {
+		"@modelcontextprotocol/ext-apps": "2.2.0"
+	},
+	"devDependencies": {
+		"typescript": "7.0.2",
+		"vite": "8.4.4",
+		"vite-plugin-singlefile": "2.3.4"
+	}
+}

@@ -730,7 +730,8 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	or a variable keeps the tools of the layer below and turns the confirmation on. All are read at start. They limit
 	the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
-	calls. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
+	calls. The panel is the TypeScript project `Source/InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
+	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
 	GUID in the result `_meta`, which the model does not see, and works one time. `inventor_confirm` and
 	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See

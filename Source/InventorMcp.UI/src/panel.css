@@ -1,0 +1,77 @@
+/* The host's CSS variables (ex. --color-text-primary) come first. The palettes below are the fallback for a host that
+   sends none. The design is in Docs/Tasks/Tool-Settings-Plan.md, "Panel design". */
+:root[data-theme="light"] {
+	--fb-bg: #ffffff; --fb-bg-2: #f5f5f5; --fb-text: #1f1f1f; --fb-text-2: #5f5f5f; --fb-border: #d9d9d9;
+	--fb-hover-border: #a6a6a6;
+	--fb-warn-bg: #fff4e0; --fb-warn-border: #e8a33d; --fb-accent: #0696d7; --fb-accent-hover: #0a7fb8; --fb-accent-text: #ffffff;
+}
+
+:root[data-theme="dark"] {
+	--fb-bg: #262626; --fb-bg-2: #303030; --fb-text: #ececec; --fb-text-2: #a8a8a8; --fb-border: #4a4a4a;
+	--fb-hover-border: #6f6f6f;
+	--fb-warn-bg: #3d3220; --fb-warn-border: #e8a33d; --fb-accent: #0696d7; --fb-accent-hover: #38abe0; --fb-accent-text: #ffffff;
+}
+
+body {
+	margin: 0; padding: 12px 14px; font-size: 14px; line-height: 1.45;
+	font-family: var(--font-sans, system-ui, "Segoe UI", sans-serif);
+	background: var(--color-background-primary, var(--fb-bg));
+	color: var(--color-text-primary, var(--fb-text));
+}
+
+.header {
+	display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+	color: var(--color-text-secondary, var(--fb-text-2)); margin-bottom: 10px;
+}
+
+/* The letter tile: the Inventor yellow, and Artifakt Element, which Autodesk products install on the machine.
+   17px and weight 900 center the letter. See Docs/Research/Tool-Settings-Checks.md, "Panel design". */
+.badge {
+	width: 18px; height: 18px; border-radius: 3px; background: #dbae03; color: #222222; flex: none;
+	display: inline-flex; align-items: center; justify-content: center;
+	font-family: "Artifakt Element", "Segoe UI", sans-serif; font-size: 17px; font-weight: 900; line-height: 1;
+}
+
+.warning {
+	display: flex; align-items: center; gap: 12px;
+	border-left: 3px solid var(--color-border-warning, var(--fb-warn-border));
+	background: var(--color-background-warning, var(--fb-warn-bg));
+	border-radius: 0 6px 6px 0; padding: 8px 10px; margin-bottom: 10px;
+}
+
+[hidden] { display: none !important; }
+
+.warning-text { flex: 1; min-width: 0; }
+.warning ul { margin: 4px 0 0; padding-left: 18px; }
+.fix { margin-top: 4px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); overflow-wrap: anywhere; }
+.open-file { margin-right: 0; white-space: nowrap; flex: none; }
+.question { margin: 4px 0 8px; }
+.label { font-size: 12px; color: var(--color-text-secondary, var(--fb-text-2)); margin-bottom: 2px; }
+
+code, pre {
+	font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 0.92em; border-radius: 4px;
+	background: var(--color-background-secondary, var(--fb-bg-2));
+}
+
+code { padding: 1px 4px; }
+pre { margin: 0 0 12px; padding: 6px 8px; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+button {
+	font: inherit; padding: 6px 18px; margin-right: 8px; cursor: pointer; border-radius: 6px;
+	border: 1px solid var(--color-border-primary, var(--fb-border));
+	background: var(--color-background-secondary, var(--fb-bg-2));
+	color: var(--color-text-primary, var(--fb-text));
+}
+
+button.primary { background: var(--fb-accent); border-color: var(--fb-accent); color: var(--fb-accent-text); }
+
+/* Hover mixes 10% of the text color into the button's own background, so it shows with any host colors. */
+button:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, var(--color-background-secondary, var(--fb-bg-2)));
+	border-color: var(--fb-hover-border);
+}
+
+button.primary:hover:not(:disabled) { background: var(--fb-accent-hover); border-color: var(--fb-accent-hover); }
+button:disabled { opacity: 0.45; cursor: default; }
+#status { margin-top: 10px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); }
+#result { margin-top: 10px; }

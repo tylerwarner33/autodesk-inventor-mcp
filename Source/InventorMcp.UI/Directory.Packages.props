@@ -1,0 +1,6 @@
+<Project>
+	<!-- Stops the central package versions of the root here. npm gives the packages of this project (package.json). -->
+	<PropertyGroup>
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+	</PropertyGroup>
+</Project>

@@ -242,7 +242,7 @@ internal static class ConfirmationPanel
 	private static string ReadHtml()
 	{
 		using Stream stream = typeof(ConfirmationPanel).Assembly.GetManifestResourceStream(ResourceName)
-			?? throw new InvalidOperationException("The embedded resource Panels/Panel.html is missing.");
+			?? throw new InvalidOperationException("The embedded panel is missing. The target BuildPanel builds it from Source/InventorMcp.UI.");
 
 		using StreamReader reader = new(stream);
 

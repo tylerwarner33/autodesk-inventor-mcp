@@ -6,7 +6,7 @@ The checks behind `Docs/Tasks/Tool-Settings-Plan.md`, run on 2026-12-17:
 - Which clients can ask the user through MCP elicitation.
 - How a confirmation panel (MCP App) and a settings notice reach the user in Claude Desktop chat.
 
-The MCP Apps checks used a probe server, `Tools/ConfirmationProbe/elicit-probe.js`. See its `README.md`.
+The MCP Apps checks used a probe server, `Tests/ConfirmationProbe/elicit-probe.js`. See its `README.md`.
 
 ## The release variable today
 

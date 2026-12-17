@@ -1,0 +1,6 @@
+<Project>
+	<!--
+		Stops the root Directory.Build.props here. Its .NET settings (TargetFramework, the analyzers) break the restore of
+		the JavaScript project. TypeScript checks this project instead (tsconfig.json).
+	-->
+</Project>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!--
+	The MCP App panel of the server: the confirmation of a write tool, and the notice of a settings problem.
+	Vite inlines panel.ts and panel.css into one file, which McpTools/ConfirmationPanel.cs serves.
+	Docs/Tools.md, "Limit what a model can do", describes it.
+-->
+<link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+	<div class="header"><span class="badge">I</span><span id="title">Inventor MCP</span></div>
+	<div class="warning" id="settings" hidden>
+		<div class="warning-text">
+			<strong>Settings problem.</strong> <span id="settings-effect"></span>
+			<ul id="problems"></ul>
+			<div class="fix" id="fix"></div>
+		</div>
+		<button class="open-file" id="open-file" type="button" hidden>Open File</button>
+	</div>
+	<div id="confirm" hidden>
+		<div class="question">The model wants to call <code id="tool"></code><span id="tool-title"></span>. Allow this call?</div>
+		<div class="label">Arguments from the model</div>
+		<pre id="arguments"></pre>
+		<button id="allow" class="primary" type="button" disabled>Allow</button><button id="decline" type="button" disabled>Decline</button>
+		<pre id="result" hidden></pre>
+	</div>
+	<div id="status">Connecting to the host...</div>
+	<script type="module" src="./panel.ts"></script>
+</body>
+</html>

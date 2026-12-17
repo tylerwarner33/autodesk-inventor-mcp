@@ -18,7 +18,7 @@ Claude Desktop, in `claude_desktop_config.json` (close Desktop before you edit t
 	"mcpServers": {
 		"elicit-probe": {
 			"command": "C:/Program Files/nodejs/node.exe",
-			"args": ["<repository>/Tools/ConfirmationProbe/elicit-probe.js", "<log folder>/elicit-probe.log"]
+			"args": ["<repository>/Tests/ConfirmationProbe/elicit-probe.js", "<log folder>/elicit-probe.log"]
 		}
 	}
 }
@@ -27,7 +27,7 @@ Claude Desktop, in `claude_desktop_config.json` (close Desktop before you edit t
 Claude Code:
 
 ```
-claude mcp add elicit-probe -- node <repository>/Tools/ConfirmationProbe/elicit-probe.js <log folder>/elicit-probe.log
+claude mcp add elicit-probe -- node <repository>/Tests/ConfirmationProbe/elicit-probe.js <log folder>/elicit-probe.log
 ```
 
 Then ask Claude to call `probe`, `probe_read` or `probe_read_declared`. Remove the entry after the checks.
