@@ -6,6 +6,13 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [2.7.0] - 2026-12-17
+
+### Added
+- `Docs/Tasks/Tool-Settings-Plan.md`: the plan for `ToolSettings.json`, a policy lock for IT departments, a confirmation of each write tool in Claude Code and Claude Desktop chat, a notice of a settings problem, and the merged `INVENTORMCP_RELEASE`. No tool changes.
+- `Docs/Research/Tool-Settings-Checks.md`: the checks behind the plan, and `Tools/ConfirmationProbe`, the probe server that made them.
+- Unit tests of the planned `INVENTORMCP_RELEASE` rule. 5 of them are skipped until the server changes.
+
 ## [2.6.0] - 2026-12-15
 
 ### Added
