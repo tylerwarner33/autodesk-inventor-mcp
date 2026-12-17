@@ -9,9 +9,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [2.7.0] - 2026-12-17
 
 ### Added
-- `Docs/Tasks/Tool-Settings-Plan.md`: the plan for `ToolSettings.json`, a policy lock for IT departments, a confirmation of each write tool in Claude Code and Claude Desktop chat, a notice of a settings problem, and the merged `INVENTORMCP_RELEASE`. No tool changes.
-- `Docs/Research/Tool-Settings-Checks.md`: the checks behind the plan, and `Tools/ConfirmationProbe`, the probe server that made them.
-- Unit tests of the planned `INVENTORMCP_RELEASE` rule. 5 of them are skipped until the server changes.
+- `Docs/Tasks/Tool-Settings-Plan.md`: the plan for `ToolSettings.json`, a policy lock for IT departments, a confirmation of each write tool in Claude Code and Claude Desktop chat, a notice of a settings problem, and the merged `INVENTORMCP_RELEASE`. No tool changes. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- `Docs/Research/Tool-Settings-Checks.md`: the checks behind the plan, and `Tools/ConfirmationProbe`, the probe server that made them. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- Unit tests of the planned `INVENTORMCP_RELEASE` rule. 5 of them are skipped until the server changes. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 
 ## [2.6.0] - 2026-12-15
 
