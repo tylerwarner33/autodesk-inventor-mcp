@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [3.0.2] - 2026-12-18
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.355 to 3.0.358. ([PR #67](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/67))
+
 ## [3.0.1] - 2026-12-18
 
 ### Changed
