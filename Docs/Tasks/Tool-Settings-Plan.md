@@ -205,8 +205,9 @@ stays in the git history at commit 8e9c47d.
 	theme follows `hostContext.theme` and `ui/notifications/host-context-changed`.
 - Settings banner: the host's warning colors, the problem, the full file path, the valid values, "After you save the
 	file, restart Claude", and an "Open File" button at the right.
-- Buttons: Allow is the primary button (`#0696D7`). Each button has a hover color: a 10% mix of the text color into its
-	background.
+- Buttons: the same as the prompts of the host. Deny is on the left, then Always Allow and Allow Once on the right.
+	They are compact and have no border. Allow Once uses the host's inverse colors, and the others a grey fill mixed
+	from the host's text color.
 - The panel reports its height with a `ResizeObserver`, or it shows a scroll bar when its content changes.
 - The resource has a CSP in its `_meta.ui.csp` with no connect domains.
 

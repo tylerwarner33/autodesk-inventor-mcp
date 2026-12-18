@@ -25,7 +25,12 @@
 		<div class="warning" id="discards-unsaved" hidden><div class="warning-text"><strong>Unsaved changes are lost.</strong> This call closes documents with <code>allowUnsavedChanges</code>. The unsaved changes of each document that it closes cannot be recovered.</div></div>
 		<div class="label">Arguments from the model</div>
 		<div id="arguments"></div>
-		<button id="allow" class="primary" type="button" disabled>Allow Once</button><button id="always-allow" type="button" disabled hidden>Always Allow</button><button id="deny" type="button" aria-keyshortcuts="Escape" title="Deny (Esc)" disabled>Deny <kbd>Esc</kbd></button>
+		<div class="actions">
+			<button id="deny" type="button" aria-keyshortcuts="Escape" title="Deny (Esc)" disabled>Deny <kbd>Esc</kbd></button>
+			<span class="spacer"></span>
+			<button id="always-allow" type="button" disabled hidden>Always Allow</button>
+			<button id="allow" class="primary" type="button" disabled>Allow Once</button>
+		</div>
 		<div id="result" hidden></div>
 	</div>
 	<div id="status">Connecting to the host...</div>

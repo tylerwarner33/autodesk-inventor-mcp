@@ -2,14 +2,12 @@
    sends none. The design is in Docs/Tasks/Tool-Settings-Plan.md, "Panel design". */
 :root[data-theme="light"] {
 	--fb-bg: #ffffff; --fb-bg-2: #f5f5f5; --fb-text: #1f1f1f; --fb-text-2: #5f5f5f; --fb-border: #d9d9d9;
-	--fb-hover-border: #a6a6a6;
-	--fb-warn-bg: #fff4e0; --fb-warn-border: #e8a33d; --fb-accent: #0696d7; --fb-accent-hover: #0a7fb8; --fb-accent-text: #ffffff;
+	--fb-warn-bg: #fff4e0; --fb-warn-border: #e8a33d; --fb-inverse-bg: #1f1f1f; --fb-inverse-text: #ffffff;
 }
 
 :root[data-theme="dark"] {
 	--fb-bg: #262626; --fb-bg-2: #303030; --fb-text: #ececec; --fb-text-2: #a8a8a8; --fb-border: #4a4a4a;
-	--fb-hover-border: #6f6f6f;
-	--fb-warn-bg: #3d3220; --fb-warn-border: #e8a33d; --fb-accent: #0696d7; --fb-accent-hover: #38abe0; --fb-accent-text: #ffffff;
+	--fb-warn-bg: #3d3220; --fb-warn-border: #e8a33d; --fb-inverse-bg: #f0f0f0; --fb-inverse-text: #1a1a1a;
 }
 
 body {
@@ -42,7 +40,7 @@ body {
 .warning-text { flex: 1; min-width: 0; }
 .warning ul { margin: 4px 0 0; padding-left: 18px; }
 .fix { margin-top: 4px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); overflow-wrap: anywhere; }
-.open-file { margin-right: 0; white-space: nowrap; flex: none; }
+.open-file { white-space: nowrap; flex: none; }
 .question { margin: 4px 0 8px; }
 .label { font-size: 12px; color: var(--color-text-secondary, var(--fb-text-2)); margin-bottom: 2px; }
 
@@ -54,29 +52,43 @@ code, pre {
 code { padding: 1px 4px; }
 pre { margin: 0 0 12px; padding: 6px 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* The buttons look like the prompts of the host (ex. Claude Desktop): compact, no border, a grey fill made from the
+   host's text color, and the main button in the inverse colors. So the question looks like part of the host, not like
+   an app. The fills mix the text color into transparent, so they show with any host colors. */
+.actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.actions .spacer { flex: 1; }
+
 button {
-	font: inherit; padding: 6px 18px; margin-right: 8px; cursor: pointer; border-radius: 6px;
-	border: 1px solid var(--color-border-primary, var(--fb-border));
-	background: var(--color-background-secondary, var(--fb-bg-2));
+	font: inherit; min-height: 28px; padding: 3px 10px; cursor: pointer; border: none;
+	border-radius: var(--border-radius-md, 8px);
+	background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 16%, transparent);
 	color: var(--color-text-primary, var(--fb-text));
 }
 
-button.primary { background: var(--fb-accent); border-color: var(--fb-accent); color: var(--fb-accent-text); }
+button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 24%, transparent); }
 
-/* Hover mixes 10% of the text color into the button's own background, so it shows with any host colors. */
-button:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, var(--color-background-secondary, var(--fb-bg-2)));
-	border-color: var(--fb-hover-border);
+/* Deny is a step quieter than the buttons that allow, as Decline is in the host. */
+#deny { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, transparent); }
+#deny:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 18%, transparent); }
+
+button.primary {
+	background: var(--color-background-inverse, var(--fb-inverse-bg));
+	color: var(--color-text-inverse, var(--fb-inverse-text));
 }
 
-button.primary:hover:not(:disabled) { background: var(--fb-accent-hover); border-color: var(--fb-accent-hover); }
+button.primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--color-background-inverse, var(--fb-inverse-bg)) 85%, var(--color-text-primary, var(--fb-text)) 15%);
+}
+
+button:focus-visible { outline: 2px solid var(--color-ring-primary, var(--color-text-secondary, var(--fb-text-2))); outline-offset: 2px; }
 button:disabled { opacity: 0.45; cursor: default; }
 
 /* The key that answers a button, as in the prompts of the host. */
 button:has(kbd) { display: inline-flex; align-items: center; }
 kbd {
-	font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 11px; padding: 0 4px; margin-left: 6px; border-radius: 3px; line-height: 1.4;
-	border: 1px solid var(--color-border-primary, var(--fb-border)); opacity: 0.8;
+	font-family: inherit; font-size: 11px; padding: 0 5px; margin-left: 8px; border-radius: 4px; line-height: 1.5;
+	border: 1px solid color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 25%, transparent);
+	color: var(--color-text-secondary, var(--fb-text-2));
 }
 #status { margin-top: 10px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); }
 #result { margin-top: 10px; }
@@ -88,7 +100,7 @@ kbd {
 /* A long box shows 10 lines and scrolls. Show all shows all of its lines, and Collapse goes back. */
 pre.collapsed { max-height: calc(10lh + 12px); }
 .box > pre { margin-bottom: 4px; }
-button.toggle { padding: 2px 10px; margin: 0 0 10px; font-size: 12px; }
+button.toggle { min-height: 0; padding: 2px 10px; margin: 0 0 10px; font-size: 12px; }
 .argument-name { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12px; margin-bottom: 2px; }
 
 /* An invisible character, or one that changes the order of text, shown as \uXXXX. */

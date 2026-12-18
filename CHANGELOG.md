@@ -21,6 +21,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Changed
 - The panel and the model viewer show the TW icon in place of the yellow "I" tile, and the title "TylerWarner Inventor MCP".
+- The buttons of the panel and the model viewer look like the prompts of the host: compact, with no border, Deny or Cancel on the left, and the main button in the host's inverse colors on the right.
 - The docs use `tylerwarner-inventor-mcp` as the key of the client entry, in place of `autodesk-inventor-mcp-server`.
 
 ## [3.0.2] - 2026-12-18

@@ -15,7 +15,11 @@
 	<div id="request" hidden>
 		<div class="question"><strong id="document"></strong> <span id="facts"></span></div>
 		<div class="note">Load exports the model to SVF files on this computer, and loads the Autodesk Viewer from Autodesk. A large model can take some time.</div>
-		<button id="load" class="primary" type="button" disabled>Load</button><button id="cancel" type="button" disabled>Cancel</button>
+		<div class="actions">
+			<button id="cancel" type="button" disabled>Cancel</button>
+			<span class="spacer"></span>
+			<button id="load" class="primary" type="button" disabled>Load</button>
+		</div>
 	</div>
 	<div id="viewer" hidden></div>
 	<div id="status">Connecting to the host...</div>
