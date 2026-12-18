@@ -1,9 +1,9 @@
 using System.Diagnostics;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	A dialog that holds Inventor before the add-in loads is found through the process list, with no pipe.

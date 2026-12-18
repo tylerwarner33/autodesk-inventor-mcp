@@ -3,13 +3,13 @@ using System.Runtime.InteropServices;
 
 using Inventor;
 
-using InventorMcp.AddIn.Bridge;
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
 
 using Microsoft.CodeAnalysis.Scripting;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 internal sealed partial class InventorOperations
 {

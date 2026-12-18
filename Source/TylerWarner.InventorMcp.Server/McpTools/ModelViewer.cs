@@ -6,7 +6,7 @@ using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <summary>
 /// 	The MCP App of the model viewer: the Autodesk Viewer v8 in a panel, with the model files from the server.
@@ -47,7 +47,7 @@ internal static class ModelViewer
 	/// </summary>
 	public const string ViewerKey = "inventormcp/viewer";
 
-	private const string ResourceName = "InventorMcp.Server.Panels.Viewer.html";
+	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Viewer.html";
 
 	/// <summary>
 	/// 	The hosts that the panel loads the viewer, its style sheet and its fonts from. The model files come from the
@@ -140,7 +140,7 @@ internal static class ModelViewer
 	private static string ReadHtml()
 	{
 		using Stream stream = typeof(ModelViewer).Assembly.GetManifestResourceStream(ResourceName)
-			?? throw new InvalidOperationException("The embedded viewer is missing. The target BuildPanel builds it from Source/InventorMcp.UI.");
+			?? throw new InvalidOperationException("The embedded viewer is missing. The target BuildPanel builds it from Source/TylerWarner.InventorMcp.UI.");
 
 		using StreamReader reader = new(stream);
 

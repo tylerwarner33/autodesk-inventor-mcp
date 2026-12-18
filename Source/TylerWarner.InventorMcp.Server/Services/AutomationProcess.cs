@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 using Microsoft.Win32.SafeHandles;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Tells if an Inventor process was started through COM by a program, ex. a build queue.

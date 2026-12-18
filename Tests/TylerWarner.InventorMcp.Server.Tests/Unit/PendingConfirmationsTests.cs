@@ -1,10 +1,10 @@
 using System.Text.Json;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Time.Testing;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The pending write calls of the confirmation panel, which two server processes share through files.

@@ -12,8 +12,8 @@
 	<PropertyGroup>
 		<TargetFramework>$(AddInTargetFramework)</TargetFramework>
 		<OutputPath>$(ProjectDir)bin\$(Configuration)\$(AutodeskVersion)\</OutputPath>
-		<RootNamespace>InventorMcp.AddIn.Loader</RootNamespace>
-		<AssemblyName>InventorMcp.AddIn.Loader</AssemblyName>
+		<RootNamespace>TylerWarner.InventorMcp.AddIn.Loader</RootNamespace>
+		<AssemblyName>TylerWarner.InventorMcp.AddIn.Loader</AssemblyName>
 
 		<EnableComHosting>false</EnableComHosting>
 		<ComVisible>false</ComVisible>

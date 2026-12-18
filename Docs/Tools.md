@@ -86,7 +86,7 @@ The panel follows the theme of the client: the viewer controls use the dark or t
 background of the 3D view is the background color of the client.
 
 The viewer is version `7.133.0` (the v8 preview, `viewer3D-v8.min.js`), pinned in
-`Source/InventorMcp.UI/src/aps.ts`. The panel gives the viewer its files through an internal function of the viewer, so
+`Source/TylerWarner.InventorMcp.UI/src/aps.ts`. The panel gives the viewer its files through an internal function of the viewer, so
 change the version only after a check in the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
 
 ## Executing code

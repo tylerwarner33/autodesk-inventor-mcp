@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Turns the value that a snippet returns into the text of the result.

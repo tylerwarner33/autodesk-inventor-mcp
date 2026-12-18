@@ -4,15 +4,15 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 internal static partial class InventorTool
 {
@@ -515,8 +515,8 @@ internal static partial class InventorTool
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,
-			developmentDeploy = $"dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
-			bundleDeploy = $"dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"
+			developmentDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
+			bundleDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"
 		})
 	};
 }

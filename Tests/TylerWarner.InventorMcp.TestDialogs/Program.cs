@@ -6,13 +6,13 @@ using WinForms = System.Windows.Forms;
 using Wpf = System.Windows;
 using WpfControls = System.Windows.Controls;
 
-namespace InventorMcp.TestDialogs;
+namespace TylerWarner.InventorMcp.TestDialogs;
 
 /// <summary>
 /// 	Shows one modal dialog over a main window, the same way a dialog blocks the Inventor main frame.
 /// </summary>
 /// <remarks>
-/// 	Usage: <c>InventorMcp.TestDialogs.exe &lt;mode&gt; [--close-after &lt;ms&gt;]</c>.
+/// 	Usage: <c>TylerWarner.InventorMcp.TestDialogs.exe &lt;mode&gt; [--close-after &lt;ms&gt;]</c>.
 /// 	Writes <c>READY &lt;main window handle&gt; &lt;dialog handle&gt;</c> to standard output when the dialog is visible,
 /// 	with handles in hexadecimal and 0 for no dialog.
 /// 	The process exits when the dialog closes, except in the mode <c>none</c>, which runs until it is stopped.

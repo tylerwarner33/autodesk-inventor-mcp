@@ -2,16 +2,16 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<RootNamespace>InventorMcp.Server</RootNamespace>
-		<AssemblyName>InventorMcp.Server</AssemblyName>
+		<RootNamespace>TylerWarner.InventorMcp.Server</RootNamespace>
+		<AssemblyName>TylerWarner.InventorMcp.Server</AssemblyName>
 
 		<!--
 			Clients run the server as a .NET tool, so no client locks the build output. See Docs/Architecture.md.
 			PackageType McpServer is the shape of the .NET MCP server template. PackAsTool adds DotnetTool by itself.
 		-->
 		<PackAsTool>true</PackAsTool>
-		<ToolCommandName>inventor-mcp</ToolCommandName>
-		<PackageId>InventorMcp.Server</PackageId>
+		<ToolCommandName>tylerwarner-inventor-mcp</ToolCommandName>
+		<PackageId>TylerWarner.InventorMcp.Server</PackageId>
 		<PackageType>McpServer</PackageType>
 		<Description>MCP server for a live Autodesk Inventor session.</Description>
 	</PropertyGroup>
@@ -45,36 +45,36 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\InventorMcp.Contracts\InventorMcp.Contracts.csproj" />
+		<ProjectReference Include="..\TylerWarner.InventorMcp.Contracts\TylerWarner.InventorMcp.Contracts.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<InternalsVisibleTo Include="InventorMcp.Server.Tests" />
+		<InternalsVisibleTo Include="TylerWarner.InventorMcp.Server.Tests" />
 	</ItemGroup>
 
 	<!-- The modeling rules sent to every client in the initialize response. .agents/rules points here. -->
 	<ItemGroup>
-		<EmbeddedResource Include="ServerInstructions.md" LogicalName="InventorMcp.Server.ServerInstructions.md" />
+		<EmbeddedResource Include="ServerInstructions.md" LogicalName="TylerWarner.InventorMcp.Server.ServerInstructions.md" />
 	</ItemGroup>
 
 	<!-- How the server answers each blocking dialog. Services/DialogSettings.cs reads it. Docs/Dialog-Settings.md points here. -->
 	<ItemGroup>
-		<EmbeddedResource Include="DialogSettings.json" LogicalName="InventorMcp.Server.DialogSettings.json" />
+		<EmbeddedResource Include="DialogSettings.json" LogicalName="TylerWarner.InventorMcp.Server.DialogSettings.json" />
 	</ItemGroup>
 
 	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md points here. -->
 	<ItemGroup>
-		<EmbeddedResource Include="ToolSettings.json" LogicalName="InventorMcp.Server.ToolSettings.json" />
+		<EmbeddedResource Include="ToolSettings.json" LogicalName="TylerWarner.InventorMcp.Server.ToolSettings.json" />
 	</ItemGroup>
 
 	<!--
 		The MCP App pages: the panel of the confirmation and the settings notice (McpTools/ConfirmationPanel.cs serves it),
-		and the model viewer (McpTools/ModelViewer.cs serves it). Their source is the TypeScript project ../InventorMcp.UI.
+		and the model viewer (McpTools/ModelViewer.cs serves it). Their source is the TypeScript project ../TylerWarner.InventorMcp.UI.
 		BuildPanel type checks it and builds one HTML file for each page with Vite, only when a source file changed.
 		The build needs Node.js and npm.
 	-->
 	<PropertyGroup>
-		<PanelProjectDirectory>$(MSBuildThisFileDirectory)..\InventorMcp.UI\</PanelProjectDirectory>
+		<PanelProjectDirectory>$(MSBuildThisFileDirectory)..\TylerWarner.InventorMcp.UI\</PanelProjectDirectory>
 		<PanelOutput>$(PanelProjectDirectory)dist\panel.html</PanelOutput>
 		<ViewerOutput>$(PanelProjectDirectory)dist\viewer.html</ViewerOutput>
 	</PropertyGroup>
@@ -82,8 +82,8 @@
 	<ItemGroup>
 		<PanelSource Include="$(PanelProjectDirectory)src\**\*" />
 		<PanelSource Include="$(PanelProjectDirectory)package.json;$(PanelProjectDirectory)package-lock.json;$(PanelProjectDirectory)tsconfig.json;$(PanelProjectDirectory)vite.config.ts" />
-		<EmbeddedResource Include="$(PanelOutput)" LogicalName="InventorMcp.Server.Panels.Panel.html" Link="Panels\panel.html" />
-		<EmbeddedResource Include="$(ViewerOutput)" LogicalName="InventorMcp.Server.Panels.Viewer.html" Link="Panels\viewer.html" />
+		<EmbeddedResource Include="$(PanelOutput)" LogicalName="TylerWarner.InventorMcp.Server.Panels.Panel.html" Link="Panels\panel.html" />
+		<EmbeddedResource Include="$(ViewerOutput)" LogicalName="TylerWarner.InventorMcp.Server.Panels.Viewer.html" Link="Panels\viewer.html" />
 	</ItemGroup>
 
 	<!-- Fails the build with a clear message when Node.js is missing or older than the minimum. Keep it equal to "engines" in package.json. -->
@@ -118,7 +118,7 @@
 
 	<!-- The helpers put before an inventor_eval_csharp snippet that calls one. Services/ScriptPrelude.cs reads it. -->
 	<ItemGroup>
-		<EmbeddedResource Include="ScriptPrelude.csx" LogicalName="InventorMcp.Server.ScriptPrelude.csx" />
+		<EmbeddedResource Include="ScriptPrelude.csx" LogicalName="TylerWarner.InventorMcp.Server.ScriptPrelude.csx" />
 	</ItemGroup>
 
 	<!--
@@ -126,12 +126,12 @@
 		Services/SkillCatalog.cs reads them, and the path in the name gives each file its path in the skill.
 	-->
 	<ItemGroup>
-		<EmbeddedResource Include="Skills\**\*" LogicalName="InventorMcp.Server.Skills/%(RecursiveDir)%(Filename)%(Extension)" />
+		<EmbeddedResource Include="Skills\**\*" LogicalName="TylerWarner.InventorMcp.Server.Skills/%(RecursiveDir)%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<!-- The Apprentice script of inventor_test_copy, run in a child process. McpTools/InventorTool.Files.cs reads it. -->
 	<ItemGroup>
-		<EmbeddedResource Include="Scripts\Copy-DesignTree.ps1" LogicalName="InventorMcp.Server.Scripts.Copy-DesignTree.ps1" />
+		<EmbeddedResource Include="Scripts\Copy-DesignTree.ps1" LogicalName="TylerWarner.InventorMcp.Server.Scripts.Copy-DesignTree.ps1" />
 	</ItemGroup>
 
 	<!--

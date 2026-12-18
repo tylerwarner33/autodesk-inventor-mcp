@@ -1,12 +1,12 @@
 using System.Text.Json;
 
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Tests.Desktop;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Tests.Desktop;
 
-namespace InventorMcp.Server.Tests.Live;
+namespace TylerWarner.InventorMcp.Server.Tests.Live;
 
 /// <summary>
 /// 	The parameter writes as one Undo step, in a live Inventor.

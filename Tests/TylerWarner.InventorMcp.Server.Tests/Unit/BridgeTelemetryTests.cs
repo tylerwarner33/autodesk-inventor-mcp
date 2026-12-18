@@ -1,11 +1,11 @@
 using System.Diagnostics;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The span and the metrics of a bridge round trip, with a fake add-in.

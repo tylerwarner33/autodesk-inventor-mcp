@@ -1,8 +1,8 @@
 using System.Text.Json;
 
-using InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.McpTools;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The result of <c>inventor_vault_status</c>, from the JSON that its snippet returns.

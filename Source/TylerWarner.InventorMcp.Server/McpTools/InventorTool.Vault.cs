@@ -2,12 +2,12 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	The Vault tool only reads. No tool checks a file in or out: see <c>Docs/Research/Vault-Check-In.md</c>.

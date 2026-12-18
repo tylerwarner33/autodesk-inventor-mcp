@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	The shape of a bridge result and of a bridge error on the pipe.

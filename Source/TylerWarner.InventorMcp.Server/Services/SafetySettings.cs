@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The limits that a user or an IT department puts on what a model can do.
@@ -63,7 +63,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// </summary>
 	public const string AlwaysAllowUnsavedChangesKey = "alwaysAllowUnsavedChanges";
 
-	private const string ResourceName = "InventorMcp.Server.ToolSettings.json";
+	private const string ResourceName = "TylerWarner.InventorMcp.Server.ToolSettings.json";
 
 	private static readonly JsonDocumentOptions _jsonOptions = new()
 	{

@@ -2,13 +2,13 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.AddIn.Bridge;
+namespace TylerWarner.InventorMcp.AddIn.Bridge;
 
 /// <summary>
 /// 	Maps an operation name to the handler that serves it, and makes the MCP request handlers of the pipe.

@@ -1,4 +1,4 @@
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	Whether the server exports telemetry, read one time at start.

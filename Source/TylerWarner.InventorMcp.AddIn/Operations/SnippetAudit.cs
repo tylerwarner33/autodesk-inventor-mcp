@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Makes the text of each entry of the executed code audit trail.

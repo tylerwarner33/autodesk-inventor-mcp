@@ -1,6 +1,6 @@
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The switch that turns telemetry on, read from a set of variables and not from the process.

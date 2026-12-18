@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests;
+namespace TylerWarner.InventorMcp.Server.Tests;
 
 /// <summary>
 /// 	Dialog settings for the tests, built from the embedded defaults and a user file, with no file on disk.
@@ -32,7 +32,7 @@ internal static class TestDialogSettings
 
 	private static string ReadDefaultText()
 	{
-		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("InventorMcp.Server.DialogSettings.json")!;
+		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.DialogSettings.json")!;
 		using StreamReader reader = new(stream);
 
 		return reader.ReadToEnd();

@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	The Inventor releases the add-in supports, and the software version each one reports.

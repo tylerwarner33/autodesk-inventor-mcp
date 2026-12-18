@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,7 +14,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <summary>
 /// 	The tools of the server and what happens around each tool call, the same for <c>Program.cs</c> and the tests.

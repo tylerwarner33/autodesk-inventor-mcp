@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The text edit of <c>inventor_ilogic_rule_set</c>: at an anchor that occurs exactly once, with the rule's line ends.

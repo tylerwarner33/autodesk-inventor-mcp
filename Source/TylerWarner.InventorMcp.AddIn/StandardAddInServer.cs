@@ -2,10 +2,10 @@ using System.Runtime.InteropServices;
 
 using Inventor;
 
-using InventorMcp.AddIn.Bridge;
-using InventorMcp.AddIn.Operations;
+using TylerWarner.InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.AddIn.Operations;
 
-namespace InventorMcp.AddIn;
+namespace TylerWarner.InventorMcp.AddIn;
 
 /// <summary>
 /// 	Entry point Inventor loads through the .addin manifest.

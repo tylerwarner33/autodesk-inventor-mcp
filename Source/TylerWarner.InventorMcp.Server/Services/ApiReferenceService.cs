@@ -6,7 +6,7 @@ using System.Xml;
 
 using Microsoft.Extensions.Logging;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Searches Autodesk's own documentation for the Inventor interop assembly.

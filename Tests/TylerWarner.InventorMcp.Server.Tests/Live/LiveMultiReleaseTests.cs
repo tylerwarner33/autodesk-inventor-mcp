@@ -1,10 +1,10 @@
 using System.Globalization;
 
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
 
-namespace InventorMcp.Server.Tests.Live;
+namespace TylerWarner.InventorMcp.Server.Tests.Live;
 
 /// <summary>
 /// 	Two Inventor releases at one time, each with its own bridge.

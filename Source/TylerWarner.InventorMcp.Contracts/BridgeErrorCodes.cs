@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	The stable codes of a bridge failure, which a model can read.

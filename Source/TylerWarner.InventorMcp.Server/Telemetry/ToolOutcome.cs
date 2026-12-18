@@ -1,4 +1,4 @@
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	The outcome of one tool call, from <c>InventorTool.SafeAsync</c> to the call tool filter in <c>Program.cs</c>.

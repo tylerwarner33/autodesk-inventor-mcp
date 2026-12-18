@@ -1,8 +1,8 @@
 using System.Diagnostics;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Desktop;
+namespace TylerWarner.InventorMcp.Server.Tests.Desktop;
 
 /// <summary>
 /// 	Detection, reading and clicks against real dialogs in a separate process, with no Inventor.

@@ -1,13 +1,13 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	Every tag that the server sets is a constant of <see cref="TelemetryTags"/>, and is on the allowlist.
@@ -31,7 +31,7 @@ public sealed partial class TelemetryTagsTests
 	[Fact]
 	public void ServerSetsNoTagWithALiteralName()
 	{
-		string source = Path.Combine(RepositoryRoot(), "Source", "InventorMcp.Server");
+		string source = Path.Combine(RepositoryRoot(), "Source", "TylerWarner.InventorMcp.Server");
 		List<string> literals = [];
 
 		foreach (string file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories))
@@ -51,7 +51,7 @@ public sealed partial class TelemetryTagsTests
 	[Fact]
 	public void EveryErrorCodeThatAToolWritesIsKnown()
 	{
-		string tools = Path.Combine(RepositoryRoot(), "Source", "InventorMcp.Server", "McpTools");
+		string tools = Path.Combine(RepositoryRoot(), "Source", "TylerWarner.InventorMcp.Server", "McpTools");
 		List<string> unknown = [];
 
 		foreach (string file in Directory.EnumerateFiles(tools, "*.cs"))
@@ -201,7 +201,7 @@ public sealed partial class TelemetryTagsTests
 	{
 		for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
 		{
-			if (File.Exists(Path.Combine(folder.FullName, "InventorMcp.slnx")))
+			if (File.Exists(Path.Combine(folder.FullName, "TylerWarner.InventorMcp.slnx")))
 				return folder.FullName;
 		}
 

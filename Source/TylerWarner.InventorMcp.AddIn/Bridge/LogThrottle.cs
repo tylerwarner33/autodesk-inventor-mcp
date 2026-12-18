@@ -1,4 +1,4 @@
-namespace InventorMcp.AddIn.Bridge;
+namespace TylerWarner.InventorMcp.AddIn.Bridge;
 
 /// <summary>
 /// 	Lets a log line through once per time window for each key, and counts the repeats in between.

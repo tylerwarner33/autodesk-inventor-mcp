@@ -1,7 +1,7 @@
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	What the server does when <c>INVENTORMCP_RELEASE</c> holds one year or a list of years, and how the variable and

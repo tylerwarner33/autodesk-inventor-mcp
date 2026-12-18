@@ -4,13 +4,13 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	Tools for documents and files. The Inventor calls are canned snippets through the execution operation, and the
@@ -281,7 +281,7 @@ internal static partial class InventorTool
 				await File.WriteAllTextAsync(requestFile, JsonSerializer.Serialize(new { sources, target, sourceFolder = folder, prefix }), cancellationToken).ConfigureAwait(false);
 
 				(int exitCode, string output, string error) = await RunPowerShellAsync(
-					ReadEmbeddedText("InventorMcp.Server.Scripts.Copy-DesignTree.ps1"),
+					ReadEmbeddedText("TylerWarner.InventorMcp.Server.Scripts.Copy-DesignTree.ps1"),
 					requestFile,
 					progress,
 					cancellationToken).ConfigureAwait(false);

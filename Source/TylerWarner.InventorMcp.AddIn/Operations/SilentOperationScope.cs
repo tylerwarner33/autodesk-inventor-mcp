@@ -1,6 +1,6 @@
 using Inventor;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Suppresses Inventor's interactive dialogs for the duration of a write.

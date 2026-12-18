@@ -7,8 +7,8 @@ triggers:
   - Editing InventorTool.PluginLoop.cs or InventorTool.DrawingLayout.cs
   - Making another plugin loop-ready
 globs:
-  - "Source/InventorMcp.Server/McpTools/InventorTool.PluginLoop.cs"
-  - "Source/InventorMcp.Server/McpTools/InventorTool.DrawingLayout.cs"
+  - "Source/TylerWarner.InventorMcp.Server/McpTools/InventorTool.PluginLoop.cs"
+  - "Source/TylerWarner.InventorMcp.Server/McpTools/InventorTool.DrawingLayout.cs"
 ---
 
 ## Plugin development loop

@@ -1,9 +1,9 @@
 using System.Globalization;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -110,7 +110,7 @@ _ = builder.Services
 
 IHost host = builder.Build();
 
-InventorTool.ResultLogger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("InventorMcp.Server.ToolResults");
+InventorTool.ResultLogger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("TylerWarner.InventorMcp.Server.ToolResults");
 
 BridgeClient connection = host.Services.GetRequiredService<BridgeClient>();
 ServerTelemetry.ConnectionState = () => (connection.IsConnected, connection.ReleaseYear);
@@ -133,7 +133,7 @@ await host.RunAsync();
 
 static string ReadServerInstructions()
 {
-	using Stream stream = typeof(BridgeClient).Assembly.GetManifestResourceStream("InventorMcp.Server.ServerInstructions.md")
+	using Stream stream = typeof(BridgeClient).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.ServerInstructions.md")
 		?? throw new InvalidOperationException("The embedded resource ServerInstructions.md is missing.");
 
 	using StreamReader reader = new(stream);

@@ -5,8 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,7 +16,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The tools as a client sees them, through the same registration as <c>Program.cs</c>.
@@ -51,7 +51,7 @@ public sealed class ToolPipelineTests
 
 			Assert.Fail(
 				"The tool list changed. If the change is intended, copy 'ToolList.actual.txt' from the test output folder over " +
-				"'Tests/InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt', and add the change to CHANGELOG.md.\n" +
+				"'Tests/TylerWarner.InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt', and add the change to CHANGELOG.md.\n" +
 				FirstDifference(expected, actual));
 		}
 	}

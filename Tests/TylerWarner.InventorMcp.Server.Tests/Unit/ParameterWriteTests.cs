@@ -1,9 +1,9 @@
 using System.Text.Json;
 
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The snippet of the parameter writes, which groups a call into one Undo step, and the result of a single write.

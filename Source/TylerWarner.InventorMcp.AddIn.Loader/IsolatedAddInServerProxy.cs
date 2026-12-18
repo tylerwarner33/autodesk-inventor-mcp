@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 using Inventor;
 
-namespace InventorMcp.AddIn.Loader;
+namespace TylerWarner.InventorMcp.AddIn.Loader;
 
 /// <summary>
 /// 	What the Inventor 2025 and 2026 manifests name, forwarding every call to the add-in in its isolated context.
@@ -18,7 +18,7 @@ namespace InventorMcp.AddIn.Loader;
 [ComVisible(true)]
 public sealed class IsolatedAddInServerProxy : ApplicationAddInServer
 {
-	private const string AddInServerTypeFullName = "InventorMcp.AddIn.StandardAddInServer";
+	private const string AddInServerTypeFullName = "TylerWarner.InventorMcp.AddIn.StandardAddInServer";
 
 	private ApplicationAddInServer? _isolatedServer;
 

@@ -15,7 +15,7 @@ the calls or what a call does.
 
 - `BridgeClient` runs one bridge call at a time for each server process. `_gate` (`SemaphoreSlim(1, 1)`) is held for
 	the full call: the send, the wait for the response, the dialog watch and the reconnect
-	(`Source/InventorMcp.Server/Bridge/BridgeClient.cs`, `InvokeAsync`). A second call waits at `_gate` with no report.
+	(`Source/TylerWarner.InventorMcp.Server/Bridge/BridgeClient.cs`, `InvokeAsync`). A second call waits at `_gate` with no report.
 - The time at `_gate` is already measured: `ServerTelemetry.RecordQueueWait`. Progress reports the same wait to the
 	client.
 - One tool already reports progress: `inventor_session` with `waitSeconds`, through an

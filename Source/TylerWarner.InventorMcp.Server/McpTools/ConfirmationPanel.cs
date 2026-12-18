@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,7 +10,7 @@ using ModelContextProtocol.Extensions.Apps;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <summary>
 /// 	The MCP App panel: the confirmation of a write tool, and the notice of a settings problem.
@@ -57,7 +57,7 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string AlwaysAllowKey = "inventormcp/always-allow";
 
-	private const string ResourceName = "InventorMcp.Server.Panels.Panel.html";
+	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Panel.html";
 
 	private static readonly Lazy<string> _html = new(ReadHtml);
 
@@ -268,7 +268,7 @@ internal static class ConfirmationPanel
 	private static string ReadHtml()
 	{
 		using Stream stream = typeof(ConfirmationPanel).Assembly.GetManifestResourceStream(ResourceName)
-			?? throw new InvalidOperationException("The embedded panel is missing. The target BuildPanel builds it from Source/InventorMcp.UI.");
+			?? throw new InvalidOperationException("The embedded panel is missing. The target BuildPanel builds it from Source/TylerWarner.InventorMcp.UI.");
 
 		using StreamReader reader = new(stream);
 

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 using Interop.UIAutomationClient;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Finds, reads and clicks the dialogs that block a process.

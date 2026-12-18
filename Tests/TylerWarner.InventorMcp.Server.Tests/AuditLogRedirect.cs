@@ -1,8 +1,8 @@
 using System.Runtime.CompilerServices;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests;
+namespace TylerWarner.InventorMcp.Server.Tests;
 
 /// <summary>
 /// 	Sends the audit entries of every test to a temporary folder.

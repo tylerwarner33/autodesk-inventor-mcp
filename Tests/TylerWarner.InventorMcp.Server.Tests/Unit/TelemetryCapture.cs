@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	Records the spans and the measurements of the server and of the MCP library, as an exporter would see them.
@@ -21,7 +21,7 @@ internal sealed class TelemetryCapture : IDisposable
 	/// </summary>
 	public static readonly ActivitySource TestSource = new(TestSourceName);
 
-	private const string TestSourceName = "InventorMcp.Server.Tests";
+	private const string TestSourceName = "TylerWarner.InventorMcp.Server.Tests";
 
 	private readonly ActivityListener _activities;
 	private readonly MeterListener _meters;

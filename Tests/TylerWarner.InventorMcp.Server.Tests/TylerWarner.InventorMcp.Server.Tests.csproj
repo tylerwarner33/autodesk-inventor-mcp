@@ -3,7 +3,7 @@
 	<PropertyGroup>
 		<!-- Not packed, so a platform target framework is allowed. The server stays net10.0 for PackAsTool. -->
 		<TargetFramework>net10.0-windows</TargetFramework>
-		<RootNamespace>InventorMcp.Server.Tests</RootNamespace>
+		<RootNamespace>TylerWarner.InventorMcp.Server.Tests</RootNamespace>
 		<IsPackable>false</IsPackable>
 		<OutputType>Exe</OutputType>
 	</PropertyGroup>
@@ -23,14 +23,14 @@
 		Keep the list to files that reference nothing else of the add-in.
 	-->
 	<ItemGroup>
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Bridge\BridgeServer.cs" Link="AddIn\BridgeServer.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Bridge\LogThrottle.cs" Link="AddIn\LogThrottle.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Bridge\OperationDispatcher.cs" Link="AddIn\OperationDispatcher.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\DocumentNameMatch.cs" Link="AddIn\DocumentNameMatch.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\ReturnValueText.cs" Link="AddIn\ReturnValueText.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\SnippetAudit.cs" Link="AddIn\SnippetAudit.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\UnsavedChangeLedger.cs" Link="AddIn\UnsavedChangeLedger.cs" />
-		<Compile Include="..\..\Source\InventorMcp.AddIn\RollingFile.cs" Link="AddIn\RollingFile.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Bridge\BridgeServer.cs" Link="AddIn\BridgeServer.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Bridge\LogThrottle.cs" Link="AddIn\LogThrottle.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Bridge\OperationDispatcher.cs" Link="AddIn\OperationDispatcher.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Operations\DocumentNameMatch.cs" Link="AddIn\DocumentNameMatch.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Operations\ReturnValueText.cs" Link="AddIn\ReturnValueText.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Operations\SnippetAudit.cs" Link="AddIn\SnippetAudit.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\Operations\UnsavedChangeLedger.cs" Link="AddIn\UnsavedChangeLedger.cs" />
+		<Compile Include="..\..\Source\TylerWarner.InventorMcp.AddIn\RollingFile.cs" Link="AddIn\RollingFile.cs" />
 	</ItemGroup>
 
 	<!-- The tool list that ToolPipelineTests compares with the server. -->
@@ -39,9 +39,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\..\Source\InventorMcp.Server\InventorMcp.Server.csproj" />
+		<ProjectReference Include="..\..\Source\TylerWarner.InventorMcp.Server\TylerWarner.InventorMcp.Server.csproj" />
 		<!-- Copies the fixture exe next to the tests, so DialogFixture starts it from AppContext.BaseDirectory. -->
-		<ProjectReference Include="..\InventorMcp.TestDialogs\InventorMcp.TestDialogs.csproj" />
+		<ProjectReference Include="..\TylerWarner.InventorMcp.TestDialogs\TylerWarner.InventorMcp.TestDialogs.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -1,11 +1,11 @@
 using System.Text;
 
-using InventorMcp.AddIn.Bridge;
-using InventorMcp.AddIn.Operations;
+using TylerWarner.InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.AddIn.Operations;
 
 using Microsoft.Extensions.Time.Testing;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The add-in's log throttle and return value text, compiled into the tests from the add-in's source.

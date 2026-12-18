@@ -1,16 +1,16 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.McpTools;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 using ModelContextProtocol;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The wait of <c>inventor_session</c> for a bridge that does not answer yet.

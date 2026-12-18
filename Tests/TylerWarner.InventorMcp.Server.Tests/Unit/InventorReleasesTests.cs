@@ -1,6 +1,6 @@
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The release map that the server and the add-in share.

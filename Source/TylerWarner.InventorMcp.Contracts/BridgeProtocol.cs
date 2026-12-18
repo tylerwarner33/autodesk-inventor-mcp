@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	Constants shared by the MCP server and the Inventor add-in.

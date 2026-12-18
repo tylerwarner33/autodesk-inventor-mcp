@@ -3,7 +3,7 @@
 A modal dialog stops every tool except `inventor_activity`. The server answers a dialog as the **dialog settings**
 say, or leaves it open for you.
 
-The defaults are in `Source/InventorMcp.Server/DialogSettings.json`, which the server embeds, so a change there needs
+The defaults are in `Source/TylerWarner.InventorMcp.Server/DialogSettings.json`, which the server embeds, so a change there needs
 a build. The value of each entry is the button to click, `"Wait"` to wait until a progress dialog closes by itself, or
 `"Ask"` to leave the dialog for you.
 

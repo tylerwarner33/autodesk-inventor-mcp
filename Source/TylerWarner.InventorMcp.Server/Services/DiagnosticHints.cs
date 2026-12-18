@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 
-using InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Contracts.Models;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Makes the compiler diagnostics of a snippet more useful to a model.

@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Text.Json;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	Read tools for the model: features, pattern elements, holes and styles. Canned snippets through the execution

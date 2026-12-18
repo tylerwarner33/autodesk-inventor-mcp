@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 
-namespace InventorMcp.AddIn.Loader;
+namespace TylerWarner.InventorMcp.AddIn.Loader;
 
 /// <summary>
 /// 	Isolated dependency container for the add-in on Inventor 2025 and 2026, whose early updates cannot isolate it.
@@ -32,7 +32,7 @@ internal sealed class AddInLoadContext : AssemblyLoadContext
 	/// <summary>
 	/// 	Simple name of the add-in assembly inside <see cref="AddInFolderName" />.
 	/// </summary>
-	public const string AddInAssemblyName = "InventorMcp.AddIn";
+	public const string AddInAssemblyName = "TylerWarner.InventorMcp.AddIn";
 
 	private static AddInLoadContext? _instance;
 
@@ -49,7 +49,7 @@ internal sealed class AddInLoadContext : AssemblyLoadContext
 	/// 	Creates an instance of an add-in type inside the isolated context.
 	/// </summary>
 	/// <param name="typeFullName">
-	/// 	Namespace qualified name of the type, ex. "InventorMcp.AddIn.StandardAddInServer".
+	/// 	Namespace qualified name of the type, ex. "TylerWarner.InventorMcp.AddIn.StandardAddInServer".
 	/// </param>
 	/// <returns>
 	/// 	The instance created in the isolated context.

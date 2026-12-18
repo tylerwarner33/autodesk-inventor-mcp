@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 // The source generator writes these methods, so a log call costs nothing when its level is off.
 internal sealed partial class ApiReferenceService

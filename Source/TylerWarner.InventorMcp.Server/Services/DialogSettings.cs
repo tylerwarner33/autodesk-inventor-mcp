@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The button that the server clicks on each dialog type of the catalog, or none to leave it for a person.
@@ -24,7 +24,7 @@ internal sealed class DialogSettings
 	/// </summary>
 	public const string AskValue = "Ask";
 
-	private const string ResourceName = "InventorMcp.Server.DialogSettings.json";
+	private const string ResourceName = "TylerWarner.InventorMcp.Server.DialogSettings.json";
 
 	private static readonly JsonDocumentOptions _jsonOptions = new()
 	{

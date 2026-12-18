@@ -1,6 +1,6 @@
-using InventorMcp.AddIn.Operations;
+using TylerWarner.InventorMcp.AddIn.Operations;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The rules that every tool uses to find its document from a name, with the document lists of a live session.

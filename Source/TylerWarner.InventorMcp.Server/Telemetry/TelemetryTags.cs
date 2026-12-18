@@ -1,11 +1,11 @@
 using System.Collections.Frozen;
 using System.Reflection;
 
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	The tag names and values that the server exports, and the allowlist that removes every other tag.

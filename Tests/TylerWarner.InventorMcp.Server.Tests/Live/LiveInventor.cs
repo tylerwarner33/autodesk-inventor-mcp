@@ -1,13 +1,13 @@
 using System.Text.Json;
 
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Logging;
 
-namespace InventorMcp.Server.Tests.Live;
+namespace TylerWarner.InventorMcp.Server.Tests.Live;
 
 /// <summary>
 /// 	Access to a live Inventor with the add-in loaded, for the tests that set <c>INVENTORMCP_LIVE_TESTS=1</c>.

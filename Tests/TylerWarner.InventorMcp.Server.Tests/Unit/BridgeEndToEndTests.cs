@@ -4,10 +4,10 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json.Nodes;
 
-using InventorMcp.AddIn.Bridge;
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -15,7 +15,7 @@ using Microsoft.Extensions.Time.Testing;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The real add-in listener against the real client, with no Inventor.

@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts.Models;
+namespace TylerWarner.InventorMcp.Contracts.Models;
 
 /// <summary>
 /// 	State of the Inventor session the add-in is running inside.

@@ -1,4 +1,4 @@
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	The names of one open document, read from Inventor.

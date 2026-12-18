@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	<c>DialogSettings.json</c> sets the button for each dialog type, a user file replaces single entries, and anything
@@ -89,7 +89,7 @@ public sealed class DialogSettingsTests
 
 	private static string DefaultText()
 	{
-		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("InventorMcp.Server.DialogSettings.json")!;
+		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.DialogSettings.json")!;
 		using StreamReader reader = new(stream);
 
 		return reader.ReadToEnd();

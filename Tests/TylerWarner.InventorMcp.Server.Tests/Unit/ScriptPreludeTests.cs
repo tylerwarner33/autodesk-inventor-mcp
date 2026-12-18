@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 [Trait("Level", "Unit")]
 public sealed class ScriptPreludeTests

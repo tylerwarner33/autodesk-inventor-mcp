@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 using OpenTelemetry;
 
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	Removes each span tag that is not in <see cref="TelemetryTags.Allowed"/>, and the status text, before the export.

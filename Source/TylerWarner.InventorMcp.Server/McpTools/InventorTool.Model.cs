@@ -1,13 +1,13 @@
 using System.ComponentModel;
 using System.Text.Json;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	Optional arguments carry C# default values on purpose.

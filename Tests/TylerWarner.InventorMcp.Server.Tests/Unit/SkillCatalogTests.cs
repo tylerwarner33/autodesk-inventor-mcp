@@ -1,12 +1,12 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The skills embedded in the server, and the rules of the Agent Skills format.
@@ -69,7 +69,7 @@ public sealed partial class SkillCatalogTests
 	[Fact]
 	public void TheServerInstructionsSendToTheListAndNameNoSkill()
 	{
-		using Stream stream = typeof(SkillCatalog).Assembly.GetManifestResourceStream("InventorMcp.Server.ServerInstructions.md")!;
+		using Stream stream = typeof(SkillCatalog).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.ServerInstructions.md")!;
 		using StreamReader reader = new(stream);
 		string instructions = reader.ReadToEnd();
 

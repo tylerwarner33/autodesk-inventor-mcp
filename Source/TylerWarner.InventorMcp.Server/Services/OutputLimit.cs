@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 
-using InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Contracts.Models;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Keeps the text of an execution result to a size that fits in a model's context, and saves the full text to a file.

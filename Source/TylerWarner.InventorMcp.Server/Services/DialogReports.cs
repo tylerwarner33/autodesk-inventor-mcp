@@ -1,4 +1,4 @@
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	A dialog that the server found while a tool call waited.

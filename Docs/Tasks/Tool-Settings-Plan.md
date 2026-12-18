@@ -194,7 +194,7 @@ banner then says to contact the IT department.
 
 ## Panel design
 
-The panel is the TypeScript project `Source/InventorMcp.UI`, with the `App` class of `@modelcontextprotocol/ext-apps`.
+The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI`, with the `App` class of `@modelcontextprotocol/ext-apps`.
 Vite builds it into one HTML file, which the server embeds. The probe server was the first version. It is removed, and
 stays in the git history at commit 8e9c47d.
 

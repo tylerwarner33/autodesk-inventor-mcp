@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Compares the styles of two documents, as the <c>inventor_styles</c> snippet reads them.

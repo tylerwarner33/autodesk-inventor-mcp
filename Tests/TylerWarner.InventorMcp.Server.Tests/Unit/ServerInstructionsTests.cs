@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The text that the server sends in the <c>initialize</c> response, which every session loads.
@@ -21,7 +21,7 @@ public sealed class ServerInstructionsTests
 	[Fact]
 	public void TheInstructionsStayShort()
 	{
-		using Stream stream = typeof(SkillCatalog).Assembly.GetManifestResourceStream("InventorMcp.Server.ServerInstructions.md")!;
+		using Stream stream = typeof(SkillCatalog).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.ServerInstructions.md")!;
 		using StreamReader reader = new(stream);
 		string instructions = reader.ReadToEnd();
 

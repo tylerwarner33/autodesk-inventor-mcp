@@ -1,9 +1,9 @@
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The hints use the real API documentation that ships with the server.
@@ -28,7 +28,7 @@ public sealed class DiagnosticHintsTests
 	{
 		ExecutionResult result = Result(
 			succeeded,
-			"warning CS1701: Assuming assembly reference 'Autodesk.Inventor.Interop, Version=30.20.0.0' used by 'InventorMcp.AddIn' matches identity 'Autodesk.Inventor.Interop, Version=30.40.0.0'",
+			"warning CS1701: Assuming assembly reference 'Autodesk.Inventor.Interop, Version=30.20.0.0' used by 'TylerWarner.InventorMcp.AddIn' matches identity 'Autodesk.Inventor.Interop, Version=30.40.0.0'",
 			"warning CS1702: Assuming assembly reference 'Autodesk.Inventor.Interop, Version=30.20.0.0' matches identity 'Autodesk.Inventor.Interop, Version=31.0.0.0'",
 			"(2,1): error CS0103: The name 'x' does not exist in the current context");
 

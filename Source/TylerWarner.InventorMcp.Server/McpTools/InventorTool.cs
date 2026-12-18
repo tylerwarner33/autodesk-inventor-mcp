@@ -1,16 +1,16 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <summary>
 /// 	Tools that read and drive the running Inventor session.

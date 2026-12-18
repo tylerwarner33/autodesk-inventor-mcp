@@ -1,4 +1,4 @@
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The registration of the SDK: no log leaves the process, and the variables of the user reach the exporter.

@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Puts the script helpers before a snippet that calls one of them.
@@ -106,7 +106,7 @@ internal static partial class ScriptPrelude
 
 	private static string ReadPrelude()
 	{
-		using Stream stream = typeof(ScriptPrelude).Assembly.GetManifestResourceStream("InventorMcp.Server.ScriptPrelude.csx")
+		using Stream stream = typeof(ScriptPrelude).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.ScriptPrelude.csx")
 			?? throw new InvalidOperationException("The embedded resource ScriptPrelude.csx is missing.");
 
 		using StreamReader reader = new(stream);

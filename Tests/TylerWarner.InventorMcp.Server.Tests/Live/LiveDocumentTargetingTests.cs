@@ -1,12 +1,12 @@
 using System.Text.Json;
 
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Bridge;
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Tests.Desktop;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Tests.Desktop;
 
-namespace InventorMcp.Server.Tests.Live;
+namespace TylerWarner.InventorMcp.Server.Tests.Live;
 
 /// <summary>
 /// 	Each tool finds its document the same way, in a live Inventor: the edit document, and the model states of a file.

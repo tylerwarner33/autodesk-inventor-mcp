@@ -1,4 +1,4 @@
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Records who made the unsaved changes of each document: a bridge call (a tool), or someone else (a person in

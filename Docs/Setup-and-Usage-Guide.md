@@ -14,8 +14,8 @@ iProperties and feature health, watch an automation loop as it runs, and change 
 ## Install
 
 ```
-dotnet build InventorMcp.slnx
-dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -p:AutodeskVersion=2027 -p:DeployAddIn=true
+dotnet build TylerWarner.InventorMcp.slnx
+dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion=2027 -p:DeployAddIn=true
 ```
 
 The second command writes the add-in manifest to `%APPDATA%\Autodesk\Inventor 2027\Addins`. Run it once for each
@@ -35,11 +35,11 @@ client starts the server from. Build before you connect a client.
 
 ### Release style install
 
-A self contained bundle in `%APPDATA%\Autodesk\ApplicationPlugins\InventorMcp.AddIn`, which does not point back into a
+A self contained bundle in `%APPDATA%\Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn`, which does not point back into a
 build folder:
 
 ```
-dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion=2027 -p:DeployBundle=true
+dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion=2027 -p:DeployBundle=true
 ```
 
 Run it once for each release. Use the bundle or the manifest, not both, or Inventor loads the add-in two times.

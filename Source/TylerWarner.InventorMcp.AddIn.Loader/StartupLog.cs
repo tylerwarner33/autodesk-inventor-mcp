@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace InventorMcp.AddIn.Loader;
+namespace TylerWarner.InventorMcp.AddIn.Loader;
 
 /// <summary>
 /// 	Records a failure that happens before the add-in, and so its log, exists.

@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace InventorMcp.Server.Tests.Live;
+namespace TylerWarner.InventorMcp.Server.Tests.Live;
 
 /// <summary>
 /// 	Writes the log of the code under test to the output of the current test, so a failure shows what it saw.

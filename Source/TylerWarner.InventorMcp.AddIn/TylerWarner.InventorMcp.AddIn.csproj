@@ -31,11 +31,11 @@
 		<IsLastAddInBuild Condition="'$(TargetFramework)' == ''">true</IsLastAddInBuild>
 
 		<!-- The assembly the manifest names: the loader where one is used, otherwise the add-in itself. -->
-		<ManifestAssemblyFileName Condition="'$(UseAddInLoader)' == 'true'">InventorMcp.AddIn.Loader.dll</ManifestAssemblyFileName>
-		<ManifestAssemblyFileName Condition="'$(UseAddInLoader)' != 'true'">InventorMcp.AddIn.dll</ManifestAssemblyFileName>
+		<ManifestAssemblyFileName Condition="'$(UseAddInLoader)' == 'true'">TylerWarner.InventorMcp.AddIn.Loader.dll</ManifestAssemblyFileName>
+		<ManifestAssemblyFileName Condition="'$(UseAddInLoader)' != 'true'">TylerWarner.InventorMcp.AddIn.dll</ManifestAssemblyFileName>
 
-		<RootNamespace>InventorMcp.AddIn</RootNamespace>
-		<AssemblyName>InventorMcp.AddIn</AssemblyName>
+		<RootNamespace>TylerWarner.InventorMcp.AddIn</RootNamespace>
+		<AssemblyName>TylerWarner.InventorMcp.AddIn</AssemblyName>
 		<AssemblyTitle>Inventor MCP Bridge</AssemblyTitle>
 		<Description>Exposes the running Inventor session to the Inventor MCP server over a named pipe.</Description>
 		<Product>Inventor MCP Bridge</Product>
@@ -72,12 +72,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\InventorMcp.Contracts\InventorMcp.Contracts.csproj" />
+		<ProjectReference Include="..\TylerWarner.InventorMcp.Contracts\TylerWarner.InventorMcp.Contracts.csproj" />
 	</ItemGroup>
 
 	<!-- Build order only. The loader must never be a compile time reference, or it would load beside the add-in. -->
 	<ItemGroup Condition="'$(UseAddInLoader)' == 'true'">
-		<ProjectReference Include="..\InventorMcp.AddIn.Loader\InventorMcp.AddIn.Loader.csproj" ReferenceOutputAssembly="false" Private="false" />
+		<ProjectReference Include="..\TylerWarner.InventorMcp.AddIn.Loader\TylerWarner.InventorMcp.AddIn.Loader.csproj" ReferenceOutputAssembly="false" Private="false" />
 	</ItemGroup>
 
 	<!--
@@ -93,7 +93,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<None Include="InventorMcp.AddIn.addin.template" />
+		<None Include="TylerWarner.InventorMcp.AddIn.addin.template" />
 	</ItemGroup>
 
 	<PropertyGroup>
@@ -116,7 +116,7 @@
 	-->
 	<Target Name="StageAddInLoader" AfterTargets="Build" Condition="'$(UseAddInLoader)' == 'true' and '$(IsLastAddInBuild)' == 'true'">
 		<PropertyGroup>
-			<LoaderOutputDir>$(ProjectDir)..\InventorMcp.AddIn.Loader\bin\$(Configuration)\$(AutodeskVersion)\</LoaderOutputDir>
+			<LoaderOutputDir>$(ProjectDir)..\TylerWarner.InventorMcp.AddIn.Loader\bin\$(Configuration)\$(AutodeskVersion)\</LoaderOutputDir>
 			<AddInFrameworksDir>$(AddInVersionOutputDir)App\</AddInFrameworksDir>
 		</PropertyGroup>
 		<ItemGroup>
@@ -143,7 +143,7 @@
 			Text="Inventor $(AutodeskVersion) is not installed at $(InventorInstallDir). The manifest was still written, and it will be ignored until that release is installed." />
 		<PropertyGroup>
 			<AddInAssemblyPath>$([System.IO.Path]::GetFullPath('$(AddInVersionOutputDir)$(ManifestAssemblyFileName)'))</AddInAssemblyPath>
-			<AddInManifestText>$([System.IO.File]::ReadAllText('$(ProjectDir)InventorMcp.AddIn.addin.template').Replace('ASSEMBLY_PATH', '$(AddInAssemblyPath)').Replace('SOFTWARE_VERSION', '$(InventorSoftwareVersion)'))</AddInManifestText>
+			<AddInManifestText>$([System.IO.File]::ReadAllText('$(ProjectDir)TylerWarner.InventorMcp.AddIn.addin.template').Replace('ASSEMBLY_PATH', '$(AddInAssemblyPath)').Replace('SOFTWARE_VERSION', '$(InventorSoftwareVersion)'))</AddInManifestText>
 		</PropertyGroup>
 		<MakeDir Directories="$(InventorAddinsDir)" />
 		<WriteLinesToFile
@@ -163,7 +163,7 @@
 		<PropertyGroup>
 			<!-- Relative to the manifest at the bundle root, the form Autodesk's own bundles use. -->
 			<BundleAssemblyPath>.\Contents\$(AutodeskVersion)\$(ManifestAssemblyFileName)</BundleAssemblyPath>
-			<BundleManifestText>$([System.IO.File]::ReadAllText('$(ProjectDir)InventorMcp.AddIn.addin.template').Replace('ASSEMBLY_PATH', '$(BundleAssemblyPath)').Replace('SOFTWARE_VERSION', '$(InventorSoftwareVersion)'))</BundleManifestText>
+			<BundleManifestText>$([System.IO.File]::ReadAllText('$(ProjectDir)TylerWarner.InventorMcp.AddIn.addin.template').Replace('ASSEMBLY_PATH', '$(BundleAssemblyPath)').Replace('SOFTWARE_VERSION', '$(InventorSoftwareVersion)'))</BundleManifestText>
 		</PropertyGroup>
 		<ItemGroup>
 			<BundlePayload Include="$(AddInVersionOutputDir)**\*.*" Exclude="$(AddInVersionOutputDir)**\*.msi" />

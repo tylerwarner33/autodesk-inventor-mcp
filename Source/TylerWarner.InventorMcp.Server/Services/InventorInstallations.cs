@@ -2,12 +2,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	An installed Inventor release the add-in supports.
@@ -63,7 +63,7 @@ internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, Da
 /// </summary>
 internal sealed partial class InventorInstallations(ILogger<InventorInstallations> logger)
 {
-	private const string AddInName = "InventorMcp.AddIn";
+	private const string AddInName = "TylerWarner.InventorMcp.AddIn";
 
 	private readonly ILogger<InventorInstallations> _logger = logger;
 
@@ -187,7 +187,7 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// 	True when a bundle or development manifest exists for the release.
 	/// </summary>
 	/// <remarks>
-	/// 	The paths match <c>InventorBundleDir</c> and <c>InventorAddinsDir</c> in <c>InventorMcp.AddIn.csproj</c>.
+	/// 	The paths match <c>InventorBundleDir</c> and <c>InventorAddinsDir</c> in <c>TylerWarner.InventorMcp.AddIn.csproj</c>.
 	/// </remarks>
 	internal static bool IsAddInDeployed(int year)
 	{

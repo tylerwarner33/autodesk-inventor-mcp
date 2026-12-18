@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Tells if a person can edit Inventor while a bridge call runs on the main thread.

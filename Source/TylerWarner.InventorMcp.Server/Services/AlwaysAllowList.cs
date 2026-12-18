@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The write tools that the user answered "Always allow" for: the key <c>alwaysAllowTools</c> of the user's own

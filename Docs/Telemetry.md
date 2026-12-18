@@ -59,12 +59,12 @@ Set the standard OpenTelemetry variables in the `env` of the server's entry in e
 ## What is sent
 
 Two guards remove each other value. The server removes each span tag that is not on its allowlist
-(`Source/InventorMcp.Server/Telemetry/TelemetryTags.cs`), and each metric keeps only the allowed tags. The Collector
+(`Source/TylerWarner.InventorMcp.Server/Telemetry/TelemetryTags.cs`), and each metric keeps only the allowed tags. The Collector
 applies the same list again. A unit test fails when the two lists differ.
 
 | Kind | Keys |
 | --- | --- |
-| Resource | `service.name` (`InventorMcp.Server`), `service.version`, `service.instance.id` (one for each server process), `telemetry.sdk.*` |
+| Resource | `service.name` (`TylerWarner.InventorMcp.Server`), `service.version`, `service.instance.id` (one for each server process), `telemetry.sdk.*` |
 | The server's tags | `gen_ai.tool.name`, `inventor.outcome`, `error.type`, `inventor.release`, `inventor.release.selection`, `inventor.client.name`, `inventor.bridge.operation`, `inventor.skill.name`, `inventor.dialog.type`, `inventor.dialog.action`, `inventor.health.status` |
 | The MCP library's tags | `gen_ai.operation.name`, `mcp.method.name`, `mcp.protocol.version`, `network.transport`, `rpc.response.status_code`, `jsonrpc.protocol.version`, and on spans only `mcp.session.id` and `jsonrpc.request.id` |
 
@@ -168,7 +168,7 @@ Then set `OTEL_EXPORTER_OTLP_ENDPOINT` to `http://127.0.0.1:4317` in the client 
 built server, not Inventor.
 
 ```powershell
-dotnet build Source/InventorMcp.Server -c Release
+dotnet build Source/TylerWarner.InventorMcp.Server -c Release
 .\Tools\Telemetry\docker\Test-TelemetryStack.ps1
 ```
 

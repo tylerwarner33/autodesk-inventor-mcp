@@ -1,12 +1,12 @@
 using System.ComponentModel;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	Serves the embedded skills to every client through a tool.

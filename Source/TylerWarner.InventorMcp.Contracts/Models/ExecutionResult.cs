@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts.Models;
+namespace TylerWarner.InventorMcp.Contracts.Models;
 
 /// <summary>
 /// 	Outcome of running code inside the Inventor session.

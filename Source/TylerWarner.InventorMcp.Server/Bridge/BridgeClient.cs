@@ -6,9 +6,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Services;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,7 +18,7 @@ using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Bridge;
+namespace TylerWarner.InventorMcp.Server.Bridge;
 
 /// <summary>
 /// 	Talks to the Inventor add-in over the named pipe, as an MCP client whose methods are the bridge operations.
@@ -106,7 +106,7 @@ internal sealed partial class BridgeClient(
 	/// </summary>
 	private static readonly McpClientOptions _clientOptions = new()
 	{
-		ClientInfo = new Implementation { Name = "InventorMcp.Server", Version = BridgeProtocol.Version.ToString(CultureInfo.InvariantCulture) },
+		ClientInfo = new Implementation { Name = "TylerWarner.InventorMcp.Server", Version = BridgeProtocol.Version.ToString(CultureInfo.InvariantCulture) },
 		ProtocolVersion = BridgeProtocol.McpVersion
 	};
 

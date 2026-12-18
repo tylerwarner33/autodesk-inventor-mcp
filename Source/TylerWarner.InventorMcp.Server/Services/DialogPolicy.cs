@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Decides which dialogs the server may close without a person, and with which button.

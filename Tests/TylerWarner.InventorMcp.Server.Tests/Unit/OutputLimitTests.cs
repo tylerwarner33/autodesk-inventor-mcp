@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
 
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The size limit of an execution result, and the file with the full text.

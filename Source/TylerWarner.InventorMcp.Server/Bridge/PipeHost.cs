@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Win32.SafeHandles;
 
-namespace InventorMcp.Server.Bridge;
+namespace TylerWarner.InventorMcp.Server.Bridge;
 
 /// <summary>
 /// 	Checks that the process at the other end of the bridge pipe is this user's Inventor.

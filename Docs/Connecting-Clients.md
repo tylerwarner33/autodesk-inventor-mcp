@@ -25,13 +25,13 @@ credential provider on each machine.
 **Using the server:**
 
 ```
-claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","InventorMcp.Server","--source","<team feed>","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--source","<team feed>","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
 **Developing the server:**
 
 ```
-claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
 - To change the entry, run `claude mcp remove autodesk-inventor-mcp-server -s user`, then add it again.
@@ -39,7 +39,7 @@ claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","comma
 - `claude mcp list` starts each server and reports Connected or Failed.
 - After a server change, run `/mcp` and Reconnect. A new or changed tool can need a new session.
 - An entry of the same name at another scope must be the same text, or `/mcp` reports "Conflicting scopes".
-- Replace an entry that still runs `bin\Debug\InventorMcp.Server.exe`. It locks the build output.
+- Replace an entry that still runs `bin\Debug\TylerWarner.InventorMcp.Server.exe`. It locks the build output.
 
 ## Claude Desktop, Visual Studio and Visual Studio Code
 
@@ -60,7 +60,7 @@ The entry for developing the server, as Visual Studio Code writes it:
 			"type": "stdio",
 			"command": "dotnet",
 			"args": [
-				"tool", "exec", "InventorMcp.Server",
+				"tool", "exec", "TylerWarner.InventorMcp.Server",
 				"--prerelease",
 				"--source", "${env:LOCALAPPDATA}\\InventorMcp\\Feed",
 				"--yes"
@@ -108,9 +108,9 @@ The entry for developing the server, as Visual Studio Code writes it:
 - Use Copilot Chat in **Agent** mode, and trust the server on its first start.
 - "MCP: List Servers" starts, stops and restarts the server. "Show Output" opens its log.
 - "MCP: Reset Cached Tools" clears the cached tool list, when a new tool does not appear.
-- The tools picker lists the server as `InventorMcp.Server`.
+- The tools picker lists the server as `TylerWarner.InventorMcp.Server`.
 - Automatic restart (`dev.watch`) works only from a workspace `.vscode/mcp.json`, with a relative path, ex.
-	`"watch": "Source/InventorMcp.Server/obj/Debug/LocalFeed.stamp"`. That file adds a second entry beside the user entry.
+	`"watch": "Source/TylerWarner.InventorMcp.Server/obj/Debug/LocalFeed.stamp"`. That file adds a second entry beside the user entry.
 - If `chat.mcp.discovery.enabled` includes `claude-desktop`, Visual Studio Code also starts the Claude Desktop entry.
 
 </details>
@@ -119,7 +119,7 @@ The entry for developing the server, as Visual Studio Code writes it:
 <summary><b>How a client starts the server</b></summary>
 
 ```
-dotnet tool exec InventorMcp.Server [--prerelease] --source <feed> --yes
+dotnet tool exec TylerWarner.InventorMcp.Server [--prerelease] --source <feed> --yes
 ```
 
 - The server runs from the NuGet cache, not from the build output, so a build succeeds while clients are connected.
@@ -129,7 +129,7 @@ dotnet tool exec InventorMcp.Server [--prerelease] --source <feed> --yes
 - `DOTNET_NOLOGO=1` stops the first run banner, which would corrupt the protocol on stdout.
 
 The server sends its modeling rules in the `initialize` response, so each client gets them. The text is
-`Source/InventorMcp.Server/ServerInstructions.md`.
+`Source/TylerWarner.InventorMcp.Server/ServerInstructions.md`.
 
 </details>
 

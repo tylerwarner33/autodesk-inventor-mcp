@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Writes the server's entries to <c>&lt;year&gt;\executed-code.log</c>, which the add-in of that release writes for each snippet.

@@ -1,8 +1,8 @@
 using System.Text;
 
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The "Always allow" list in the user's own <c>ToolSettings.json</c>: who can add to it, and how a change keeps the

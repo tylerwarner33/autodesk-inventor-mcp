@@ -1,4 +1,4 @@
-namespace InventorMcp.AddIn;
+namespace TylerWarner.InventorMcp.AddIn;
 
 /// <summary>
 /// 	Appends text to a log file, and starts a new file when the file is full.

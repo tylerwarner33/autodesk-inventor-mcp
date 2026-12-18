@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace InventorMcp.Server.Tests.Desktop;
+namespace TylerWarner.InventorMcp.Server.Tests.Desktop;
 
 /// <summary>
-/// 	Starts <c>InventorMcp.TestDialogs.exe</c> in one mode and stops it at the end, also after a failure.
+/// 	Starts <c>TylerWarner.InventorMcp.TestDialogs.exe</c> in one mode and stops it at the end, also after a failure.
 /// </summary>
 internal sealed class DialogFixture : IDisposable
 {
@@ -45,7 +45,7 @@ internal sealed class DialogFixture : IDisposable
 	/// </param>
 	public static async Task<DialogFixture> StartAsync(params string[] arguments)
 	{
-		ProcessStartInfo startInfo = new(Path.Combine(AppContext.BaseDirectory, "InventorMcp.TestDialogs.exe"))
+		ProcessStartInfo startInfo = new(Path.Combine(AppContext.BaseDirectory, "TylerWarner.InventorMcp.TestDialogs.exe"))
 		{
 			RedirectStandardOutput = true,
 			UseShellExecute = false

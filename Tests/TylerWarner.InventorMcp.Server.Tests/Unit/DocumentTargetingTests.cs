@@ -1,8 +1,8 @@
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.McpTools;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	A tool sends its documentName to the add-in, and opens a file only when the add-in does not find it and the tool may.

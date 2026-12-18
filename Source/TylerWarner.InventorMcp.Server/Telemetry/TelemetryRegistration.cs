@@ -10,7 +10,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	Registers the OpenTelemetry SDK, which exports the server's traces and metrics over OTLP.

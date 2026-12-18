@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace InventorMcp.Server.McpTools;
+namespace TylerWarner.InventorMcp.Server.McpTools;
 
 // The source generator writes these methods, so a log call costs nothing when its level is off.
 internal static partial class InventorTool

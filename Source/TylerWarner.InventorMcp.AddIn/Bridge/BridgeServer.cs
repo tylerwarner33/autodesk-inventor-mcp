@@ -3,14 +3,14 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace InventorMcp.AddIn.Bridge;
+namespace TylerWarner.InventorMcp.AddIn.Bridge;
 
 /// <summary>
 /// 	Listens on the named pipe, and serves each connection as an MCP session whose methods are the bridge operations.
@@ -45,7 +45,7 @@ internal sealed class BridgeServer(OperationDispatcher dispatcher, Action<string
 	/// <summary>
 	/// 	The name of the MCP server of the add-in.
 	/// </summary>
-	private const string ServerName = "InventorMcp.AddIn";
+	private const string ServerName = "TylerWarner.InventorMcp.AddIn";
 
 	private readonly OperationDispatcher _dispatcher = dispatcher;
 	private readonly Action<string> _log = log;

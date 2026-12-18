@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
-namespace InventorMcp.AddIn.Bridge;
+namespace TylerWarner.InventorMcp.AddIn.Bridge;
 
 /// <summary>
 /// 	Runs work on Inventor's main thread.

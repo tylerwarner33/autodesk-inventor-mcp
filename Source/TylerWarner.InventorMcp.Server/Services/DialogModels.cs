@@ -1,4 +1,4 @@
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	Whether a modal dialog blocks Inventor, and the dialogs that do it.

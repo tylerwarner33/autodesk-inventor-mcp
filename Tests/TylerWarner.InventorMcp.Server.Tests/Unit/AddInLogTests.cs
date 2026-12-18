@@ -1,9 +1,9 @@
-using InventorMcp.AddIn;
-using InventorMcp.AddIn.Operations;
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.AddIn;
+using TylerWarner.InventorMcp.AddIn.Operations;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The add-in's rolling log file and audit text, compiled into the tests from the add-in's source, and the

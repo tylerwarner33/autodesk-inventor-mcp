@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 
 using Inventor;
 
-using InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Contracts.Models;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Records Inventor events into a bounded ring buffer the server drains on request.

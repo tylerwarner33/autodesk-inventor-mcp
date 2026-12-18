@@ -2,10 +2,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Bridge;
+namespace TylerWarner.InventorMcp.Server.Bridge;
 
 /// <summary>
 /// 	What <see cref="ReleaseSelection.Resolve"/> found.

@@ -1,20 +1,20 @@
 using System.Reflection;
 using System.Text;
 
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
 
 using ModelContextProtocol.Extensions.Skills;
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The skills that travel in the server assembly, in the Agent Skills format.
 /// </summary>
 /// <remarks>
-/// 	Each skill is a folder under <c>Source/InventorMcp.Server/Skills</c> with a <c>SKILL.md</c> that starts with
+/// 	Each skill is a folder under <c>Source/TylerWarner.InventorMcp.Server/Skills</c> with a <c>SKILL.md</c> that starts with
 /// 	<c>name</c> and <c>description</c> frontmatter.
 /// 	Two routes serve the same bytes: the tool <c>inventor_skill</c>, and the Skills over MCP extension through
 /// 	<see cref="CreatePackages"/>.
@@ -27,7 +27,7 @@ internal sealed class SkillCatalog
 	/// <summary>
 	/// 	The prefix of the resource name of each skill file, set by the server project file.
 	/// </summary>
-	public const string ResourcePrefix = "InventorMcp.Server.Skills/";
+	public const string ResourcePrefix = "TylerWarner.InventorMcp.Server.Skills/";
 
 	/// <summary>
 	/// 	The file that describes a skill.

@@ -1,9 +1,9 @@
-using InventorMcp.Server.McpTools;
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The SVF exports of the model viewer: one folder for each model, which files the file tool sends, and the cleanup.

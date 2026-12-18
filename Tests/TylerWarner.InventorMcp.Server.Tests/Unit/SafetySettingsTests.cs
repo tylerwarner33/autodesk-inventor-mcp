@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The four layers of the safety settings: the shared default, the user's file, the variables, and the policy lock.
@@ -48,7 +48,7 @@ public sealed class SafetySettingsTests
 	public void EmbeddedDefaultIsCorrect()
 	{
 		// The real embedded file, with no user file, no variable and no policy.
-		string defaultText = new StreamReader(typeof(SafetySettings).Assembly.GetManifestResourceStream("InventorMcp.Server.ToolSettings.json")!).ReadToEnd();
+		string defaultText = new StreamReader(typeof(SafetySettings).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.ToolSettings.json")!).ReadToEnd();
 
 		SafetySettings settings = SafetySettings.Create(defaultText, null, null, static _ => null, SafetyPolicy.None);
 

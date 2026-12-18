@@ -1,6 +1,6 @@
-using InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Bridge;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The server uses a bridge pipe only when its host is an installed Inventor of this user, in this session.

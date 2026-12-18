@@ -1,10 +1,10 @@
 using System.Diagnostics;
 
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using OpenTelemetry.Metrics;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The server's guard: only the allowed tags leave the process.
@@ -46,7 +46,7 @@ public sealed class AllowlistProcessorTests
 	[Fact]
 	public void DurationViewUsesTheBucketsOfTheConventions()
 	{
-		System.Diagnostics.Metrics.Meter meter = new("InventorMcp.Server.Tests.View");
+		System.Diagnostics.Metrics.Meter meter = new("TylerWarner.InventorMcp.Server.Tests.View");
 		System.Diagnostics.Metrics.Histogram<double> duration = meter.CreateHistogram<double>("test.duration", "s");
 		System.Diagnostics.Metrics.Counter<long> counter = meter.CreateCounter<long>("test.count");
 

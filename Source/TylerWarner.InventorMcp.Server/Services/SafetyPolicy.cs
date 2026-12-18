@@ -2,7 +2,7 @@ using System.Security;
 
 using Microsoft.Win32;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The safety settings that an IT department locks with a policy registry key.

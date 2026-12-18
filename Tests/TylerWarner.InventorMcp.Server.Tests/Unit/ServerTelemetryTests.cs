@@ -1,11 +1,11 @@
 using System.Diagnostics;
 
-using InventorMcp.Contracts;
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	One tool call gives one count and one duration, with the tags of its outcome, on the metrics and on its span.

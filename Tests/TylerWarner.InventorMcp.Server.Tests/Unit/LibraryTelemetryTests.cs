@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipelines;
 
-using InventorMcp.Server.Telemetry;
+using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,7 +16,7 @@ using Serilog;
 using Serilog.Core;
 using Serilog.Events;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	What the MCP library records for a tool call, which the server's telemetry depends on.

@@ -3,11 +3,11 @@ using System.Text.Json;
 
 using Inventor;
 
-using InventorMcp.AddIn.Bridge;
-using InventorMcp.Contracts;
-using InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Serves the bridge operations against the live Inventor session.

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace InventorMcp.Server.Services;
+namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
 /// 	The SVF exports of the model viewer: one folder for each model, under <c>%LOCALAPPDATA%\InventorMcp\Viewer</c>.

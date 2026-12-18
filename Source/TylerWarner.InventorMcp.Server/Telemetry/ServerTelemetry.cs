@@ -5,7 +5,7 @@ using System.Text.Json;
 
 using ModelContextProtocol.Protocol;
 
-namespace InventorMcp.Server.Telemetry;
+namespace TylerWarner.InventorMcp.Server.Telemetry;
 
 /// <summary>
 /// 	The traces and metrics of the server, through the .NET APIs only.
@@ -21,7 +21,7 @@ internal static class ServerTelemetry
 	/// <summary>
 	/// 	The name of the server's <see cref="ActivitySource"/> and <see cref="Meter"/>, and the service name.
 	/// </summary>
-	public const string Name = "InventorMcp.Server";
+	public const string Name = "TylerWarner.InventorMcp.Server";
 
 	/// <summary>
 	/// 	The name of the source and the meter of the MCP library.

@@ -68,7 +68,7 @@ document the same way").
 	- [ ] The item types for: a face, an edge, a feature in the browser, an occurrence, a sketch entity, a
 		drawing view, a drawing curve segment, a dimension, a balloon.
 	- [ ] `Application.CommandManager.Pick` is a different thing (it asks the user). Do not use it.
-2. Add `Source/InventorMcp.Server/McpTools/InventorTool.Selection.cs`:
+2. Add `Source/TylerWarner.InventorMcp.Server/McpTools/InventorTool.Selection.cs`:
 	- `[McpServerTool(Name = "inventor_selection", ReadOnly = true, OpenWorld = false)]`.
 	- Parameters: `documentName` (optional), `maxItems` (default 50).
 	- A composed snippet through `RunJsonSnippetAsync`, inside `SafeAsync`. It reads `document.SelectSet`, and for
@@ -137,7 +137,7 @@ document the same way").
 
 ## Plan for the skill `assemblies`
 
-1. Add `Source/InventorMcp.Server/Skills/assemblies/SKILL.md` in the Agent Skills format, as the other skills:
+1. Add `Source/TylerWarner.InventorMcp.Server/Skills/assemblies/SKILL.md` in the Agent Skills format, as the other skills:
 	occurrence state for a list of occurrences (read `Suppressed` first), place a component with a model state
 	(`AddWithOptions` and a full document name), the Content Center trap from the usage research, and
 	representations.

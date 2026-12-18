@@ -1,6 +1,6 @@
-using InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The pipe name of each Inventor process, and the names of the older add-ins.

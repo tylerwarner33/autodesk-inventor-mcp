@@ -1,9 +1,9 @@
 using System.Text.Json;
 
-using InventorMcp.Contracts.Models;
-using InventorMcp.Server.McpTools;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.McpTools;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The server side changes to the health and assembly tree results.

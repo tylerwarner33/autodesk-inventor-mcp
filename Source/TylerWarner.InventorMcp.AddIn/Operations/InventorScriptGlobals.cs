@@ -1,6 +1,6 @@
 using Inventor;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	The objects a C# snippet can reach, and the log it can write to.

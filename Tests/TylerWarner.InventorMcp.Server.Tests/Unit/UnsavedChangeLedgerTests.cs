@@ -1,6 +1,6 @@
-using InventorMcp.AddIn.Operations;
+using TylerWarner.InventorMcp.AddIn.Operations;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The rule of the guard for unsaved changes: only changes that all came from bridge calls need no consent.

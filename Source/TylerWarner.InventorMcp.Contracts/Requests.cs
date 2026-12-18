@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	Selects the document an operation acts on.

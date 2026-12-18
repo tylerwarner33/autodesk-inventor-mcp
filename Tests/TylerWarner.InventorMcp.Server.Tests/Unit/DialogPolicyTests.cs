@@ -1,6 +1,6 @@
-using InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Services;
 
-namespace InventorMcp.Server.Tests.Unit;
+namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
 /// 	The server clicks only on a dialog type of the catalog, with the button that the settings give, and only when the
@@ -346,7 +346,7 @@ public sealed class DialogPolicyTests
 
 	private static string DefaultText()
 	{
-		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("InventorMcp.Server.DialogSettings.json")!;
+		using Stream stream = typeof(DialogSettings).Assembly.GetManifestResourceStream("TylerWarner.InventorMcp.Server.DialogSettings.json")!;
 		using StreamReader reader = new(stream);
 
 		return reader.ReadToEnd();

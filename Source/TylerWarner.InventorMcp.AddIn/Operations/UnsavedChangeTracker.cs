@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 
 using Inventor;
 
-using InventorMcp.AddIn.Bridge;
+using TylerWarner.InventorMcp.AddIn.Bridge;
 
-namespace InventorMcp.AddIn.Operations;
+namespace TylerWarner.InventorMcp.AddIn.Operations;
 
 /// <summary>
 /// 	Fills an <see cref="UnsavedChangeLedger"/> from Inventor's events, so the guard for unsaved changes knows if a

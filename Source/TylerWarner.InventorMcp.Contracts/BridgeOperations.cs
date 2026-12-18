@@ -1,4 +1,4 @@
-namespace InventorMcp.Contracts;
+namespace TylerWarner.InventorMcp.Contracts;
 
 /// <summary>
 /// 	Names of the primitive operations the add-in handles. Each name is a JSON-RPC method on the pipe.

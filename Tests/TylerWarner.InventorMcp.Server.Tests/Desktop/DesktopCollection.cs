@@ -1,4 +1,4 @@
-namespace InventorMcp.Server.Tests.Desktop;
+namespace TylerWarner.InventorMcp.Server.Tests.Desktop;
 
 /// <summary>
 /// 	The desktop and live tests share one desktop and one Inventor, so they run one at a time.

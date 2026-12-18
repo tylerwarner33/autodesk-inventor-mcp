@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace InventorMcp.AddIn;
+namespace TylerWarner.InventorMcp.AddIn;
 
 /// <summary>
 /// 	Minimal file logger for the add-in.

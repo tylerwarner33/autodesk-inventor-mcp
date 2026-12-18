@@ -8,8 +8,8 @@ and the change history behind each decision are in `Docs/Research/Architecture-E
 ```mermaid
 flowchart LR
     client["<b>MCP client</b><br/>Claude Code, Claude Desktop,<br/>Visual Studio, VS Code"]
-    server["<b>InventorMcp.Server</b><br/>every MCP tool"]
-    addin["<b>InventorMcp.AddIn</b><br/>thin bridge"]
+    server["<b>TylerWarner.InventorMcp.Server</b><br/>every MCP tool"]
+    addin["<b>TylerWarner.InventorMcp.AddIn</b><br/>thin bridge"]
     inventor["<b>Inventor.exe</b><br/>2025, 2026, 2027"]
 
     client -- stdio --> server
@@ -27,10 +27,10 @@ through the C# MCP SDK. The pipe carries a second, separate session, whose metho
 
 | Project | Purpose |
 | --- | --- |
-| `InventorMcp.Contracts` | The wire contract. No Inventor interop, so the server builds without Inventor. |
-| `InventorMcp.AddIn` | Runs inside Inventor. Pipe listener and main thread dispatch only. |
-| `InventorMcp.AddIn.Loader` | 2025 and 2026 only. The one assembly that Inventor loads. It loads the add-in from `App\<target framework>\` in isolation. |
-| `InventorMcp.Server` | Every tool. |
+| `TylerWarner.InventorMcp.Contracts` | The wire contract. No Inventor interop, so the server builds without Inventor. |
+| `TylerWarner.InventorMcp.AddIn` | Runs inside Inventor. Pipe listener and main thread dispatch only. |
+| `TylerWarner.InventorMcp.AddIn.Loader` | 2025 and 2026 only. The one assembly that Inventor loads. It loads the add-in from `App\<target framework>\` in isolation. |
+| `TylerWarner.InventorMcp.Server` | Every tool. |
 
 ## Decisions
 
@@ -163,13 +163,13 @@ Windows does not let a build overwrite a running executable or a loaded DLL, and
 its whole session. So nothing runs from `bin\Debug`:
 
 ```
-Source\InventorMcp.Server\bin\Debug\            the build writes here; nothing runs here
+Source\TylerWarner.InventorMcp.Server\bin\Debug\            the build writes here; nothing runs here
 %LOCALAPPDATA%\InventorMcp\Feed\                the build adds a package here; nothing runs here
-%USERPROFILE%\.nuget\packages\inventormcp.server\<version>\   NuGet extracts here; the server runs here
+%USERPROFILE%\.nuget\packages\tylerwarner.inventormcp.server\<version>\   NuGet extracts here; the server runs here
 ```
 
 The Debug build packs a tool package, `<version>-dev.<UTC yyyyMMddHHmmss>`, into the feed. `<Version>` comes from
-`Directory.Build.props`. Each client runs `dotnet tool exec InventorMcp.Server --prerelease --source <feed> --yes`,
+`Directory.Build.props`. Each client runs `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease --source <feed> --yes`,
 which runs the highest version from its own cache folder, the same pattern as `npx`, `uvx` and `dnx`.
 `LocalFeed.targets` holds the build side.
 
@@ -234,7 +234,7 @@ because current models call the tool.
 
 ### Longer knowledge travels as skills, and a tool description names its skill
 
-Text that a model needs only for some tasks is in `Source/InventorMcp.Server/Skills/<name>/SKILL.md`, in the Agent
+Text that a model needs only for some tasks is in `Source/TylerWarner.InventorMcp.Server/Skills/<name>/SKILL.md`, in the Agent
 Skills format. Each place has a different context cost:
 
 | Place | Loaded | Holds |
@@ -314,7 +314,7 @@ fields.
 ### Script helpers travel with the snippet
 
 The helpers for `inventor_eval_csharp` (documents, iLogic, units, user parameters, a time guard) are in
-`Source/InventorMcp.Server/ScriptPrelude.csx`, not in the add-in's script globals, so a change needs no add-in build.
+`Source/TylerWarner.InventorMcp.Server/ScriptPrelude.csx`, not in the add-in's script globals, so a change needs no add-in build.
 The server puts them before a snippet that calls one of them. The snippet's leading `using` directives go first, and
 `#line` keeps its line numbers. The prelude adds a few tens of milliseconds, so move a helper to the globals only if a
 later measurement shows a cost that matters.
@@ -423,7 +423,7 @@ repository builds with no Inventor installed. `InventorInteropPackageVersion` in
 - **The server gets the documentation through `PackageDownload`**, one package for each release, copied to
 	`InventorApi\<year>.xml`.
 - **The documentation is the latest update.** An update adds members, and a snippet compiles against the running
-	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `InventorMcp.Server.csproj`
+	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `TylerWarner.InventorMcp.Server.csproj`
 	names the packages. Raise a version by hand when a newer update is published. The build fails when a supported
 	release has no package. On an earlier update, a missing member fails to compile with a HINT of near members.
 
@@ -437,8 +437,8 @@ three times. `AutodeskVersion` in `Directory.Build.props` drives the rest:
 
 | Inventor | Software version | Target framework | Isolation |
 | --- | --- | --- | --- |
-| 2025 | 29 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
-| 2026 | 30 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
+| 2025 | 29 | `net8.0-windows` and `net10.0-windows` | `TylerWarner.InventorMcp.AddIn.Loader` |
+| 2026 | 30 | `net8.0-windows` and `net10.0-windows` | `TylerWarner.InventorMcp.AddIn.Loader` |
 | 2027 | 31 | `net10.0-windows` | Inventor's own, through `UseInventorAssemblyContext` |
 
 An add-in loads into Inventor's running CLR, so the target framework is a hard requirement. The add-in builds to
@@ -468,7 +468,7 @@ a .NET 10 host, and a `net10.0` add-in cannot load on a .NET 8 host.
 **The 2025 and 2026 add-in builds for both runtimes, and the loader picks one.** The loader targets `net8.0-windows`,
 so it loads in each update. It loads the add-in from `App\<target framework>\`, the highest build whose major version
 is not above `Environment.Version` (`AddInLoadContext.FindAddInAssemblyPath`). `AddInTargetFrameworks` in
-`Directory.Build.props` lists the builds, and `InventorMcp.Contracts` builds for `net8.0` and `net10.0` to match. A
+`Directory.Build.props` lists the builds, and `TylerWarner.InventorMcp.Contracts` builds for `net8.0` and `net10.0` to match. A
 `net8.0` build on .NET 10 carries its own copies of out of band packages (ex. `System.Text.Json`), and the `net10.0`
 build uses the runtime's, as the 2027 add-in does.
 
@@ -476,7 +476,7 @@ Delete the `net8.0` build when the project supports 2025.5 and 2026.4 and later 
 
 1. Delete the `AddInTargetFrameworks` value `net8.0-windows` of 2025 and 2026 in `Directory.Build.props`, and set
 	their `AddInTargetFramework` to `net10.0-windows`.
-2. Delete `net8.0` from `InventorMcp.Contracts.csproj`.
+2. Delete `net8.0` from `TylerWarner.InventorMcp.Contracts.csproj`.
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
 4. Write the minimum update of 2025 and 2026 in `README.md`.
 
@@ -731,7 +731,7 @@ The manifest sets `UseInventorAssemblyContext` to `0`, which isolates the add-in
 Roslyn, so Inventor loads 4.6 on 2025 and 4.13 on 2026 and 2027, while this add-in brings 4.14. Isolation keeps them
 from having to agree.
 
-Inventor 2025 and the early updates of 2026 ignore that element, so `InventorMcp.AddIn.Loader` does the same job. It
+Inventor 2025 and the early updates of 2026 ignore that element, so `TylerWarner.InventorMcp.AddIn.Loader` does the same job. It
 must leave no copy of the add-in in the default context, because Roslyn resolves a script's globals type from the
 default context first. A self isolating add-in failed for that reason. The loader sits alone and loads the add-in from
 `App\<target framework>\`, so exactly one copy exists in the process.
@@ -776,7 +776,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	write, and a process trusts only the entries from start and from an answer of the user (`AlwaysAllowList`). They
 	limit the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
-	calls. The panel is the TypeScript project `Source/InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
+	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
 	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
 	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
