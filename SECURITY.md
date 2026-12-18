@@ -25,10 +25,17 @@ limits that the project keeps:
 	a request.
 - **Each snippet is recorded.** The add-in writes each snippet to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log`
 	before it runs, with the client that sent it.
-- **Unsaved work is guarded.** A snippet does not run on a document with unsaved changes, unless the call says so.
-- **A user can limit the tools.** `INVENTORMCP_TOOLS=read-only` removes each tool that changes a document, and
-	`INVENTORMCP_CONFIRM_RISKY_CALLS=true` makes the user confirm a call that removes a guard, answers a dialog or
-	closes documents. See `Docs/Tools.md`, "Limit what a model can do".
+- **Unsaved work is guarded.** A snippet does not run on a document with unsaved changes that a person made, until
+	the user allows it in a separate question. The model cannot skip that question while the client can ask. The add-in
+	tells the changes of a tool call from the changes of a person by Inventor's events.
+- **Each write asks first by default.** The client asks the user before each tool that writes, and before a call
+	changes a document with unsaved changes of the user: a question in Claude Code, a panel in Claude Desktop chat. A settings
+	problem keeps the confirmation on. Always Allow skips the question for one tool, and only the user's answer adds a
+	tool to that list. A close that throws away unsaved changes always asks. An IT department that wants a question
+	before each write sets the confirmation with the policy, which turns Always Allow off.
+- **A user or an IT department can limit the tools.** `tools` set to `read-only` removes each tool that changes a
+	document. An IT department can lock the settings with a policy registry key, which only makes them stricter. See
+	`Docs/Tools.md`, "Limit what a model can do".
 - **Telemetry is off by default**, and sends only values from a fixed list. See `Docs/Telemetry.md`.
 
 ## What is not a vulnerability
@@ -36,6 +43,9 @@ limits that the project keeps:
 - **Code that runs as the same Windows user.** A process of the same user can connect to the pipe and run code in
 	Inventor. Windows does not isolate the processes of one user from each other, so the pipe is not a boundary
 	against them.
+- **A user who changes the program.** The policy lock stops a change of the settings, not a change of the files. In a
+	per-user install the user owns the server files and can replace them. An IT department that must enforce read-only
+	needs a per-machine install and its own application control.
 - **What a snippet can do.** `inventor_eval_csharp`, `inventor_run_ilogic` and `inventor_run_plugin` run code with
 	the rights of the user, by design. Use the read-only tool set when a model must not have that.
 - **Instructions in document text.** The text of a rule, a property, a file name or a dialog can try to instruct a

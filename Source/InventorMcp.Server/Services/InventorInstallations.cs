@@ -63,14 +63,6 @@ internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, Da
 /// </summary>
 internal sealed partial class InventorInstallations(ILogger<InventorInstallations> logger)
 {
-	/// <summary>
-	/// 	Limits the releases reported, ex. "2025" or "2025,2027".
-	/// </summary>
-	/// <remarks>
-	/// 	Exists to test the one release path on a machine with several.
-	/// </remarks>
-	public const string ReleaseFilterVariable = "INVENTOR_MCP_RELEASES";
-
 	private const string AddInName = "InventorMcp.AddIn";
 
 	private readonly ILogger<InventorInstallations> _logger = logger;
@@ -83,8 +75,6 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </returns>
 	public IReadOnlyList<InventorRelease> FindInstalled()
 	{
-		HashSet<int>? filter = ReadReleaseFilter();
-
 		// Inventor is 64-bit only, so its keys live in the 64-bit view whatever the server's own bitness.
 		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 
@@ -93,9 +83,6 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 		foreach (int year in InventorReleases.Years)
 		{
 			_ = InventorReleases.TryGetSoftwareVersion(year, out int softwareVersion);
-
-			if (filter?.Contains(year) is false)
-				continue;
 
 			using RegistryKey? key = localMachine.OpenSubKey($@"SOFTWARE\Autodesk\Inventor\RegistryVersion{softwareVersion}.0");
 
@@ -128,7 +115,6 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </summary>
 	/// <remarks>
 	/// 	The install locations are in <c>HKEY_LOCAL_MACHINE</c>, which only an administrator can change.
-	/// 	<see cref="ReleaseFilterVariable"/> does not apply, because it limits what the server offers, not what is installed.
 	/// </remarks>
 	/// <returns>
 	/// 	The paths, or an empty list.
@@ -229,19 +215,6 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 		{
 			return null;
 		}
-	}
-
-	private static HashSet<int>? ReadReleaseFilter()
-	{
-		string? value = Environment.GetEnvironmentVariable(ReleaseFilterVariable);
-
-		if (string.IsNullOrWhiteSpace(value))
-			return null;
-
-		return [.. value
-			.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-			.Select(static year => int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) ? parsed : 0)
-			.Where(static year => year != 0)];
 	}
 
 	/// <summary>

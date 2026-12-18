@@ -51,9 +51,9 @@ internal sealed class DialogSettings
 		FileName);
 
 	/// <summary>
-	/// 	The embedded defaults only, with no user file and no environment variable.
+	/// 	The embedded defaults only, with no user file.
 	/// </summary>
-	public static DialogSettings Defaults => Create(_defaultText.Value, userText: null, autoCloseValue: null, acceptMigrationValue: null);
+	public static DialogSettings Defaults => Create(_defaultText.Value, userText: null);
 
 	/// <summary>
 	/// 	What was wrong in the settings, ex. a value that a dialog type does not accept. Empty when all is correct.
@@ -61,7 +61,7 @@ internal sealed class DialogSettings
 	public IReadOnlyList<string> Problems { get; }
 
 	/// <summary>
-	/// 	Reads the embedded defaults, the user's own file and the environment variables.
+	/// 	Reads the embedded defaults and the user's own file.
 	/// </summary>
 	/// <remarks>
 	/// 	The server calls it one time, when it starts, so a change to the user file needs a restart of the server.
@@ -86,15 +86,11 @@ internal sealed class DialogSettings
 		if (userProblem is not null)
 			return new DialogSettings([], [userProblem]);
 
-		return Create(
-			_defaultText.Value,
-			userText,
-			Environment.GetEnvironmentVariable(DialogPolicy.AutoCloseVariable),
-			Environment.GetEnvironmentVariable(DialogPolicy.AcceptMigrationVariable));
+		return Create(_defaultText.Value, userText);
 	}
 
 	/// <summary>
-	/// 	Builds the settings from the texts of the two files and the values of the two environment variables.
+	/// 	Builds the settings from the texts of the two files.
 	/// </summary>
 	/// <param name="defaultText">
 	/// 	The embedded defaults.
@@ -102,16 +98,10 @@ internal sealed class DialogSettings
 	/// <param name="userText">
 	/// 	The user's own file, or null when there is none.
 	/// </param>
-	/// <param name="autoCloseValue">
-	/// 	The value of <see cref="DialogPolicy.AutoCloseVariable"/>. <c>false</c> makes every type "Ask".
-	/// </param>
-	/// <param name="acceptMigrationValue">
-	/// 	The value of <see cref="DialogPolicy.AcceptMigrationVariable"/>. <c>true</c> makes the migration dialog <c>OK</c>.
-	/// </param>
 	/// <returns>
 	/// 	The settings.
 	/// </returns>
-	internal static DialogSettings Create(string defaultText, string? userText, string? autoCloseValue, string? acceptMigrationValue)
+	internal static DialogSettings Create(string defaultText, string? userText)
 	{
 		List<string> problems = [];
 		Dictionary<string, string> buttons = new(StringComparer.Ordinal);
@@ -122,12 +112,6 @@ internal sealed class DialogSettings
 			problems.Add("So every dialog is left for a person.");
 			return new DialogSettings([], problems);
 		}
-
-		if (IsValue(acceptMigrationValue, "true"))
-			buttons[DialogPolicy.MigrationType] = DialogPolicy.OkButton;
-
-		if (IsValue(autoCloseValue, "false"))
-			buttons.Clear();
 
 		return new DialogSettings(buttons, problems);
 	}
@@ -201,9 +185,6 @@ internal sealed class DialogSettings
 
 		buttons[entry.Name] = button;
 	}
-
-	private static bool IsValue(string? value, string expected) =>
-		string.Equals(value?.Trim(), expected, StringComparison.OrdinalIgnoreCase);
 
 	private static string ReadDefaultText()
 	{

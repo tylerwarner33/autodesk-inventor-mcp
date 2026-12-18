@@ -32,144 +32,144 @@ public sealed class DialogPolicyTests
 
 	[Fact]
 	public void ILogicErrorWithOnlyOkCloses() =>
-		Assert.True(ShouldClose(Dialog(ILogicTitle, WinFormsClass, Button("OK")), autoCloseEnabled: true));
+		Assert.True(ShouldClose(Dialog(ILogicTitle, WinFormsClass, Button("OK")), answersOn: true));
 
 	[Fact]
 	public void MessageBoxWithOnlyOkCloses() =>
-		Assert.True(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK")), autoCloseEnabled: true));
+		Assert.True(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK")), answersOn: true));
 
 	[Fact]
 	public void HiddenButtonsDoNotCount() =>
 		Assert.True(ShouldClose(
 			Dialog(ILogicTitle, WinFormsClass, Button("OK"), Button("Cancel", visible: false), Button("Apply", visible: false)),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void TitleBarButtonsDoNotCount() =>
 		Assert.True(ShouldClose(
 			Dialog("Autodesk Inventor", "#32770", Button("OK"), new DialogButton("Close", true, true, IsWindowFrame: true)),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void ScrollBarButtonsDoNotCount() =>
 		Assert.True(ShouldClose(
 			Dialog(ILogicTitle, WinFormsClass, Button("OK"), new DialogButton("Line up", true, true, IsWindowFrame: true), new DialogButton("Column right", true, true, IsWindowFrame: true)),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void DisabledButtonsDoNotCount() =>
 		Assert.True(ShouldClose(
 			Dialog("Autodesk Inventor", "#32770", Button("OK"), Button("Retry", enabled: false)),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void QuestionStaysOpen() =>
-		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("Yes"), Button("No")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("Yes"), Button("No")), answersOn: true));
 
 	[Fact]
 	public void OkAndCancelStaysOpen() =>
-		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK"), Button("Cancel")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK"), Button("Cancel")), answersOn: true));
 
 	[Fact]
 	public void UnknownTypeWithOnlyOkStaysOpen() =>
-		Assert.False(ShouldClose(Dialog("Custom Tool Message", WinFormsClass, Button("OK")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(Dialog("Custom Tool Message", WinFormsClass, Button("OK")), answersOn: true));
 
 	[Fact]
 	public void SettingOffLeavesEveryDialogOpen() =>
-		Assert.False(ShouldClose(Dialog(ILogicTitle, WinFormsClass, Button("OK")), autoCloseEnabled: false));
+		Assert.False(ShouldClose(Dialog(ILogicTitle, WinFormsClass, Button("OK")), answersOn: false));
 
 	[Fact]
 	public void UnreadDialogStaysOpen() =>
 		Assert.False(ShouldClose(
 			Dialog("Autodesk Inventor", "#32770", Button("OK")) with { ReadError = "The dialog did not answer within 2 s." },
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void OkMustMatchExactly() =>
-		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK to all")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK to all")), answersOn: true));
 
 	[Fact]
 	public void MigrationDialogClosesWhenAccepted() =>
-		Assert.True(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.True(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void MigrationDialogWithoutHelpClosesWhenAccepted() =>
-		Assert.True(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel")), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.True(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel")), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void MigrationDialogStaysOpenByDefault() =>
-		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), answersOn: true));
 
 	[Fact]
 	public void MigrationDialogStaysOpenWhenAutoCloseIsOff() =>
-		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), autoCloseEnabled: false, acceptMigrationEnabled: true));
+		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help")), answersOn: false, migrationOk: true));
 
 	[Fact]
 	public void MigrationDialogWithoutCancelStaysOpen() =>
-		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Help")), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Help")), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void MigrationDialogWithAnUnknownButtonStaysOpen() =>
-		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help"), Button("Do not ask again")), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.False(ShouldClose(MigrationDialog(Button("OK"), Button("Cancel"), Button("Help"), Button("Do not ask again")), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void MigrationDialogWithNoButtonsReadStaysOpen() =>
-		Assert.False(ShouldClose(MigrationDialog(), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.False(ShouldClose(MigrationDialog(), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void UnreadMigrationDialogStaysOpen() =>
 		Assert.False(ShouldClose(
 			MigrationDialog(Button("OK"), Button("Cancel")) with { ReadError = "The dialog did not answer within 2 s." },
-			autoCloseEnabled: true,
-			acceptMigrationEnabled: true));
+			answersOn: true,
+			migrationOk: true));
 
 	[Fact]
 	public void MigrationTitleOfADifferentClassIsNotTheMigrationDialog() =>
 		Assert.False(ShouldClose(
 			Dialog("Data Format Has Changed", WinFormsClass, Button("OK"), Button("Cancel")),
-			autoCloseEnabled: true,
-			acceptMigrationEnabled: true));
+			answersOn: true,
+			migrationOk: true));
 
 	[Fact]
 	public void AcceptingMigrationDoesNotCloseOtherQuestions() =>
-		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK"), Button("Cancel")), autoCloseEnabled: true, acceptMigrationEnabled: true));
+		Assert.False(ShouldClose(Dialog("Autodesk Inventor", "#32770", Button("OK"), Button("Cancel")), answersOn: true, migrationOk: true));
 
 	[Fact]
 	public void DisposedObjectErrorClosesWithContinue()
 	{
 		DialogSnapshot dialog = DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue"));
 
-		Assert.True(ShouldClose(dialog, autoCloseEnabled: true));
+		Assert.True(ShouldClose(dialog, answersOn: true));
 		Assert.Equal("Continue", DialogPolicy.ButtonToClick(dialog, _defaults));
 	}
 
 	[Fact]
 	public void DisposedObjectErrorWithoutDetailsCloses() =>
-		Assert.True(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Continue")), autoCloseEnabled: true));
+		Assert.True(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Continue")), answersOn: true));
 
 	[Fact]
 	public void DisposedObjectErrorStaysOpenWhenAutoCloseIsOff() =>
-		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue")), autoCloseEnabled: false));
+		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue")), answersOn: false));
 
 	[Fact]
 	public void DotNetErrorOfADifferentExceptionStaysOpen() =>
 		Assert.False(ShouldClose(
 			DotNetErrorDialog(UnhandledExceptionText + "Object reference not set to an instance of an object.", Button("Details"), Button("Continue")),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void DotNetErrorWithQuitStaysOpen() =>
-		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue"), Button("Quit")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue"), Button("Quit")), answersOn: true));
 
 	[Fact]
 	public void DotNetErrorWithoutContinueStaysOpen() =>
-		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details")), autoCloseEnabled: true));
+		Assert.False(ShouldClose(DotNetErrorDialog(DisposedObjectText, Button("Details")), answersOn: true));
 
 	[Fact]
 	public void UnreadDotNetErrorStaysOpen() =>
 		Assert.False(ShouldClose(
 			DotNetErrorDialog(DisposedObjectText, Button("Details"), Button("Continue")) with { ReadError = "The dialog did not answer within 2 s." },
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void OtherTypesCloseWithOk() =>
@@ -179,7 +179,7 @@ public sealed class DialogPolicyTests
 	public void CompileErrorWithOnlyOkCloses() =>
 		Assert.True(ShouldClose(
 			Dialog(CompileErrorTitle, WinFormsClass, Button("OK"), Button("", visible: false), Button("Apply", visible: false), Button("Cancel", visible: false)),
-			autoCloseEnabled: true));
+			answersOn: true));
 
 	[Fact]
 	public void SecurityAlertStaysOpenByDefault()
@@ -270,10 +270,8 @@ public sealed class DialogPolicyTests
 		Assert.False(DialogPolicy.ShouldWait(DownloadProgress(Button("Cancel"), Button("Retry")), _defaults));
 
 	[Fact]
-	public void DownloadProgressStaysOpenWhenAutoCloseIsOff() =>
-		Assert.False(DialogPolicy.ShouldWait(
-			DownloadProgress(),
-			DialogSettings.Create(_defaultText, userText: null, autoCloseValue: "false", acceptMigrationValue: null)));
+	public void DownloadProgressStaysOpenWhenItsEntryIsAsk() =>
+		Assert.False(DialogPolicy.ShouldWait(DownloadProgress(), WithUserFile($$"""{ "{{DialogPolicy.VaultDownloadProgressType}}": "Ask" }""")));
 
 	[Fact]
 	public void LogInWithoutAVaultFieldIsNotVault() =>
@@ -281,7 +279,7 @@ public sealed class DialogPolicyTests
 
 	[Fact]
 	public void SecurityAlertStaysOpenWhenAutoCloseIsOff() =>
-		Assert.False(ShouldClose(SecurityAlert(Button("Don't run the rule"), Button("Run the rule")), autoCloseEnabled: false));
+		Assert.False(ShouldClose(SecurityAlert(Button("Don't run the rule"), Button("Run the rule")), answersOn: false));
 
 	[Fact]
 	public void AdvisorStaysOpenByDefault() =>
@@ -332,18 +330,19 @@ public sealed class DialogPolicyTests
 		Assert.Equal(expected, DialogPolicy.Classify(Dialog(title, className)));
 
 	/// <summary>
-	/// 	The embedded defaults with the two environment switches: <paramref name="autoCloseEnabled"/> false makes every type
-	/// 	"Ask", and <paramref name="acceptMigrationEnabled"/> sets the migration dialog to OK.
+	/// 	The embedded defaults with a user file: <paramref name="answersOn"/> false sets every type to "Ask", and
+	/// 	<paramref name="migrationOk"/> sets the migration dialog to OK.
 	/// </summary>
-	private static bool ShouldClose(DialogSnapshot dialog, bool autoCloseEnabled, bool acceptMigrationEnabled = false) =>
-		DialogPolicy.ShouldClose(dialog, DialogSettings.Create(
-			_defaultText,
-			userText: null,
-			autoCloseValue: autoCloseEnabled ? null : "false",
-			acceptMigrationValue: acceptMigrationEnabled ? "true" : null));
+	private static bool ShouldClose(DialogSnapshot dialog, bool answersOn, bool migrationOk = false)
+	{
+		IEnumerable<string> entries = answersOn
+			? migrationOk ? [$"\"{DialogPolicy.MigrationType}\": \"OK\""] : []
+			: DialogPolicy.Choices.Keys.Select(static type => $"\"{type}\": \"Ask\"");
 
-	private static DialogSettings WithUserFile(string userText) =>
-		DialogSettings.Create(_defaultText, userText, autoCloseValue: null, acceptMigrationValue: null);
+		return DialogPolicy.ShouldClose(dialog, WithUserFile($"{{ {string.Join(", ", entries)} }}"));
+	}
+
+	private static DialogSettings WithUserFile(string userText) => DialogSettings.Create(_defaultText, userText);
 
 	private static string DefaultText()
 	{

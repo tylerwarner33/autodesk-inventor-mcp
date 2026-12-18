@@ -271,7 +271,7 @@ internal static partial class InventorTool
 		[Description("Turn iLogic rules off during the writes. Default false.")] bool suppressRules = false,
 		[Description("A rule to run once after the writes and the update, ex. the top level rule.")] string? runRuleAfter = null,
 		[Description("Add a user parameter that does not exist, from its expression. Numeric only. Default false.")] bool createIfMissing = false,
-		[Description("Set true to write to a document with unsaved changes.")] bool allowUnsavedChanges = false,
+		[Description("Leave false. When the document has unsaved changes that no tool call made (ex. the user's own edits), the server asks the user and runs the call again if the user allows it. Set true only after the user agrees in the chat, for a client where the server cannot ask.")] bool allowUnsavedChanges = false,
 		CancellationToken cancellationToken = default)
 	{
 		if (parameters is null || parameters.Count == 0)
@@ -279,10 +279,11 @@ internal static partial class InventorTool
 
 		return SafeAsync(async () => await RunJsonSnippetAsync(
 			bridge,
-			ComposeSetParametersSnippet(parameters, suppressRules, runRuleAfter, createIfMissing, allowUnsavedChanges),
+			ComposeSetParametersSnippet(parameters, suppressRules, runRuleAfter, createIfMissing),
 			cancellationToken,
 			documentName,
-			allowOpen: false).ConfigureAwait(false));
+			allowOpen: false,
+			allowUnsavedChanges).ConfigureAwait(false));
 	}
 
 	/// <summary>
@@ -309,8 +310,7 @@ internal static partial class InventorTool
 		IReadOnlyDictionary<string, string> parameters,
 		bool suppressRules,
 		string? runRuleAfter,
-		bool createIfMissing,
-		bool allowUnsavedChanges)
+		bool createIfMissing)
 	{
 		StringBuilder entries = new();
 
@@ -319,8 +319,6 @@ internal static partial class InventorTool
 
 		return ToolDocument + $$"""
 			Document document = ToolDocument();
-			if (!{{(allowUnsavedChanges ? "true" : "false")}} && document.Dirty)
-				throw new InvalidOperationException($"'{document.DisplayName}' has unsaved changes. Save it, or pass allowUnsavedChanges.");
 
 			Parameters all = document switch
 			{
@@ -536,7 +534,7 @@ internal static partial class InventorTool
 	/// <returns>
 	/// 	The parsed result, or the execution result when the snippet failed.
 	/// </returns>
-	private static async Task<JsonElement> RunJsonSnippetAsync(BridgeClient bridge, string code, CancellationToken cancellationToken, string? documentName = null, bool allowOpen = true)
+	private static async Task<JsonElement> RunJsonSnippetAsync(BridgeClient bridge, string code, CancellationToken cancellationToken, string? documentName = null, bool allowOpen = true, bool allowUnsavedChanges = true)
 	{
 		// A canned snippet that throws must still close what it opened. None of them declares a type, which a block
 		// cannot hold. A second close does nothing, because the helper forgets each document it closes.
@@ -547,10 +545,10 @@ internal static partial class InventorTool
 
 		try
 		{
-			// The snippets guard unsaved changes themselves where they write, and a read needs no guard.
+			// A write passes the allowUnsavedChanges of its call, so the add-in guards the document. A read needs no guard.
 			result = await bridge.InvokeAsync<ExecutionResult>(
 				BridgeOperations.EvalCSharp,
-				new ExecuteRequest(ScriptPrelude.Apply(code), documentName, AllowUnsavedChanges: true),
+				new ExecuteRequest(ScriptPrelude.Apply(code), documentName, allowUnsavedChanges),
 				cancellationToken).ConfigureAwait(false);
 		}
 		catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotFound

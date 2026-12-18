@@ -84,7 +84,8 @@ whether the process still runs.
 Which release a server uses (`ReleaseSelection`), in order:
 
 1. The release the session chose with `inventor_use_release` or `inventor_start`.
-2. `INVENTORMCP_RELEASE` in the `env` of the MCP entry.
+2. The releases that `INVENTORMCP_RELEASE` lists in the `env` of the MCP entry (one year or a list), with the add-in.
+	The listed release that runs is used. When none runs but another release does, `release-required`.
 3. The one release pipe that exists. More than one gives `release-required`.
 
 Two processes of the release give `instance-required` with the id, start time and window title of each, because a
@@ -364,7 +365,7 @@ connections, so the tool does only what the server knows for certain:
 - The process must be the one this session uses, because the check for unsaved changes (a canned snippet that reads
 	`Dirty`) runs through the session's bridge.
 - The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. There is no force option.
-- `INVENTORMCP_CONFIRM_RISKY_CALLS` confirms it, and the read-only tool set does not have it.
+- `confirmWriteTools` confirms it, and the read-only tool set does not have it.
 
 Not selected: `Application.Quit()` over the bridge, which would end the add-in that must answer. A count of other
 connections would need a new bridge operation, so the description tells the model to ask the user.
@@ -608,6 +609,42 @@ with a line that opens it with the rules off. A write does not open a file, beca
 call opens is lost when it closes. `OpenOrReuseDocument` and `FindOpenDocument` of the prelude use the same rules.
 `inventor_orientation` always reads the camera of the active view.
 
+### The guard for unsaved changes protects the work of a person
+
+`inventor_eval_csharp`, `inventor_run_ilogic` and `inventor_set_parameters` do not change a document with unsaved
+changes, unless the call passes `allowUnsavedChanges`. The saved file is the only safe restore point: when a call
+damages a document that has unsaved changes, a close with no save also loses those changes.
+
+The consent comes from the user, not from the model. While `confirmWriteTools` is on and the client can ask or shows
+panels, the call filter drops the `allowUnsavedChanges` of the model for these three tools
+(`ToolPipeline.GuardedTools`). When the add-in refuses with `unsaved-changes`, `ToolPipeline.UnsavedChangesAsync` asks
+the user about the document, sets the flag, and runs the call again. The question is separate from the question of the
+write tool, and its Always Allow sets `alwaysAllowUnsavedChanges`, for each tool. In Claude Desktop chat, the refusal
+gives a pending call of the kind `unsaved-changes`, both from the process of the model and from `inventor_confirm` in
+the process of the panel after the user allowed the write, so the panel shows a second question. A second run after
+the consent changes the document only one time: the first run stopped at the guard, before the snippet ran.
+
+The guard asks only for the changes of a person. `UnsavedChangeTracker` in the add-in reads Inventor's events
+(`OnDocumentChange`, Undo and Redo) into `UnsavedChangeLedger`:
+
+- A change while a bridge call runs on the main thread (`MainThreadDispatcher.IsRunningWork`) comes from the call,
+	because Inventor takes no input from a person at that time. A change at another time comes from a person or another
+	program. It also marks each referenced document with unsaved changes, for an edit in place.
+- A document that a bridge call opened or made counts as changed by the call, also when the open marks it changed (ex.
+	a migration, or the update of a generated drawing).
+- A save or a close forgets the changes of the document.
+- The guard refuses a document with unsaved changes that did not all come from bridge calls. A document with unsaved
+	changes and no record (ex. a change that fired no event) is refused too, so a gap keeps the guard on.
+
+Before, the guard read only `Document.Dirty`. After the first change of a call, each later call had to pass the flag,
+so a model passed it every time, and the flag protected nothing. Now a model needs it only when a person has unsaved
+work in the document, and the error tells it to ask the user first.
+
+The two composed snippets pass the flag of the call to the add-in, in place of a check of `Document.Dirty` of their
+own, so one rule applies to each tool. An add-in of before this change keeps its check of `Document.Dirty`, which is
+stricter. `inventor_set_parameter` has no guard, and `inventor_close_documents` and `inventor_stop` refuse each
+document with unsaved changes, because they throw the changes away.
+
 ## Behaviors worth knowing
 
 ### The activity feed is a pull, not a push
@@ -709,7 +746,8 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 - Each snippet goes to an audit log before it runs, with a timestamp, the document, the client and the SHA-256 of the
 	code. The add-in writes the code in full the first time in each file, and decides this from the code that it runs,
 	so a caller cannot hide code from the log. The log and `addin.log` roll at 10 MB and keep 5 files.
-- Execution is refused on a document with unsaved changes unless explicitly overridden.
+- Execution is refused on a document with unsaved changes that a person made, until the user allows it. See "The
+	guard for unsaved changes protects the work of a person".
 - Roslyn loads on first use only.
 - Each tool has a title and `readOnlyHint`, `destructiveHint` and `openWorldHint`. Without a hint, the MCP
 	specification reads a tool as destructive and open world. `ToolPipelineTests` compares the tool list with a
@@ -721,10 +759,30 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	`inventor_dialogs`, and `inventor-starting-or-no-bridge` and `version-required` from `inventor_start`. A partial
 	batch is not a failure either, because the flag invites a repeat of the whole batch. `inventor_set_parameters` adds
 	`error: "no-parameter-set"` only when no item succeeded.
-- `INVENTORMCP_TOOLS=read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
-	session. `INVENTORMCP_CONFIRM_RISKY_CALLS=true` asks the user, through elicitation, before a call that removes the
-	unsaved changes guard, answers a dialog or closes documents. The question shows the tool name and fixed text only.
-	Both are read at start, and an unknown value selects the stricter setting. They limit the model, and are not a sandbox.
+- `tools` set to `read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
+	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before a call
+	changes a document with unsaved changes of the user: through elicitation when the client can ask, or through an MCP App panel when the
+	client shows one (Claude Desktop chat). The question shows the tool name and fixed text only. The panel also shows
+	the arguments, as text. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
+	user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file
+	or a variable keeps the tools of the layer below and turns the confirmation on. All are read at start. They limit
+	the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
+- Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
+	calls. The panel is the TypeScript project `Source/InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
+	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
+	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
+	GUID in the result `_meta`, which the model does not see, and works one time. `inventor_confirm` and
+	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See
+	`Docs/Research/Tool-Settings-Checks.md`.
+- The model viewer is a second MCP App page of the same project (`viewer.html`), with its own resource and a policy that
+	lets it load only the Autodesk Viewer from the Autodesk CDN. The SVF translator of Inventor exports the model in a
+	canned snippet, so the add-in did not change. The page gives the viewer each model file from the app-only tool
+	`inventor_view_file`, through the viewer's protocol port, so the server opens no port and the files stay on the
+	computer. The export folder name is the only state, because the two Desktop processes share no memory. The name
+	comes from the document name, so each model has one export, which the server start and each export delete after
+	one day. The export tool sends the earlier export again when no file in its list of model files changed and
+	Inventor has no unsaved changes in the model, also when no Inventor runs. See
+	`Docs/Tools.md`, "See a model in the viewer", and `Docs/Research/Model-Viewer-Checks.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
 	limit counts the characters after JSON escaping, and the tools use the relaxed encoder

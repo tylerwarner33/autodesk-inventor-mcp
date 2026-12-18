@@ -22,6 +22,7 @@ public sealed class StandardAddInServer : ApplicationAddInServer
 	private MainThreadDispatcher? _dispatcher;
 	private BridgeServer? _bridge;
 	private ActivityRecorder? _activity;
+	private UnsavedChangeTracker? _unsavedChanges;
 
 	/// <summary>
 	/// 	Called by Inventor on its main thread when the add-in loads.
@@ -57,8 +58,11 @@ public sealed class StandardAddInServer : ApplicationAddInServer
 			_activity = new ActivityRecorder(_inventor);
 			_activity.Start();
 
+			_unsavedChanges = new UnsavedChangeTracker(_inventor, _dispatcher);
+			_unsavedChanges.Start();
+
 			OperationDispatcher operations = new(BridgeLog.Write);
-			InventorOperations.Register(operations, _inventor, _dispatcher, _activity);
+			InventorOperations.Register(operations, _inventor, _dispatcher, _activity, _unsavedChanges);
 
 			// The name has the id of this process, so a second Inventor of the same release has its own pipe.
 			_bridge = new BridgeServer(operations, BridgeLog.Write, Contracts.BridgeProtocol.PipeNameFor(releaseYear, System.Environment.ProcessId));
@@ -83,6 +87,9 @@ public sealed class StandardAddInServer : ApplicationAddInServer
 
 		_bridge?.Dispose();
 		_bridge = null;
+
+		_unsavedChanges?.Dispose();
+		_unsavedChanges = null;
 
 		_activity?.Dispose();
 		_activity = null;

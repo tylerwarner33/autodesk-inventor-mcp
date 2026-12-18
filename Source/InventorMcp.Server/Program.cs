@@ -70,21 +70,27 @@ foreach (string problem in dialogSettings.Problems)
 SkillCatalog skillCatalog = new();
 _ = builder.Services.AddInventorServices(skillCatalog, () => dialogSettings);
 
-SafetySettings safety = SafetySettings.Read(Environment.GetEnvironmentVariable);
+// Read one time, at start, so a model cannot change them. Only the "Always allow" list is read again. See SafetySettings.
+SafetySettings safety = SafetySettings.Load();
+_ = builder.Services.AddSingleton(new AlwaysAllowList(SafetySettings.LocalFilePath, safety));
 
 Log.Information(
-	"Tools {Tools}. Confirmation of risky calls {Confirmation}.",
+	"Tools {Tools}. Confirmation of write tools {Confirmation}. Always allow {AlwaysAllow}. User file {UserFile} {UserFileState}.",
 	safety.ReadOnlyTools ? "read-only" : "all",
-	safety.ConfirmRiskyCalls ? "on" : "off");
+	safety.ConfirmWriteTools ? "on" : "off",
+	safety.CanAlwaysAllow ? $"[{string.Join(", ", safety.AlwaysAllowTools)}]" : "off",
+	SafetySettings.LocalFilePath,
+	File.Exists(SafetySettings.LocalFilePath) ? "found" : "not found");
 
-if (safety.Problem is not null)
-	Log.Warning("Safety settings: {Problem}", safety.Problem);
+foreach (string problem in safety.Problems)
+	Log.Warning("Safety settings: {Problem}", problem);
 
 // The modeling rules go to every client in the initialize response, not only to agents that read .agents/rules.
 _ = builder.Services
 	.AddMcpServer(static options => options.ServerInstructions = ReadServerInstructions())
 	.WithStdioServerTransport()
 	.WithInventorTools(safety)
+	.WithInventorPanels(safety)
 	// inventor_skill serves the same skills, so the server starts without the extension when the SDK refuses them.
 	.WithInventorSkills(
 		skillCatalog,
@@ -104,6 +110,20 @@ InventorTool.ResultLogger = host.Services.GetRequiredService<ILoggerFactory>().C
 
 BridgeClient connection = host.Services.GetRequiredService<BridgeClient>();
 ServerTelemetry.ConnectionState = () => (connection.IsConnected, connection.ReleaseYear);
+
+// The viewer exports clean up at each server start, so they do not stay on disk when the user does not use the viewer.
+TimeProvider time = host.Services.GetRequiredService<TimeProvider>();
+_ = Task.Run(() =>
+{
+	try
+	{
+		ViewerExports.DeleteOld(time.GetUtcNow());
+	}
+	catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+	{
+		Log.Warning(exception, "The server could not delete the old viewer exports. The next export deletes them.");
+	}
+});
 
 await host.RunAsync();
 

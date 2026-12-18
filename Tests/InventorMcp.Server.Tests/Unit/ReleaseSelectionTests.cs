@@ -15,7 +15,7 @@ public sealed class ReleaseSelectionTests
 	private const string Prefix = "InventorMcp.Test.Selection";
 
 	private static ReleaseSelection Selection(string environmentValue = "", params string[] pipes) =>
-		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", static _ => false);
+		new(Prefix, environmentValue, () => pipes, static _ => true, static instance => $"process {instance.ProcessId} (started test)", static _ => false, static _ => true);
 
 	// The processes in automation are started through COM by a program.
 	private static ReleaseSelection SelectionWithAutomation(int[] automation, params string[] pipes) =>
@@ -426,7 +426,7 @@ public sealed class ReleaseSelectionTests
 		await using TestPipeServer newer = new(2027, older.Prefix);
 		older.Listen();
 		newer.Listen();
-		await using BridgeClient client = ClientFor(new ReleaseSelection(older.Prefix, "2027"));
+		await using BridgeClient client = ClientFor(new ReleaseSelection(older.Prefix, "2027", isAddInDeployed: static _ => true));
 
 		Task<TestConnection> accept = newer.AcceptAsync();
 

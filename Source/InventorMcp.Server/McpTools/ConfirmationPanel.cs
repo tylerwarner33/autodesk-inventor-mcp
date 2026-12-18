@@ -1,0 +1,275 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using InventorMcp.Server.Services;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace InventorMcp.Server.McpTools;
+
+/// <summary>
+/// 	The MCP App panel: the confirmation of a write tool, and the notice of a settings problem.
+/// </summary>
+/// <remarks>
+/// 	Claude Desktop chat cannot ask through elicitation for a local server, but it shows an MCP App under a tool call.
+/// 	A tool has a panel only when its entry in <c>tools/list</c> names the resource. A result alone shows no panel.
+/// 	Only this file and <see cref="ModelViewer"/> use the MCP Apps extension, which is experimental in the C# SDK, so a
+/// 	change of the API changes two files. See <c>Docs/Tools.md</c>, "Limit what a model can do", and <c>Docs/Research/Tool-Settings-Checks.md</c>.
+/// </remarks>
+[McpServerResourceType]
+internal static class ConfirmationPanel
+{
+	/// <summary>
+	/// 	The URI of the panel.
+	/// </summary>
+	// The ui:// URI names the resource for the host. It is not a location on a computer or on the internet.
+#pragma warning disable S1075
+	public const string ResourceUri = "ui://inventor-mcp/panel.html";
+#pragma warning restore S1075
+
+	/// <summary>
+	/// 	The tool that the panel calls with the user's answer.
+	/// </summary>
+	public const string ConfirmTool = "inventor_confirm";
+
+	/// <summary>
+	/// 	The tool that the panel calls to open the user's settings file.
+	/// </summary>
+	public const string OpenSettingsTool = "inventor_open_settings";
+
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that holds the call to confirm.
+	/// </summary>
+	public const string ConfirmationKey = "inventormcp/confirmation";
+
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that holds the settings problems.
+	/// </summary>
+	public const string SettingsKey = "inventormcp/settings";
+
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> of <c>inventor_confirm</c> that tells if "Always allow" was saved.
+	/// </summary>
+	public const string AlwaysAllowKey = "inventormcp/always-allow";
+
+	private const string ResourceName = "InventorMcp.Server.Panels.Panel.html";
+
+	/// <summary>
+	/// 	The most characters of the arguments that the panel shows.
+	/// </summary>
+	private const int ArgumentsLimit = 4000;
+
+	private static readonly Lazy<string> _html = new(ReadHtml);
+
+	private static readonly JsonSerializerOptions _indented = new(ToolPipeline.ResultSerializerOptions) { WriteIndented = true };
+
+	/// <summary>
+	/// 	Says if a tool is only for a panel (this one or the viewer), so a model must not call it.
+	/// </summary>
+	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool || ModelViewer.IsAppOnly(tool);
+
+	/// <summary>
+	/// 	Says if the client shows MCP App panels.
+	/// </summary>
+	public static bool ClientShowsPanels(McpServer server) =>
+		McpApps.GetUiCapability(server.ClientCapabilities) is { } capability
+		&& (capability.MimeTypes?.Contains(McpApps.HtmlMimeType, StringComparer.OrdinalIgnoreCase) ?? true);
+
+	/// <summary>
+	/// 	Serves the panel, and gives the write tools, the read tools and the app-only tools their panel metadata.
+	/// </summary>
+	/// <param name="builder">
+	/// 	The MCP server builder, after <see cref="ToolPipeline.WithInventorTools"/>.
+	/// </param>
+	/// <param name="settings">
+	/// 	The safety settings.
+	/// </param>
+	/// <returns>
+	/// 	The same builder.
+	/// </returns>
+	public static IMcpServerBuilder WithInventorPanels(this IMcpServerBuilder builder, SafetySettings settings)
+	{
+		_ = builder
+			.WithMcpApps()
+			.WithResources([typeof(ConfirmationPanel), typeof(ModelViewer)])
+			// The app-only tools, and the viewer, stay out of the list of a client that shows no panel, so its model cannot
+			// call them.
+			.WithRequestFilters(filters => filters.AddListToolsFilter(next => async (context, cancellationToken) =>
+			{
+				ListToolsResult result = await next(context, cancellationToken).ConfigureAwait(false);
+
+				if (ClientShowsPanels(context.Server) is false)
+					result.Tools = [.. result.Tools.Where(static tool => IsAppOnly(tool.Name) is false && ModelViewer.NeedsPanels(tool.Name) is false)];
+
+				return result;
+			}));
+
+		// After the library fills the collection, and after the read-only tool set removes its tools.
+		_ = builder.Services.PostConfigure<McpServerOptions>(options =>
+		{
+			if (options.ToolCollection is not { } tools)
+				return;
+
+			foreach (McpServerTool tool in tools)
+			{
+				// A viewer tool has its own panel, so it gets neither the confirmation nor the notice.
+				if (ModelViewer.SetToolUi(tool))
+					continue;
+
+				if (IsAppOnly(tool.ProtocolTool.Name))
+					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.App] });
+				else if (settings.ConfirmWriteTools && ToolPipeline.IsWriteTool(tool.ProtocolTool))
+					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model, McpUiToolVisibility.App] });
+				// A read tool shows the notice only while a problem exists. Desktop reads the panel from tools/list.
+				else if (settings.Problems.Count > 0 && tool.ProtocolTool.Annotations?.ReadOnlyHint is true)
+					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model, McpUiToolVisibility.App] });
+			}
+		});
+
+		return builder;
+	}
+
+	/// <summary>
+	/// 	The HTML of the panel.
+	/// </summary>
+	/// <returns>
+	/// 	The resource, with a policy that lets the panel load nothing from outside.
+	/// </returns>
+	[McpServerResource(UriTemplate = ResourceUri, Name = "Inventor MCP panel", MimeType = McpApps.HtmlMimeType)]
+	[Description("The panel that asks the user to confirm a write tool, and shows a settings problem.")]
+	public static TextResourceContents Read() => new()
+	{
+		Uri = ResourceUri,
+		MimeType = McpApps.HtmlMimeType,
+		Text = _html.Value,
+		Meta = new JsonObject
+		{
+			["ui"] = JsonSerializer.SerializeToNode(
+				new McpUiResourceMeta
+				{
+					PrefersBorder = true,
+					Csp = new McpUiResourceCsp { ConnectDomains = [], ResourceDomains = [], FrameDomains = [] }
+				},
+				McpApps.SerializerOptions)
+		}
+	};
+
+	/// <summary>
+	/// 	The result of a write call that waits for the user's answer in the panel.
+	/// </summary>
+	/// <remarks>
+	/// 	The token goes only in <c>_meta</c>, which the panel reads and the model does not see.
+	/// </remarks>
+	/// <param name="call">
+	/// 	The write call.
+	/// </param>
+	/// <param name="title">
+	/// 	The title of the tool, or null.
+	/// </param>
+	/// <param name="token">
+	/// 	The token of the pending call.
+	/// </param>
+	/// <param name="settings">
+	/// 	The safety settings, for the banner.
+	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to show "Always allow" (see <see cref="AlwaysAllowList.CanAllow"/>).
+	/// </param>
+	/// <param name="unsavedDocument">
+	/// 	The document with unsaved changes of the user, for a call of the kind
+	/// 	<see cref="PendingConfirmations.UnsavedChangesKind"/>. Null for a write call.
+	/// </param>
+	/// <returns>
+	/// 	The result.
+	/// </returns>
+	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
+	{
+		string arguments = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented);
+
+		JsonObject meta = new()
+		{
+			["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
+			[ConfirmationKey] = new JsonObject
+			{
+				["token"] = token,
+				["tool"] = call.Name,
+				["title"] = title,
+				["arguments"] = arguments.Length > ArgumentsLimit ? arguments[..ArgumentsLimit] + "..." : arguments,
+				["canAlwaysAllow"] = canAlwaysAllow,
+				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
+				["document"] = unsavedDocument
+			}
+		};
+
+		string message = unsavedDocument is null
+			? $"The user must confirm {call.Name} in the panel under this call. Nothing changed yet. "
+			: $"{unsavedDocument} has unsaved changes that the user made, so the user must allow {call.Name} to change it in the panel under this call. Nothing changed yet. ";
+
+		if (SettingsMeta(settings) is { } settingsMeta)
+			meta[SettingsKey] = settingsMeta;
+
+		return new CallToolResult
+		{
+			Content =
+			[
+				new TextContentBlock
+				{
+					Text = JsonSerializer.Serialize(
+						new
+						{
+							status = "waiting-for-user",
+							message = message +
+								"Tell the user to answer in the panel, and wait. The panel runs the call when the user clicks Allow, and shows the result. " +
+								"Do not call the tool again for the same change. When the user says it ran, check the result with a read tool (ex. inventor_health)."
+						},
+						ToolPipeline.ResultSerializerOptions)
+				}
+			],
+			Meta = meta
+		};
+	}
+
+	/// <summary>
+	/// 	Adds the settings banner to the result of a read tool while a problem exists.
+	/// </summary>
+	/// <param name="result">
+	/// 	The result of the tool.
+	/// </param>
+	/// <param name="settings">
+	/// 	The safety settings.
+	/// </param>
+	public static void AddNotice(CallToolResult result, SafetySettings settings)
+	{
+		if (SettingsMeta(settings) is not { } settingsMeta)
+			return;
+
+		result.Meta ??= [];
+		result.Meta["ui"] ??= JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions);
+		result.Meta[SettingsKey] = settingsMeta;
+	}
+
+	private static JsonObject? SettingsMeta(SafetySettings settings) => settings.Problems.Count == 0
+		? null
+		: new JsonObject
+		{
+			["problems"] = new JsonArray([.. settings.Problems.Select(static problem => (JsonNode?)JsonValue.Create(problem))]),
+			["file"] = SafetySettings.LocalFilePath,
+			["canOpenFile"] = settings.LocalFileProblem && settings.PolicyProblem is false,
+			["policy"] = settings.PolicyProblem
+		};
+
+	private static string ReadHtml()
+	{
+		using Stream stream = typeof(ConfirmationPanel).Assembly.GetManifestResourceStream(ResourceName)
+			?? throw new InvalidOperationException("The embedded panel is missing. The target BuildPanel builds it from Source/InventorMcp.UI.");
+
+		using StreamReader reader = new(stream);
+
+		return reader.ReadToEnd();
+	}
+}

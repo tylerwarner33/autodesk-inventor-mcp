@@ -23,6 +23,24 @@ Run the bundle command once per release: each adds its own manifest and `Content
 version independent bundle, and Inventor loads only the manifest matching its own version.
 See `Docs/Architecture.md`.
 
+## The panel is a TypeScript project
+
+`Source/InventorMcp.UI` holds the two MCP App pages, in TypeScript with the `App` class of
+`@modelcontextprotocol/ext-apps`: the panel (the confirmation of a write tool, and the settings notice) and the model
+viewer. The target `BuildPanel` in `InventorMcp.Server.csproj` runs
+`npm ci` when `package-lock.json` changes, then `npm run build` (`tsc --noEmit` and `vite build`) when a source file
+changes, and embeds `dist/panel.html` and `dist/viewer.html`. The single-file build takes one input, so `npm run build`
+runs Vite once for each page. A type error fails the server build. The build needs Node.js 22.12 or later.
+
+- Change the panel in `src/`. Do not edit `dist/`, which the build writes and git ignores.
+- `npm run typecheck` in that folder checks the types with no build.
+- The folder has its own `Directory.Build.props` and `Directory.Packages.props`, which stop the .NET settings of the
+	root: they break the restore of the JavaScript project.
+- The `_meta` keys and the tool names in `src/panel.ts` must match `McpTools/ConfirmationPanel.cs`, and those in
+	`src/viewer.ts` must match `McpTools/ModelViewer.cs`.
+- The viewer version is pinned in `src/aps.ts`. Before you change it, load a model in the new version: the page uses an
+	internal function of the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
+
 ## Analyzer and style errors
 
 The build runs the .NET analyzers (`AnalysisMode` `Recommended`), `Meziantou.Analyzer`, `Roslynator.Analyzers`,
@@ -51,7 +69,7 @@ The decisions and the measurements are in `Docs/Architecture.md`, "The build enf
 ## Continuous integration
 
 `.github/workflows/build.yml` runs on each push to `master` and each pull request, on a hosted Windows runner with no
-Inventor. It builds the solution in Release, runs the `Unit` tests, and builds the add-in for each supported release.
+Inventor. It installs Node.js for the panel, builds the solution in Release, runs the `Unit` tests, and builds the add-in for each supported release.
 The runner has no interactive desktop, so the `Desktop` tests run only on a developer machine.
 
 `.github/workflows/telemetry-stack.yml` runs `Tools/Telemetry/docker/Test-TelemetryStack.ps1` with Docker on a Linux
@@ -63,6 +81,8 @@ runner, only when a file that can break the telemetry stack changes. See `Docs/T
 change is intended, copy `ToolList.actual.txt` from the test output folder over
 `Tests/InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt`. Give each new tool a `Title`, and `ReadOnly`,
 `Destructive` and `OpenWorld` values: `ReadOnly = true` only when the tool changes no document and writes no file.
+A file in the server's own folder under `%LOCALAPPDATA%\InventorMcp` that the server deletes itself (ex. `Results`,
+`Viewer`) does not count.
 
 ```
 dotnet test InventorMcp.slnx

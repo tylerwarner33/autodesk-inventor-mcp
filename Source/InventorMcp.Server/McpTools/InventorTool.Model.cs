@@ -38,10 +38,10 @@ internal static partial class InventorTool
 		[Description("Turn iLogic rules off for the write, so the change does not run them. They are turned back on after it. For several writes, use inventor_set_parameters.")] bool suppressRules = false,
 		CancellationToken cancellationToken = default) =>
 		// The same snippet as inventor_set_parameters, so every parameter write has one path, one Undo step, and the
-		// same checks. allowUnsavedChanges is true because the add-in operation of before had no guard for it.
+		// same checks. It has no guard for unsaved changes, because the add-in operation of before had none.
 		SafeAsync(async () => ShapeSingleParameter(await RunJsonSnippetAsync(
 			bridge,
-			ComposeSetParametersSnippet(new Dictionary<string, string>(StringComparer.Ordinal) { [name] = expression }, suppressRules, runRuleAfter: null, createIfMissing: false, allowUnsavedChanges: true),
+			ComposeSetParametersSnippet(new Dictionary<string, string>(StringComparer.Ordinal) { [name] = expression }, suppressRules, runRuleAfter: null, createIfMissing: false),
 			cancellationToken,
 			documentName,
 			allowOpen: false).ConfigureAwait(false)));

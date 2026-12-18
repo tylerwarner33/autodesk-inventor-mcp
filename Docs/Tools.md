@@ -43,11 +43,48 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | `inventor_run_plugin` | Run a method from a plugin's build output, loaded fresh each call, so a code change needs no restart |
 | `inventor_drawing_layout` | Measure a drawing's views, balloons, dimensions and tables, and report collisions |
 | `inventor_export_sheet_image` | A drawing sheet, or a region of it, as PNG image content |
+| `inventor_view` | Show a part or an assembly in a 3D viewer in a panel, after the user clicks Load. Only in a client that shows MCP App panels. See "See a model in the viewer". |
 | `inventor_auto_balloon` | Replace the balloons of one assembly view: one per part, sides chosen per part or limited, in one Undo step |
 | `inventor_dialogs` | The modal dialogs that block Inventor, with their text and buttons. Works while Inventor is blocked. |
 | `inventor_dialog_click` | Click one visible button of a blocking dialog. Marked destructive, so a client can ask first. |
 
 </details>
+
+## See a model in the viewer
+
+`inventor_view` shows a part or an assembly in the Autodesk Viewer v8, in a panel under the tool call. The user can
+turn, zoom, section and measure the model there. It needs Inventor 2025 or later and a client that shows MCP App
+panels (ex. Claude Desktop). A client that shows no panel does not list the tool.
+
+1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
+	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
+2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
+	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
+	comes from the document name, so a new export of a model replaces the earlier one.
+3. The panel loads the viewer from the Autodesk CDN, and reads each model file that the viewer asks for with
+	`inventor_view_file`. The model files do not go to Autodesk or to the model, and the server opens no port.
+
+`inventor_view_export` and `inventor_view_file` are tools that only the panel can call, like `inventor_confirm`. The file
+tool sends only the files of an export that the viewer reads, from the folder of its SVF file.
+
+The export folder keeps only the files that the viewer reads (ex. 13 KB of a 280 KB export). The server start and each
+export delete the exports that are older than one day, so the folder does not grow when you do not use the viewer.
+
+Load uses the earlier export of the model again, and does not export, when the export is less than one day old, no file
+of the model changed after it, and Inventor has no unsaved changes in the model. Each export lists the files of the
+model (the document and each file that it references), because an assembly file does not change when one of its parts
+changes. The panel shows the time of the export that it uses. When Inventor is not running, Load can still use such an
+export. With no such export, the panel tells you to start Inventor and click Load again.
+
+The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
+in the read-only tool set, and they do not ask for a confirmation.
+
+The panel follows the theme of the client: the viewer controls use the dark or the light theme of the viewer, and the
+background of the 3D view is the background color of the client.
+
+The viewer is version `7.133.0` (the v8 preview, `viewer3D-v8.min.js`), pinned in
+`Source/InventorMcp.UI/src/aps.ts`. The panel gives the viewer its files through an internal function of the viewer, so
+change the version only after a check in the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
 
 ## Executing code
 
@@ -64,7 +101,9 @@ plugin under development with no Inventor restart (`Docs/Plugin-Development-Loop
 
 - Each snippet goes to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
 	document, the client and the SHA-256 of the code. The code is written in full only the first time.
-- A snippet does not run on a document with unsaved changes, unless `allowUnsavedChanges` is passed.
+- A snippet does not run on a document with unsaved changes that a person made (ex. your own edits in Inventor) until
+	you allow it. The server asks you, and runs the call again when you allow it. See "Your unsaved changes". Changes from
+	earlier tool calls need no answer.
 - Roslyn loads on first use. A snippet compiles on the bridge thread, not on Inventor's main thread, and the add-in
 	keeps the 64 most recent compiled snippets.
 - A snippet runs inside a `SilentOperationScope`, so a dialog cannot stall the dispatcher.
@@ -77,18 +116,110 @@ A snippet that throws, or does not compile, returns the exception or the diagnos
 
 ## Limit what a model can do
 
-Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. Two variables in the
-`env` of the MCP entry add limits that a model cannot change, because the server reads them only at start:
+Each tool has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to ask you. These settings add
+limits that a model cannot change. The server reads them at start, and reads `alwaysAllowTools` again before each write:
 
-| Variable | Value | Effect |
+| Setting | Values | Effect |
 | --- | --- | --- |
-| `INVENTORMCP_TOOLS` | `read-only` | The server offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. The default is `all`. |
-| `INVENTORMCP_CONFIRM_RISKY_CALLS` | `true` | The client asks you before `inventor_dialog_click`, before `inventor_close_documents`, before `inventor_stop`, and before each call with `allowUnsavedChanges`. If you decline, or if the client cannot show a question, the call does not run. The default is `false`. |
+| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
+| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before a call changes a document with your own unsaved changes. If you deny, the call does not run. |
+| `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
+| `alwaysAllowUnsavedChanges` | `true` or `false` (default) | `true` lets each tool change a document with your own unsaved changes with no question. Always Allow in that question sets it. See "Your unsaved changes". |
 
-An unknown value selects the stricter setting, and the server log has a warning.
+### Where the settings come from
+
+The server reads four layers. The first three replace each other, key by key. The policy is a lock: the stricter value
+wins, so a user can make a locked install stricter, never less strict.
+
+| Layer | Where | Who changes it |
+| --- | --- | --- |
+| 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
+| 2. Your own file | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
+| 3. Variables | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` in the `env` of the MCP entry | You, for one client entry |
+| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\InventorMcp` or `HKCU\SOFTWARE\Policies\InventorMcp` | An IT department. A standard user cannot write these keys. |
+
+Your own file has the same keys as the shared default, and comments are allowed:
+
+```json
+{
+	// Do not ask before each write.
+	"confirmWriteTools": false
+}
+```
+
+A change of a file or a variable has an effect after you restart the server (in Claude Desktop, restart Claude).
+
+### A settings problem
+
+A wrong value in your file or in a variable (a value that is not known, a key that is not a setting, a file that is not
+valid JSON) does not give a model more tools. The server ignores the wrong value, keeps `tools` from the layer below, and
+asks before each write until you fix it. The server tells you:
+
+- In Claude Desktop chat, each panel shows a banner with the problem, the file and the line. An **Open File** button
+  opens your `ToolSettings.json`. While a problem exists, the read tools show the banner too.
+- In Claude Code, the first tool call asks you one time, with the problem in the question.
+- Each tool result has `settingsProblems`, so the model can tell you.
+- The server log has a warning.
+
+A wrong policy value selects `read-only` and asks before each write. Only the IT department can fix it.
+
+### How the client asks you
+
+| Client | How |
+| --- | --- |
+| Claude Code | A question in the terminal, with the tool, and the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". When Always Allow is possible, the form has the field "Allow this call?" with the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". Select one, then Accept. When it is not possible, the form has no field: Accept allows the call, and Decline denies it. |
+| Claude Desktop chat | A panel under the tool call, with the tool, its arguments, and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. Tell Claude to continue after it ran. |
+| A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
+
+### Always Allow
+
+Always Allow in the panel, or "Yes, and don't ask again for <tool>" in Claude Code, allows this call and adds the tool to
+`alwaysAllowTools` in your own `ToolSettings.json`. The server makes the file when it does not exist, and keeps your
+comments and other keys. After that, the tool runs with no question, in each client. To be asked again, remove the name
+from the list. The change has an effect at the next call, with no restart.
+
+Always Allow is not offered, and the list has no effect:
+
+- For `inventor_close_documents` with `allowUnsavedChanges`, because that call throws away your unsaved changes.
+- When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
+	exists. Then each write asks.
+
+Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). It does not
+cover a change of a document with your own unsaved changes. That is a separate question.
+
+### Your unsaved changes
+
+`inventor_eval_csharp`, `inventor_run_ilogic` and `inventor_set_parameters` do not change a document with unsaved
+changes that you made in Inventor (not a tool call), because a call that damages them cannot give them back. The add-in
+refuses the call. Then the server asks you, with the document name, and runs the call again when you allow it:
+
+| Client | How |
+| --- | --- |
+| Claude Code | A second question: "Yes", "Yes, and don't ask again for documents with my unsaved changes", and "No". Accept with no answer selected is "Yes". |
+| Claude Desktop chat | After you click Allow, the same panel asks the second question, with Allow, Always Allow and Deny. |
+
+The question is about your unsaved changes, not about the tool. Always Allow sets `alwaysAllowUnsavedChanges` to `true`
+in your own `ToolSettings.json`, and then no tool asks about your unsaved changes. To be asked again, set it to `false`.
+The same settings that turn the "Always allow" list off turn it off.
+
+The model cannot skip the question: while the client can ask, the server drops an `allowUnsavedChanges` that the model
+sends to these three tools. A client that can neither ask nor show a panel gets the refusal of the add-in, and the
+model may pass `allowUnsavedChanges` after you agree in the chat. With `confirmWriteTools` set to `false`, nothing asks,
+and the flag of the model applies.
+
+Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
+call writes the file.
+
+The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
+two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
+the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`. Its token works
+one time and expires after 10 minutes.
+
+### Limits
 
 The read-only tool set is not a sandbox: a read-only tool still runs the server's own snippet in Inventor, and the
-server still answers the dialogs that `Docs/Dialog-Settings.md` permits. See `SECURITY.md`.
+server still answers the dialogs that `Docs/Dialog-Settings.md` permits. The policy locks the settings, not the
+program: in a per-user install the user can replace the server files. See `SECURITY.md`.
 
 ## Units and parameter kinds
 

@@ -29,11 +29,6 @@ internal static class ToolPipeline
 	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release" };
 
 	/// <summary>
-	/// 	The tools that answer a dialog or close documents, which the user confirms when the setting is on.
-	/// </summary>
-	private static readonly HashSet<string> _confirmedTools = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_close_documents", "inventor_stop" };
-
-	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
 	/// </summary>
 	/// <remarks>
@@ -52,6 +47,31 @@ internal static class ToolPipeline
 	/// 	The argument that removes the guard for unsaved changes.
 	/// </summary>
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
+
+	/// <summary>
+	/// 	The tools whose add-in guard refuses a document with unsaved changes that a person made
+	/// 	(<c>unsaved-changes</c>). The server asks the user about such a change, and does not take the flag from the
+	/// 	model. See <see cref="UnsavedChangesAsync"/>.
+	/// </summary>
+	internal static IReadOnlySet<string> GuardedTools { get; } = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"inventor_eval_csharp",
+		"inventor_run_ilogic",
+		"inventor_set_parameters"
+	};
+
+	/// <summary>
+	/// 	The most characters of the arguments in the question of Claude Code. The panel shows more.
+	/// </summary>
+	private const int QuestionArgumentsLimit = 2000;
+
+	private const string AnswerField = "answer";
+
+	private const string AllowAnswer = "allow";
+
+	private const string AlwaysAllowAnswer = "always-allow";
+
+	private const string DenyAnswer = "deny";
 
 	/// <summary>
 	/// 	The JSON options for the parameters and the results of the tools.
@@ -99,7 +119,8 @@ internal static class ToolPipeline
 			.AddSingleton<ApiReferenceService>()
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
-			.AddSingleton(static _ => new StartedInventors());
+			.AddSingleton(static _ => new StartedInventors())
+			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
 
 	/// <summary>
 	/// 	Registers the tools that the settings permit.
@@ -120,6 +141,9 @@ internal static class ToolPipeline
 	public static IMcpServerBuilder WithInventorTools(this IMcpServerBuilder builder, SafetySettings settings)
 	{
 		_ = builder.WithToolsFromAssembly(typeof(InventorTool).Assembly, ResultSerializerOptions);
+
+		// inventor_confirm reads the settings, to ask about unsaved changes after a confirmed write.
+		_ = builder.Services.AddSingleton(settings);
 
 		if (settings.ReadOnlyTools)
 		{
@@ -159,8 +183,9 @@ internal static class ToolPipeline
 	/// 	The limits from the environment.
 	/// </param>
 	/// <param name="finished">
-	/// 	Called after each call with the tool name, the outcome (<c>ok</c>, <c>error</c> or <c>exception</c>), the release
-	/// 	and how the session chose it, for the server log.
+	/// 	Called after each call with the tool name, the outcome (<c>ok</c>, <c>error</c>, <c>exception</c>, or
+	/// 	<c>waiting-for-user</c> for a write call that waits for the panel and did not run), the release and how the
+	/// 	session chose it, for the server log.
 	/// </param>
 	/// <returns>
 	/// 	The same builder.
@@ -168,8 +193,12 @@ internal static class ToolPipeline
 	public static IMcpServerBuilder WithInventorCallFilter(
 		this IMcpServerBuilder builder,
 		SafetySettings settings,
-		Action<string?, string, string, string>? finished = null) =>
-		builder.WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
+		Action<string?, string, string, string>? finished = null)
+	{
+		// One notice through elicitation for each server process, at the first tool call.
+		SettingsNotice notice = new();
+
+		return builder.WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
 		{
 			BridgeClient bridge = context.Services!.GetRequiredService<BridgeClient>();
 			ReleaseSelection selection = context.Services!.GetRequiredService<ReleaseSelection>();
@@ -183,14 +212,31 @@ internal static class ToolPipeline
 			{
 				// The client writes the name. A name that matched no tool is not exported.
 				CallToolResult result = await ServerTelemetry.RunToolCallAsync(
-					async () => settings.ConfirmRiskyCalls && await RefusalAsync(context, cancellationToken).ConfigureAwait(false) is { } refusal
-						? refusal
-						: await next(context, cancellationToken).ConfigureAwait(false),
+					async () =>
+					{
+						TakeUnsavedFlagFromModel(context, settings);
+
+						if (await GateAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } answer)
+							return answer;
+
+						CallToolResult ran = await next(context, cancellationToken).ConfigureAwait(false);
+
+						return await UnsavedChangesAsync(
+							context,
+							settings,
+							ran,
+							async () => await next(context, cancellationToken).ConfigureAwait(false),
+							cancellationToken).ConfigureAwait(false);
+					},
 					context.MatchedPrimitive is null ? null : context.Params?.Name,
 					() => (bridge.ReleaseYear, bridge.ClientName, selection.Source)).ConfigureAwait(false);
 
+				AddSettingsProblems(result, context, settings);
+
 				CallToolResult marked = MarkFailure(result, context.Params?.Name);
-				outcome = marked.IsError is true ? "error" : "ok";
+				outcome = marked.IsError is true
+					? "error"
+					: marked.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true ? "waiting-for-user" : "ok";
 				return marked;
 			}
 			finally
@@ -202,6 +248,7 @@ internal static class ToolPipeline
 					selection.Source);
 			}
 		}));
+	}
 
 	/// <summary>
 	/// 	Sets <c>isError</c> on a result that reports a failure.
@@ -266,55 +313,214 @@ internal static class ToolPipeline
 		|| (payload.TryGetProperty("Succeeded", out JsonElement succeededPascal) && succeededPascal.ValueKind is JsonValueKind.False);
 
 	/// <summary>
-	/// 	Says if the user must confirm a call.
+	/// 	Says if a tool writes: it changes a document, a file or the session in a way that the user must confirm.
 	/// </summary>
-	internal static bool IsRisky(CallToolRequestParams? call) =>
-		call is not null
-		&& (_confirmedTools.Contains(call.Name)
-			|| (call.Arguments is { } arguments
-				&& arguments.TryGetValue(AllowUnsavedChangesArgument, out JsonElement allow)
-				&& allow.ValueKind is JsonValueKind.True));
+	/// <remarks>
+	/// 	Each tool that says <c>Destructive = true</c>. The tool of the panel runs a confirmed call, so it is not one.
+	/// </remarks>
+	internal static bool IsWriteTool(Tool tool) =>
+		tool.Annotations?.DestructiveHint is true && ConfirmationPanel.IsAppOnly(tool.Name) is false;
 
 	/// <summary>
-	/// 	Asks the user to confirm a risky call.
+	/// 	Says if the user must confirm a call: a write tool, or a call that removes the guard for unsaved changes.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The tool of the call, or null when no tool matched.
+	/// </param>
+	/// <param name="call">
+	/// 	The call.
+	/// </param>
+	internal static bool IsWriteCall(Tool? tool, CallToolRequestParams? call) =>
+		tool is not null
+		&& call is not null
+		&& ConfirmationPanel.IsAppOnly(call.Name) is false
+		&& (IsWriteTool(tool) || RemovesUnsavedGuard(call.Arguments));
+
+	/// <summary>
+	/// 	Says if a call removes the guard for unsaved changes. With <c>inventor_close_documents</c>, such a call always
+	/// 	asks, because it throws away the unsaved changes.
+	/// </summary>
+	/// <param name="arguments">
+	/// 	The arguments of the call, or null.
+	/// </param>
+	internal static bool RemovesUnsavedGuard(IDictionary<string, JsonElement>? arguments) =>
+		arguments is not null
+		&& arguments.TryGetValue(AllowUnsavedChangesArgument, out JsonElement allow)
+		&& allow.ValueKind is JsonValueKind.True;
+
+	/// <summary>
+	/// 	Writes the arguments of a call as JSON on one line, cut to a length, for a question in plain text.
+	/// </summary>
+	/// <remarks>
+	/// 	A line break or a quotation mark in an argument stays escaped, so text in an argument cannot look like a line of
+	/// 	the question.
+	/// </remarks>
+	/// <param name="arguments">
+	/// 	The arguments, or null.
+	/// </param>
+	/// <param name="limit">
+	/// 	The most characters to keep.
+	/// </param>
+	internal static string ArgumentsLine(IDictionary<string, JsonElement>? arguments, int limit)
+	{
+		string line = JsonSerializer.Serialize(arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), ResultSerializerOptions);
+
+		return line.Length > limit ? $"{line[..limit]}... ({line.Length - limit} more characters)" : line;
+	}
+
+	/// <summary>
+	/// 	Says if the client can show a form for this request.
+	/// </summary>
+	/// <remarks>
+	/// 	An empty elicitation capability means form mode. A client that declares only URL mode cannot show a form.
+	/// 	The confirmation sends the question with <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
+	/// 	which works on 2025-11-25, so it does not need multi round-trip requests as <c>inventor_start</c> does.
+	/// </remarks>
+	internal static bool CanAskUser(McpServer server) =>
+		server.ClientCapabilities?.Elicitation is { } elicitation
+		&& (elicitation.Form is not null || elicitation.Url is null);
+
+	/// <summary>
+	/// 	Decides what happens before a call runs: the one-time settings notice, the refusal of an app-only tool, and the
+	/// 	confirmation of a write call.
 	/// </summary>
 	/// <returns>
 	/// 	Null when the call can run, or the result to return in its place.
 	/// </returns>
-	private static async ValueTask<CallToolResult?> RefusalAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
+	private static async ValueTask<CallToolResult?> GateAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		SettingsNotice notice,
+		CancellationToken cancellationToken)
 	{
-		if (context.MatchedPrimitive is null || IsRisky(context.Params) is false)
+		if (context.MatchedPrimitive is not McpServerTool tool)
 			return null;
 
-		string tool = context.Params.Name;
-
-		if (context.Server.ClientCapabilities?.Elicitation is null)
+		if (ConfirmationPanel.IsAppOnly(context.Params?.Name) && ConfirmationPanel.ClientShowsPanels(context.Server) is false)
 		{
 			return Refusal(new
 			{
-				error = "confirmation-not-supported",
-				message = $"The user set {SafetySettings.ConfirmVariable}, so the user must confirm this call, but this client cannot show a question. " +
-					"Nothing was done. Tell the user. Do not try another tool to get the same effect."
+				error = "tool-not-available",
+				message = "Only the panel of the server calls this tool. Nothing changed."
 			});
 		}
 
-		ElicitResult answer;
+		bool write = settings.ConfirmWriteTools && IsWriteCall(tool.ProtocolTool, context.Params);
+
+		// A tool that the user answered "Always allow" for runs with no question.
+		if (write && context.Services?.GetService<AlwaysAllowList>() is { } list
+			&& list.Allows(context.Params!.Name, RemovesUnsavedGuard(context.Params.Arguments)))
+		{
+			write = false;
+		}
+
+		// A write call asks anyway, and its question shows the problem.
+		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } denied)
+			return denied;
+
+		return write ? await ConfirmationAsync(context, tool, settings, cancellationToken).ConfigureAwait(false) : null;
+	}
+
+	/// <summary>
+	/// 	Asks the user one time for each server process to read the settings problems, before the first call runs.
+	/// </summary>
+	/// <remarks>
+	/// 	Only a client that can ask shows it (ex. Claude Code). Claude Desktop chat shows the banner of the panel.
+	/// </remarks>
+	private static async ValueTask<CallToolResult?> NoticeAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		SettingsNotice notice,
+		CancellationToken cancellationToken)
+	{
+		if (settings.Problems.Count == 0 || CanAskUser(context.Server) is false || notice.TryClaim() is false)
+			return null;
 
 		try
 		{
-			answer = await context.Server.ElicitAsync(
+			ElicitResult answer = await context.Server.ElicitAsync(
 				new ElicitRequestParams
 				{
-					// Only the tool name and fixed text. An argument can hold any text, so it is not shown as a question.
-					Message = _confirmedTools.Contains(tool)
-						? $"The model wants to call {tool} in Inventor. Allow this call?"
-						: $"The model wants to call {tool} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?",
+					Message = $"Inventor MCP settings problem. {SettingsEffect(settings)} {string.Join(" ", settings.Problems)} Continue with this call?",
 					RequestedSchema = new ElicitRequestParams.RequestSchema
 					{
 						Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
 					}
 				},
 				cancellationToken).ConfigureAwait(false);
+
+			return answer.IsAccepted
+				? null
+				: Refusal(new
+				{
+					error = "denied-by-user",
+					message = "The user did not continue after the settings notice. Nothing was done.",
+					settingsProblems = settings.Problems
+				});
+		}
+		catch (McpException)
+		{
+			// The settingsProblems of the result still tell the model.
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// 	Asks the user to confirm a write call: through elicitation, through the panel, or not at all.
+	/// </summary>
+	/// <returns>
+	/// 	Null when the call can run, or the result to return in its place.
+	/// </returns>
+	private static async ValueTask<CallToolResult?> ConfirmationAsync(
+		RequestContext<CallToolRequestParams> context,
+		McpServerTool tool,
+		SafetySettings settings,
+		CancellationToken cancellationToken)
+	{
+		string name = context.Params.Name;
+
+		if (CanAskUser(context.Server) is false)
+		{
+			if (ConfirmationPanel.ClientShowsPanels(context.Server))
+			{
+				IServiceProvider services = context.Services!;
+				BridgeClient bridge = services.GetRequiredService<BridgeClient>();
+				ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
+
+				string token = services.GetRequiredService<PendingConfirmations>().Add(
+					name,
+					context.Params.Arguments,
+					bridge.ReleaseYear ?? selection.Chosen,
+					selection.ChosenProcessId);
+
+				bool panelCanAlwaysAllow = services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+
+				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, token, settings, panelCanAlwaysAllow);
+			}
+
+			return Refusal(new
+			{
+				error = "confirmation-not-supported",
+				message = $"The settings ask the user before each write tool ({SafetySettings.ConfirmVariable} or confirmWriteTools in {SafetySettings.FileName}), " +
+					"but this client can show neither a question nor a panel. Nothing was done. Tell the user. Do not try another tool to get the same effect."
+			});
+		}
+
+		string? choice;
+		AlwaysAllowList? alwaysAllow = context.Services?.GetService<AlwaysAllowList>();
+		bool canAlwaysAllow = alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+
+		try
+		{
+			string problems = settings.Problems.Count == 0 ? "" : $" Settings problem: {string.Join(" ", settings.Problems)}";
+
+			// The arguments are JSON on one line after a fixed label, so text in an argument cannot look like the question.
+			string question = (IsWriteTool(tool.ProtocolTool)
+				? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
+				: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?")
+				+ $" Arguments from the model (not checked by the server): {ArgumentsLine(context.Params.Arguments, QuestionArgumentsLimit)}";
+
+			choice = await AskAsync(context, question + problems, $"Yes, and don't ask again for {name}", canAlwaysAllow, cancellationToken).ConfigureAwait(false);
 		}
 		catch (McpException)
 		{
@@ -325,14 +531,298 @@ internal static class ToolPipeline
 			});
 		}
 
-		return answer.IsAccepted
-			? null
-			: Refusal(new
-			{
-				error = "declined-by-user",
-				message = "The user did not allow this call. Nothing was done. Do not try another tool to get the same effect."
-			});
+		if (choice is null)
+			return DeniedByUser();
+
+		// The call runs also when the file cannot change: the user allowed it. The next call asks again.
+		if (choice == AlwaysAllowAnswer && canAlwaysAllow)
+			_ = alwaysAllow!.Add(name);
+
+		return null;
 	}
+
+	/// <summary>
+	/// 	Asks the user a question with the answers of the Claude Code permission prompt.
+	/// </summary>
+	/// <remarks>
+	/// 	Accept with no answer selected is "Yes". Decline, Escape and "No" deny.
+	/// </remarks>
+	/// <param name="context">
+	/// 	The context of the call.
+	/// </param>
+	/// <param name="message">
+	/// 	The question.
+	/// </param>
+	/// <param name="alwaysAllowTitle">
+	/// 	The text of the "don't ask again" answer.
+	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to offer the "don't ask again" answer.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the question.
+	/// </param>
+	/// <returns>
+	/// 	<see cref="AllowAnswer"/> or <see cref="AlwaysAllowAnswer"/>, or null when the user denied.
+	/// </returns>
+	/// <exception cref="McpException">
+	/// 	The client did not answer.
+	/// </exception>
+	private static async Task<string?> AskAsync(
+		RequestContext<CallToolRequestParams> context,
+		string message,
+		string alwaysAllowTitle,
+		bool canAlwaysAllow,
+		CancellationToken cancellationToken)
+	{
+		ElicitResult answer = await context.Server.ElicitAsync(
+			new ElicitRequestParams
+			{
+				Message = message,
+				RequestedSchema = AnswerSchema(alwaysAllowTitle, canAlwaysAllow)
+			},
+			cancellationToken).ConfigureAwait(false);
+
+		string choice = answer.Content?.TryGetValue(AnswerField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String
+			? value.GetString() ?? AllowAnswer
+			: AllowAnswer;
+
+		return answer.IsAccepted is false || choice == DenyAnswer ? null : choice;
+	}
+
+	/// <summary>
+	/// 	Drops the <c>allowUnsavedChanges</c> of the model from a call of a guarded tool, when the user can answer.
+	/// </summary>
+	/// <remarks>
+	/// 	The consent to change a document with unsaved changes of a person comes from the user: the server asks when the
+	/// 	add-in refuses (see <see cref="UnsavedChangesAsync"/>). A client that can neither ask nor show a panel keeps the
+	/// 	flag of the model. With the confirmation off, nothing asks and the flag of the model stays.
+	/// </remarks>
+	private static void TakeUnsavedFlagFromModel(RequestContext<CallToolRequestParams> context, SafetySettings settings)
+	{
+		if (context.Params is { Arguments: { } arguments } call
+			&& settings.ConfirmWriteTools
+			&& GuardedTools.Contains(call.Name)
+			&& RemovesUnsavedGuard(arguments)
+			&& (CanAskUser(context.Server) || ConfirmationPanel.ClientShowsPanels(context.Server)))
+		{
+			arguments[AllowUnsavedChangesArgument] = JsonSerializer.SerializeToElement(false);
+		}
+	}
+
+	/// <summary>
+	/// 	Asks the user when the add-in refused a call of a guarded tool because the document has unsaved changes that a
+	/// 	person made, and runs the call again with <c>allowUnsavedChanges</c> when the user allows it.
+	/// </summary>
+	/// <remarks>
+	/// 	The question is about the document, not the tool: "Always allow" sets
+	/// 	<see cref="SafetySettings.AlwaysAllowUnsavedChangesKey"/>, which applies to each tool. A client that shows panels
+	/// 	gets a panel of the kind <see cref="PendingConfirmations.UnsavedChangesKind"/>. A client that can do neither gets
+	/// 	the refusal of the add-in.
+	/// </remarks>
+	/// <param name="context">
+	/// 	The context of the call. Its arguments get <c>allowUnsavedChanges</c> when the call can run again.
+	/// </param>
+	/// <param name="settings">
+	/// 	The safety settings.
+	/// </param>
+	/// <param name="result">
+	/// 	The result of the call.
+	/// </param>
+	/// <param name="runAgain">
+	/// 	Runs the call again with the arguments of the context.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the question.
+	/// </param>
+	/// <returns>
+	/// 	The result to return.
+	/// </returns>
+	internal static async Task<CallToolResult> UnsavedChangesAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		CallToolResult result,
+		Func<Task<CallToolResult>> runAgain,
+		CancellationToken cancellationToken)
+	{
+		if (context.Params is not { } call
+			|| settings.ConfirmWriteTools is false
+			|| GuardedTools.Contains(call.Name) is false
+			|| RemovesUnsavedGuard(call.Arguments)
+			|| ErrorOf(result) is not { Code: Contracts.BridgeErrorCodes.UnsavedChanges } refusal)
+		{
+			return result;
+		}
+
+		AlwaysAllowList? list = context.Services?.GetService<AlwaysAllowList>();
+		bool canAlwaysAllow = list?.CanAllowUnsavedChanges is true;
+		string document = DocumentOf(refusal.Message);
+
+		call.Arguments ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+		call.Arguments[AllowUnsavedChangesArgument] = JsonSerializer.SerializeToElement(true);
+
+		if (list?.AllowsUnsavedChanges() is true)
+			return await runAgain().ConfigureAwait(false);
+
+		if (CanAskUser(context.Server))
+		{
+			string? choice;
+
+			try
+			{
+				choice = await AskAsync(
+					context,
+					$"{document} has unsaved changes that you made in Inventor, not the model. If the call {call.Name} damages them, " +
+					"they cannot be recovered. Save the document to keep them safe. Allow the call to change it anyway?",
+					"Yes, and don't ask again for documents with my unsaved changes",
+					canAlwaysAllow,
+					cancellationToken).ConfigureAwait(false);
+			}
+			catch (McpException)
+			{
+				return result;
+			}
+
+			if (choice is null)
+				return UnsavedChangesDenied(document);
+
+			// The call runs also when the file cannot change: the user allowed it. The next call asks again.
+			if (choice == AlwaysAllowAnswer && canAlwaysAllow)
+				_ = list!.AllowUnsavedChanges();
+
+			return await runAgain().ConfigureAwait(false);
+		}
+
+		if (ConfirmationPanel.ClientShowsPanels(context.Server) && context.Services is { } services)
+		{
+			BridgeClient bridge = services.GetRequiredService<BridgeClient>();
+			ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
+
+			string token = services.GetRequiredService<PendingConfirmations>().Add(
+				call.Name,
+				call.Arguments,
+				bridge.ReleaseYear ?? selection.Chosen,
+				selection.ChosenProcessId,
+				PendingConfirmations.UnsavedChangesKind);
+
+			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, token, settings, canAlwaysAllow, document);
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// 	The <c>error</c> and <c>message</c> of a result that reports a failure, or null.
+	/// </summary>
+	private static (string Code, string Message)? ErrorOf(CallToolResult result)
+	{
+		foreach (ContentBlock block in result.Content)
+		{
+			if (block is not TextContentBlock { Text: { } text } || text.StartsWith('{') is false)
+				continue;
+
+			try
+			{
+				using JsonDocument parsed = JsonDocument.Parse(text);
+
+				if (parsed.RootElement.TryGetProperty("error", out JsonElement error) && error.ValueKind is JsonValueKind.String)
+				{
+					string message = parsed.RootElement.TryGetProperty("message", out JsonElement value) && value.ValueKind is JsonValueKind.String
+						? value.GetString() ?? ""
+						: "";
+
+					return (error.GetString() ?? "", message);
+				}
+			}
+			catch (JsonException)
+			{
+				// Text that only looks like JSON is not a failure.
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// 	The name of the document in the refusal of the add-in, which starts with the name in quotation marks.
+	/// </summary>
+	private static string DocumentOf(string message) =>
+		message.StartsWith('\'') && message.IndexOf('\'', 1) is int end and > 1 ? message[1..end] : "The document";
+
+	private static CallToolResult UnsavedChangesDenied(string document) => Refusal(new
+	{
+		error = "denied-by-user",
+		message = $"The user did not allow the call to change {document}, which has unsaved changes that the user made. Nothing was done. " +
+			$"Ask the user to save {document}, then try again. Do not try another tool to get the same effect."
+	});
+
+	/// <summary>
+	/// 	The answers of the question in Claude Code, with the words of the Claude Code permission prompt.
+	/// </summary>
+	/// <remarks>
+	/// 	The client adds its own Accept and Decline buttons to each form. When "don't ask again" is not possible, the form
+	/// 	has no field, so one click answers. A field with only "Yes" and "No" asks the same thing two times.
+	/// </remarks>
+	private static ElicitRequestParams.RequestSchema AnswerSchema(string alwaysAllowTitle, bool canAlwaysAllow)
+	{
+		if (canAlwaysAllow is false)
+			return new ElicitRequestParams.RequestSchema { Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal) };
+
+		List<ElicitRequestParams.EnumSchemaOption> options = [new() { Const = AllowAnswer, Title = "Yes" }];
+
+		options.Add(new() { Const = AlwaysAllowAnswer, Title = alwaysAllowTitle });
+		options.Add(new() { Const = DenyAnswer, Title = "No" });
+
+		return new ElicitRequestParams.RequestSchema
+		{
+			Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
+			{
+				[AnswerField] = new ElicitRequestParams.TitledSingleSelectEnumSchema
+				{
+					Title = "Allow this call?",
+					OneOf = options,
+					Default = AllowAnswer
+				}
+			},
+			Required = [AnswerField]
+		};
+	}
+
+	private static CallToolResult DeniedByUser() => Refusal(new
+	{
+		error = "denied-by-user",
+		message = "The user denied this call. Nothing was done. Do not try another tool to get the same effect."
+	});
+
+	/// <summary>
+	/// 	Adds the settings problems to a result while they exist, for the model and for the notice panel.
+	/// </summary>
+	private static void AddSettingsProblems(CallToolResult result, RequestContext<CallToolRequestParams> context, SafetySettings settings)
+	{
+		if (settings.Problems.Count == 0 || context.MatchedPrimitive is null || ConfirmationPanel.IsAppOnly(context.Params?.Name))
+			return;
+
+		result.Content.Add(new TextContentBlock
+		{
+			Text = JsonSerializer.Serialize(
+				new
+				{
+					settingsProblems = settings.Problems,
+					message = $"Tell the user about these settings problems. {SettingsEffect(settings)}"
+				},
+				ResultSerializerOptions)
+		});
+
+		// A waiting write already has the panel and the banner.
+		if (result.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is not true)
+			ConfirmationPanel.AddNotice(result, settings);
+	}
+
+	private static string SettingsEffect(SafetySettings settings) => settings.PolicyProblem
+		? "The server offers only the read-only tools and asks before each write. Only the IT department can fix a policy."
+		: settings.LocalFileProblem
+			? $"The server ignores the wrong values and asks before each write tool. Fix {SafetySettings.LocalFilePath}, then restart Claude."
+			: "The server ignores the wrong values and asks before each write tool. Fix the variable in the client entry, then restart Claude.";
 
 	private static CallToolResult Refusal(object payload) => new()
 	{
@@ -346,5 +836,18 @@ internal static class ToolPipeline
 		options.MakeReadOnly();
 
 		return options;
+	}
+
+	/// <summary>
+	/// 	The one-time settings notice of a server process.
+	/// </summary>
+	private sealed class SettingsNotice
+	{
+		private int _shown;
+
+		/// <summary>
+		/// 	True for the first caller only.
+		/// </summary>
+		public bool TryClaim() => Interlocked.Exchange(ref _shown, 1) == 0;
 	}
 }

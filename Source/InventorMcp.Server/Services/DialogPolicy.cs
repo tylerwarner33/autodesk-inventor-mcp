@@ -16,16 +16,6 @@ namespace InventorMcp.Server.Services;
 internal static partial class DialogPolicy
 {
 	/// <summary>
-	/// 	The environment variable that turns the automatic close off with the value <c>false</c>.
-	/// </summary>
-	public const string AutoCloseVariable = "INVENTORMCP_AUTOCLOSE_DIALOGS";
-
-	/// <summary>
-	/// 	The environment variable that lets the server click OK on the migration dialog, with the value <c>true</c>.
-	/// </summary>
-	public const string AcceptMigrationVariable = "INVENTORMCP_ACCEPT_MIGRATION_DIALOG";
-
-	/// <summary>
 	/// 	The iLogic error dialog, after a rule throws.
 	/// </summary>
 	public const string ILogicErrorType = "iLogicError";

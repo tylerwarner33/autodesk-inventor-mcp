@@ -1,0 +1,5 @@
+/* The viewer page uses panel.css, plus these rules. The viewer GUI has its own style sheet from the Autodesk CDN. */
+.note { margin: 0 0 10px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); }
+
+/* The viewer fills its container, which must have a position and a height. */
+#viewer { position: relative; height: 480px; border-radius: 6px; overflow: hidden; }

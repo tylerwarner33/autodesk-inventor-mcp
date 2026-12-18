@@ -28,7 +28,7 @@ internal static class TestDialogSettings
 	/// 	The settings.
 	/// </returns>
 	public static DialogSettings WithUserFile(string userText) =>
-		DialogSettings.Create(_defaultText.Value, userText, autoCloseValue: null, acceptMigrationValue: null);
+		DialogSettings.Create(_defaultText.Value, userText);
 
 	private static string ReadDefaultText()
 	{

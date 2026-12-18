@@ -1,0 +1,309 @@
+// The MCP App panel of the Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
+// All data comes from the tool result and goes into the page through textContent, never as HTML.
+// The keys and the tool names must match McpTools/ConfirmationPanel.cs in the server.
+
+import {
+	App,
+	applyDocumentTheme,
+	applyHostFonts,
+	applyHostStyleVariables,
+	type McpUiHostContext,
+	type McpUiToolResultNotification,
+} from "@modelcontextprotocol/ext-apps";
+
+type ToolResult = McpUiToolResultNotification["params"];
+
+/** The call that waits for the user's answer, from the result `_meta` of the write call. */
+interface Confirmation {
+	token: string;
+	tool: string;
+	title: string | null;
+	arguments: string;
+	canAlwaysAllow: boolean;
+	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
+	kind: "write" | "unsaved-changes";
+	document: string | null;
+}
+
+/** The settings problems, from the result `_meta` of any call while a problem exists. */
+interface SettingsNotice {
+	problems: string[];
+	file: string;
+	canOpenFile: boolean;
+	policy: boolean;
+}
+
+const ConfirmationKey = "inventormcp/confirmation";
+const AlwaysAllowKey = "inventormcp/always-allow";
+const SettingsKey = "inventormcp/settings";
+const ConfirmTool = "inventor_confirm";
+const OpenSettingsTool = "inventor_open_settings";
+
+/** The most characters of a result that the panel shows. */
+const ResultLimit = 4000;
+
+/** The most characters of a result that go to the context of the model. */
+const ModelContextLimit = 2000;
+
+function element<T extends HTMLElement>(id: string): T {
+	const found = document.getElementById(id);
+
+	if (found === null) {
+		throw new Error(`The panel has no element '${id}'.`);
+	}
+
+	return found as T;
+}
+
+const page = {
+	title: element("title"),
+	settings: element("settings"),
+	settingsEffect: element("settings-effect"),
+	problems: element<HTMLUListElement>("problems"),
+	fix: element("fix"),
+	openFile: element<HTMLButtonElement>("open-file"),
+	confirm: element("confirm"),
+	tool: element("tool"),
+	toolTitle: element("tool-title"),
+	questionWrite: element("question-write"),
+	questionUnsaved: element("question-unsaved"),
+	document: element("document"),
+	unsavedTool: element("unsaved-tool"),
+	arguments: element("arguments"),
+	allow: element<HTMLButtonElement>("allow"),
+	alwaysAllow: element<HTMLButtonElement>("always-allow"),
+	deny: element<HTMLButtonElement>("deny"),
+	result: element("result"),
+	status: element("status"),
+};
+
+const showStatus = (text: string): void => {
+	page.status.textContent = text;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+function readConfirmation(value: unknown): Confirmation | null {
+	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.tool !== "string") {
+		return null;
+	}
+
+	return {
+		token: value.token,
+		tool: value.tool,
+		title: typeof value.title === "string" ? value.title : null,
+		arguments: typeof value.arguments === "string" ? value.arguments : "{}",
+		canAlwaysAllow: value.canAlwaysAllow === true,
+		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
+		document: typeof value.document === "string" ? value.document : null,
+	};
+}
+
+function readSettings(value: unknown): SettingsNotice | null {
+	if (isRecord(value) === false || Array.isArray(value.problems) === false) {
+		return null;
+	}
+
+	const problems = value.problems.filter((problem): problem is string => typeof problem === "string");
+
+	return problems.length === 0
+		? null
+		: {
+			problems,
+			file: typeof value.file === "string" ? value.file : "",
+			canOpenFile: value.canOpenFile === true,
+			policy: value.policy === true,
+		};
+}
+
+function firstText(result: ToolResult): string {
+	for (const block of result.content ?? []) {
+		if (block.type === "text") {
+			return block.text;
+		}
+	}
+
+	return "";
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : JSON.stringify(error);
+}
+
+function applyHostContext(context: McpUiHostContext | undefined): void {
+	if (context?.theme !== undefined) {
+		applyDocumentTheme(context.theme);
+	}
+
+	if (context?.styles?.variables !== undefined) {
+		applyHostStyleVariables(context.styles.variables);
+	}
+
+	if (context?.styles?.css?.fonts !== undefined) {
+		applyHostFonts(context.styles.css.fonts);
+	}
+}
+
+function showSettings(settings: SettingsNotice): void {
+	page.settings.hidden = false;
+
+	page.settingsEffect.textContent = settings.policy
+		? "The server offers only the read-only tools and asks before each write."
+		: "The server ignores the wrong values and asks before each write tool until you fix them.";
+
+	page.problems.replaceChildren(...settings.problems.map((problem) => {
+		const item = document.createElement("li");
+		item.textContent = problem;
+		return item;
+	}));
+
+	page.fix.textContent = settings.policy
+		? "Only your IT department can change a policy. Contact your IT department."
+		: settings.canOpenFile
+			? `File: ${settings.file}. After you save the file, restart Claude.`
+			: "Correct the variable in the client entry of the server, then restart Claude.";
+
+	page.openFile.hidden = settings.canOpenFile === false;
+}
+
+function showConfirmation(confirmation: Confirmation): void {
+	const unsaved = confirmation.kind === "unsaved-changes";
+
+	page.title.textContent = unsaved ? "Inventor MCP · Your unsaved changes" : "Inventor MCP · Confirm a change";
+	page.confirm.hidden = false;
+	page.questionWrite.hidden = unsaved;
+	page.questionUnsaved.hidden = unsaved === false;
+	page.tool.textContent = confirmation.tool;
+	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
+	page.document.textContent = confirmation.document ?? "The document";
+	page.unsavedTool.textContent = confirmation.tool;
+	page.alwaysAllow.title = unsaved
+		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
+		: `Do not ask again before ${confirmation.tool}.`;
+	page.arguments.textContent = confirmation.arguments;
+	page.allow.disabled = false;
+	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
+	page.alwaysAllow.disabled = false;
+	page.deny.disabled = false;
+	showStatus("Nothing changes until you answer.");
+}
+
+const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
+
+let token: string | null = null;
+let toolName = "";
+let kind: Confirmation["kind"] = "write";
+
+type Answer = "allow" | "always-allow" | "deny";
+
+/** The status after the call ran, with the result of "Always Allow" when the user chose it. */
+function doneText(choice: Answer, meta: Record<string, unknown>): string {
+	if (choice !== "always-allow") {
+		return "Done. Tell Claude to continue.";
+	}
+
+	const saved = meta[AlwaysAllowKey];
+
+	const what = kind === "unsaved-changes" ? "a call changes a document with your unsaved changes" : toolName;
+
+	return isRecord(saved) && saved.saved === true
+		? `Done. Inventor MCP no longer asks before ${what}. Tell Claude to continue.`
+		: `Done, but Always Allow was not saved: ${isRecord(saved) && typeof saved.message === "string" ? saved.message : "no answer from the server."} Tell Claude to continue.`;
+}
+
+async function answer(choice: Answer): Promise<void> {
+	if (token === null) {
+		return;
+	}
+
+	page.allow.disabled = true;
+	page.alwaysAllow.disabled = true;
+	page.deny.disabled = true;
+	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
+
+	try {
+		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, answer: choice } });
+		const text = firstText(result);
+		const next = readConfirmation(result._meta?.[ConfirmationKey]);
+
+		// The call found unsaved changes that the user made, so the server asks a second question.
+		if (next !== null) {
+			token = next.token;
+			toolName = next.tool;
+			kind = next.kind;
+			showConfirmation(next);
+			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+			return;
+		}
+
+		showStatus(result.isError === true
+			? "The call did not run, or it failed. Tell Claude."
+			: choice === "deny" ? "Denied. Nothing was changed." : doneText(choice, result._meta ?? {}));
+
+		if (text !== "") {
+			page.result.hidden = false;
+			page.result.textContent = text.length > ResultLimit ? `${text.slice(0, ResultLimit)}...` : text;
+		}
+
+		// The model does not see a panel. A host that supports it adds this to the context of the model.
+		app.updateModelContext({
+			content: [{ type: "text", text: `The user answered ${choice} in the confirmation panel. Result: ${text.slice(0, ModelContextLimit)}` }],
+		}).catch(() => {
+			// The host has no model context. The panel already shows the result.
+		});
+	} catch (error) {
+		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	}
+}
+
+page.allow.addEventListener("click", () => void answer("allow"));
+page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
+page.deny.addEventListener("click", () => void answer("deny"));
+
+// The server opens only its own settings file. The panel sends no path.
+page.openFile.addEventListener("click", () => void (async () => {
+	page.openFile.disabled = true;
+
+	try {
+		const result = await app.callServerTool({ name: OpenSettingsTool, arguments: {} });
+		showStatus(firstText(result) || "Opened.");
+	} catch (error) {
+		showStatus(`The file could not be opened: ${errorText(error)}`);
+	} finally {
+		page.openFile.disabled = false;
+	}
+})());
+
+// The handlers are set before connect, because the host can send the result as soon as the handshake ends.
+app.ontoolresult = (result) => {
+	const meta: Record<string, unknown> = result._meta ?? {};
+	const settings = readSettings(meta[SettingsKey]);
+	const confirmation = readConfirmation(meta[ConfirmationKey]);
+
+	if (settings !== null) {
+		showSettings(settings);
+	}
+
+	if (confirmation !== null) {
+		token = confirmation.token;
+		toolName = confirmation.tool;
+		kind = confirmation.kind;
+		showConfirmation(confirmation);
+		return;
+	}
+
+	page.title.textContent = "Inventor MCP · Settings";
+	showStatus(settings === null ? "No settings problems." : "The call ran. Fix the settings to stop this notice.");
+};
+
+app.onhostcontextchanged = (context) => applyHostContext(context);
+
+applyDocumentTheme(window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+// autoResize (on by default) reports the height each time the content changes, so the host shows no scroll bar.
+app.connect()
+	.then(() => {
+		applyHostContext(app.getHostContext());
+		showStatus("Waiting for the call...");
+	})
+	.catch((error: unknown) => showStatus(`The panel could not connect to the host: ${errorText(error)}`));

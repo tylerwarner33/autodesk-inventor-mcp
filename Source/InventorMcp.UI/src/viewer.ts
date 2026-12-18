@@ -1,0 +1,335 @@
+// The model viewer of the Inventor MCP server: a part or an assembly in the Autodesk Viewer v8.
+// inventor_view shows this page with the document. Nothing is exported or loaded until the user clicks Load.
+// All data goes into the page through textContent, never as HTML.
+// The keys and the tool names must match McpTools/ModelViewer.cs in the server.
+
+import {
+	App,
+	applyDocumentTheme,
+	applyHostFonts,
+	applyHostStyleVariables,
+	type McpUiHostContext,
+} from "@modelcontextprotocol/ext-apps";
+
+import { connectFiles, loadViewer, modelUrl, type GuiViewer } from "./aps";
+
+/** The document to show, from the result `_meta` of inventor_view. */
+interface ViewRequest {
+	document: string;
+	documentName: string;
+	type: string;
+	components: number | null;
+	referencedFiles: number;
+}
+
+/** The result of inventor_view_export. */
+interface ExportResult {
+	exportId: string;
+	entry: string;
+	files: number;
+	bytes: number;
+	exportMilliseconds: number;
+	/** The time of the export, as an ISO 8601 text. */
+	exportedAt: string;
+	/** True when the model did not change after the earlier export, and the server sent that export. */
+	reused: boolean;
+}
+
+const ViewerKey = "inventormcp/viewer";
+const ExportTool = "inventor_view_export";
+const FileTool = "inventor_view_file";
+
+function element<T extends HTMLElement>(id: string): T {
+	const found = document.getElementById(id);
+
+	if (found === null) {
+		throw new Error(`The viewer page has no element '${id}'.`);
+	}
+
+	return found as T;
+}
+
+const page = {
+	request: element("request"),
+	document: element("document"),
+	facts: element("facts"),
+	load: element<HTMLButtonElement>("load"),
+	cancel: element<HTMLButtonElement>("cancel"),
+	viewer: element("viewer"),
+	status: element("status"),
+};
+
+function showStatus(text: string): void {
+	page.status.textContent = text;
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null;
+}
+
+function readRequest(value: unknown): ViewRequest | null {
+	return isRecord(value) && typeof value.document === "string" && typeof value.documentName === "string" && typeof value.type === "string"
+		? {
+			document: value.document,
+			documentName: value.documentName,
+			type: value.type,
+			components: typeof value.components === "number" ? value.components : null,
+			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : 0,
+		}
+		: null;
+}
+
+/** The text of the first text block of a tool result, or "". */
+function firstText(result: { content?: unknown }): string {
+	const block = Array.isArray(result.content) ? (result.content as unknown[])[0] : undefined;
+
+	return isRecord(block) && block.type === "text" && typeof block.text === "string" ? block.text : "";
+}
+
+/** A failed tool call: the error code and the message of its result. The message is written for the model. */
+class ToolFailure extends Error {
+	constructor(readonly code: string, message: string) {
+		super(message);
+	}
+}
+
+/** The failure of a tool result: the "error" and "message" of its JSON, or its text. */
+function failure(result: { content?: unknown }): ToolFailure {
+	const text = firstText(result);
+
+	try {
+		const json: unknown = JSON.parse(text);
+
+		if (isRecord(json) && typeof json.message === "string") {
+			return new ToolFailure(typeof json.error === "string" ? json.error : "", json.message);
+		}
+	} catch {
+		// The text is not JSON. It is the message.
+	}
+
+	return new ToolFailure("", text || "No message from the server.");
+}
+
+/**
+ * The text for the user of a failed Load. The message of a tool result tells the model what to do (ex. "call
+ * inventor_start"), which a person in the panel cannot do, so each known code gets the next step for the user.
+ */
+function failureForUser(error: unknown): string {
+	if (error instanceof ToolFailure === false) {
+		return `The model could not load: ${errorText(error)}`;
+	}
+
+	const retry = "Then click Load again.";
+
+	switch (error.code) {
+		case "inventor-not-running":
+		case "release-required":
+		case "instance-required":
+		case "addin-not-deployed":
+			return `The export needs Inventor, and the Inventor release that this chat uses is not running. Start it, or ask Claude to start it. ${retry}`;
+		case "inventor-starting-or-no-bridge":
+			return `Inventor is still starting. Wait until it is ready. ${retry}`;
+		case "blocked-by-dialog":
+			return `A dialog in Inventor blocks the export. Close it in Inventor. ${retry}`;
+		case "inventor-busy":
+			return `Inventor is busy. Wait until it is free. ${retry}`;
+		case "not-found":
+		case "no-active-document":
+			return `Inventor cannot find the model. Open it in Inventor, or ask Claude to show the model again. ${retry}`;
+		default:
+			return `The model could not load: ${error.message}`;
+	}
+}
+
+/** The time of an export for the status: the time of day, with the date when the export is from another day. */
+function exportTime(isoText: string): string {
+	const time = new Date(isoText);
+	const sameDay = time.toDateString() === new Date().toDateString();
+
+	return sameDay
+		? time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+		: time.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function sizeText(bytes: number): string {
+	return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
+	const binary = atob(text);
+	const bytes = new Uint8Array(binary.length);
+
+	for (let index = 0; index < binary.length; index++) {
+		bytes[index] = binary.charCodeAt(index);
+	}
+
+	return bytes;
+}
+
+const app = new App({ name: "inventor-mcp-viewer", version: "1.0.0" });
+
+let request: ViewRequest | null = null;
+let viewer: GuiViewer | null = null;
+
+/** The viewer has two parts to theme: its GUI (a class on its container) and the 3D canvas, which is not CSS. */
+function applyViewerTheme(): void {
+	if (viewer === null) {
+		return;
+	}
+
+	viewer.setTheme(document.documentElement.dataset.theme === "dark" ? "dark-theme" : "light-theme");
+
+	// The browser resolves any form of the host color (ex. light-dark()) to rgb(), the only form the viewer takes.
+	const [red = 255, green = 255, blue = 255] = (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+	viewer.setBackgroundColor(red, green, blue, red, green, blue);
+}
+
+function applyHostContext(context: McpUiHostContext | undefined): void {
+	if (context?.theme !== undefined) {
+		applyDocumentTheme(context.theme);
+	}
+
+	if (context?.styles?.variables !== undefined) {
+		applyHostStyleVariables(context.styles.variables);
+	}
+
+	if (context?.styles?.css?.fonts !== undefined) {
+		applyHostFonts(context.styles.css.fonts);
+	}
+
+	applyViewerTheme();
+}
+
+async function readFile(exportId: string, path: string): Promise<Uint8Array<ArrayBuffer>> {
+	const result = await app.callServerTool({ name: FileTool, arguments: { exportId, path } });
+
+	if (result.isError === true) {
+		throw failure(result);
+	}
+
+	return base64ToBytes(firstText(result));
+}
+
+async function exportModel(documentName: string): Promise<ExportResult> {
+	const result = await app.callServerTool({ name: ExportTool, arguments: { documentName } });
+
+	if (result.isError === true) {
+		throw failure(result);
+	}
+
+	const json: unknown = JSON.parse(firstText(result));
+
+	if (isRecord(json) && typeof json.exportId === "string" && typeof json.entry === "string") {
+		return {
+			exportId: json.exportId,
+			entry: json.entry,
+			files: typeof json.files === "number" ? json.files : 0,
+			bytes: typeof json.bytes === "number" ? json.bytes : 0,
+			exportMilliseconds: typeof json.exportMilliseconds === "number" ? json.exportMilliseconds : 0,
+			exportedAt: typeof json.exportedAt === "string" ? json.exportedAt : "",
+			reused: json.reused === true,
+		};
+	}
+
+	throw new Error("The export gave no model.");
+}
+
+async function load(): Promise<void> {
+	if (request === null) {
+		return;
+	}
+
+	const shown = request;
+	const started = performance.now();
+	page.load.disabled = true;
+	page.cancel.disabled = true;
+
+	try {
+		showStatus(`Exporting ${shown.document} in Inventor...`);
+		const exported = await exportModel(shown.documentName);
+
+		showStatus(`Loading the Autodesk Viewer (${exported.files} files, ${sizeText(exported.bytes)})...`);
+		const viewing = await loadViewer();
+		connectFiles(viewing, (path) => readFile(exported.exportId, path));
+		await viewing.Initializer({ env: "Local", useCredentials: false, optOutTrackingByDefault: true, renderer: "webgpu" });
+
+		page.request.hidden = true;
+		page.viewer.hidden = false;
+		viewer = new viewing.GuiViewer3D(page.viewer, { theme: document.documentElement.dataset.theme === "dark" ? "dark-theme" : "light-theme" });
+		viewer.start();
+
+		// Loading a model applies its light preset, which sets the background, so the theme is applied again after it.
+		viewer.addEventListener(viewing.GEOMETRY_LOADED_EVENT, () => {
+			applyViewerTheme();
+			const loaded = `${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+			showStatus(exported.reused ? `${loaded} No changes since the export from ${exportTime(exported.exportedAt)}.` : loaded);
+			app.updateModelContext({
+				content: [{
+					type: "text",
+					text: exported.reused
+						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
+						: `The user loaded ${shown.document} in the viewer panel.`,
+				}],
+			}).catch(() => {
+				// The host has no model context. The panel shows the model.
+			});
+		});
+
+		viewer.loadModel(modelUrl(exported.entry), {}, () => showStatus(`Loading ${shown.document}...`), (code, message) =>
+			showStatus(`The viewer could not load the model (${code}): ${message}`));
+	} catch (error) {
+		showStatus(failureForUser(error));
+		page.load.disabled = viewer !== null;
+		page.cancel.disabled = viewer !== null;
+	}
+}
+
+page.load.addEventListener("click", () => void load());
+
+// Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
+page.cancel.addEventListener("click", () => {
+	page.load.disabled = true;
+	page.cancel.disabled = true;
+	showStatus("Canceled. Nothing was exported or loaded.");
+	app.updateModelContext({
+		content: [{ type: "text", text: `The user canceled the viewer for ${request?.document ?? "the model"}. Nothing was exported.` }],
+	}).catch(() => {
+		// The host has no model context. The panel shows that the user canceled.
+	});
+});
+
+// The handlers are set before connect, because the host can send the result as soon as the handshake ends.
+app.ontoolresult = (result) => {
+	const meta: Record<string, unknown> = result._meta ?? {};
+	request = readRequest(meta[ViewerKey]);
+
+	if (request === null) {
+		showStatus(result.isError === true ? failure(result).message : "No model to show.");
+		return;
+	}
+
+	page.document.textContent = request.document;
+	page.facts.textContent = request.type === "assembly"
+		? `Assembly, ${request.components ?? 0} components, ${request.referencedFiles} referenced files.`
+		: "Part.";
+	page.request.hidden = false;
+	page.load.disabled = false;
+	page.cancel.disabled = false;
+	showStatus("Nothing loads until you click Load.");
+};
+
+app.onhostcontextchanged = (context) => applyHostContext(context);
+
+applyDocumentTheme(window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+// autoResize (on by default) reports the height each time the content changes, so the host shows no scroll bar.
+app.connect()
+	.then(() => {
+		applyHostContext(app.getHostContext());
+		showStatus("Waiting for the call...");
+	})
+	.catch((error: unknown) => showStatus(`The viewer could not connect to the host: ${errorText(error)}`));

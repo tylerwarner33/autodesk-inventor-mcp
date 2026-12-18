@@ -42,7 +42,7 @@ agents that work on this repository.
 
 ## Quick start
 
-Requirements: the .NET 10 SDK, and Autodesk Inventor 2025, 2026 or 2027 to run. Inventor is not needed to build.
+Requirements: the .NET 10 SDK, Node.js 22.12 or later (the build type checks and builds the panel in `Source/InventorMcp.UI`), and Autodesk Inventor 2025, 2026 or 2027 to run. Inventor is not needed to build.
 
 **1. Build, and install the add-in** for each Inventor release that you use:
 
