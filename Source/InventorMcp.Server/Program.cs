@@ -111,6 +111,20 @@ InventorTool.ResultLogger = host.Services.GetRequiredService<ILoggerFactory>().C
 BridgeClient connection = host.Services.GetRequiredService<BridgeClient>();
 ServerTelemetry.ConnectionState = () => (connection.IsConnected, connection.ReleaseYear);
 
+// The viewer exports clean up at each server start, so they do not stay on disk when the user does not use the viewer.
+TimeProvider time = host.Services.GetRequiredService<TimeProvider>();
+_ = Task.Run(() =>
+{
+	try
+	{
+		ViewerExports.DeleteOld(time.GetUtcNow());
+	}
+	catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+	{
+		Log.Warning(exception, "The server could not delete the old viewer exports. The next export deletes them.");
+	}
+});
+
 await host.RunAsync();
 
 static string ReadServerInstructions()

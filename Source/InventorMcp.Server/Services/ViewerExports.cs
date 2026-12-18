@@ -1,19 +1,27 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace InventorMcp.Server.Services;
 
 /// <summary>
-/// 	The SVF exports of the model viewer: one folder for each export, under <c>%LOCALAPPDATA%\InventorMcp\Viewer</c>.
+/// 	The SVF exports of the model viewer: one folder for each model, under <c>%LOCALAPPDATA%\InventorMcp\Viewer</c>.
 /// </summary>
 /// <remarks>
-/// 	The export tool writes a folder, and the file tool reads from it. Claude Desktop can send the two calls to two
-/// 	server processes, so the export is found again from its folder name, with no state in memory.
-/// 	See <c>Docs/Tools.md</c>, "See a model in the viewer".
+/// 	<para>
+/// 		The export tool writes a folder, and the file tool reads from it. Claude Desktop can send the two calls to two
+/// 		server processes, so the export is found again from its folder name, with no state in memory.
+/// 	</para>
+/// 	<para>
+/// 		The folder name comes from the document name, so a new export of a model replaces the earlier one, and the
+/// 		folder keeps only the files that the viewer reads. The server start and each export delete the folders older
+/// 		than <see cref="Lifetime"/>. See <c>Docs/Tools.md</c>, "See a model in the viewer".
+/// 	</para>
 /// </remarks>
 internal static partial class ViewerExports
 {
 	/// <summary>
-	/// 	The time that an export stays on disk. Each new export deletes the older ones.
+	/// 	The time that an export stays on disk.
 	/// </summary>
 	public static readonly TimeSpan Lifetime = TimeSpan.FromDays(1);
 
@@ -31,20 +39,117 @@ internal static partial class ViewerExports
 		"Viewer");
 
 	/// <summary>
-	/// 	Makes the name and the folder of a new export.
+	/// 	Finds the export ID of a model: the same document name always gives the same ID.
 	/// </summary>
+	/// <param name="documentName">
+	/// 	The full document name of the model.
+	/// </param>
 	/// <returns>
-	/// 	The export ID and its folder, which does not exist yet.
+	/// 	32 lowercase hexadecimal characters.
 	/// </returns>
-	public static (string ExportId, string Folder) NewExport()
-	{
-		string exportId = Guid.NewGuid().ToString("N");
+	public static string ExportIdFor(string documentName) =>
+		Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(documentName.ToUpperInvariant())))[..32];
 
-		return (exportId, Path.Combine(Root, exportId));
+	/// <summary>
+	/// 	Finds the folder that the translator writes to. The export moves the model from it to the export folder only
+	/// 	when the translator succeeds, so a failed export keeps the earlier one.
+	/// </summary>
+	/// <param name="exportId">
+	/// 	The export ID from <see cref="ExportIdFor"/>.
+	/// </param>
+	/// <returns>
+	/// 	The folder, which does not exist.
+	/// </returns>
+	public static string NewWorkFolder(string exportId)
+	{
+		string folder = Path.Combine(Root, exportId + ".new");
+
+		if (Directory.Exists(folder))
+			Directory.Delete(folder, recursive: true);
+
+		return folder;
 	}
 
 	/// <summary>
-	/// 	Deletes the exports that are older than <see cref="Lifetime"/>.
+	/// 	Replaces the export of a model with the model in a work folder, and keeps only the files that the viewer reads.
+	/// </summary>
+	/// <param name="exportId">
+	/// 	The export ID from <see cref="ExportIdFor"/>.
+	/// </param>
+	/// <param name="workFolder">
+	/// 	The folder from <see cref="NewWorkFolder"/>, after the translator wrote to it.
+	/// </param>
+	/// <returns>
+	/// 	The model, or null when the translator wrote no SVF file.
+	/// </returns>
+	public static ViewerModel? Replace(string exportId, string workFolder)
+	{
+		try
+		{
+			// The translator writes the model to output\1\. The search does not depend on that layout.
+			string? svf = Directory.Exists(workFolder)
+				? Directory.EnumerateFiles(workFolder, "*.svf", SearchOption.AllDirectories).Order(StringComparer.Ordinal).FirstOrDefault()
+				: null;
+
+			if (svf is null)
+				return null;
+
+			string folder = Path.Combine(Root, exportId);
+
+			if (Directory.Exists(folder))
+				Directory.Delete(folder, recursive: true);
+
+			Directory.Move(Path.GetDirectoryName(svf)!, folder);
+
+			foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(static file => _notForViewer.Contains(Path.GetFileName(file))))
+				File.Delete(file);
+
+			return FindModel(exportId);
+		}
+		finally
+		{
+			DeleteWorkFolder(workFolder);
+		}
+	}
+
+	/// <summary>
+	/// 	Deletes a work folder, after a failed export or after <see cref="Replace"/> moved the model out of it.
+	/// </summary>
+	/// <param name="workFolder">
+	/// 	The folder from <see cref="NewWorkFolder"/>.
+	/// </param>
+	public static void DeleteWorkFolder(string workFolder)
+	{
+		if (Directory.Exists(workFolder))
+			Directory.Delete(workFolder, recursive: true);
+	}
+
+	/// <summary>
+	/// 	Finds the export of a model when the model file did not change after the export. The export tool uses it when
+	/// 	Inventor cannot export.
+	/// </summary>
+	/// <param name="documentName">
+	/// 	The full document name of the model: the path, with the model state after it.
+	/// </param>
+	/// <returns>
+	/// 	The model, or null when there is no export, or the file changed or does not exist.
+	/// </returns>
+	public static ViewerModel? FindCurrent(string documentName)
+	{
+		if (FindModel(ExportIdFor(documentName)) is not { } model)
+			return null;
+
+		int state = documentName.IndexOf('<', StringComparison.Ordinal);
+		string file = state < 0 ? documentName : documentName[..state];
+
+		if (File.Exists(file) is false || File.GetLastWriteTimeUtc(file) > model.ExportedAt.UtcDateTime)
+			return null;
+
+		return model;
+	}
+
+	/// <summary>
+	/// 	Deletes the exports that are older than <see cref="Lifetime"/>, and the work folders that a stopped export left.
 	/// </summary>
 	/// <param name="now">
 	/// 	The current time.
@@ -54,7 +159,7 @@ internal static partial class ViewerExports
 		if (Directory.Exists(Root) is false)
 			return;
 
-		foreach (string folder in Directory.EnumerateDirectories(Root).Where(static folder => ExportIdPattern().IsMatch(Path.GetFileName(folder))))
+		foreach (string folder in Directory.EnumerateDirectories(Root).Where(static folder => FolderPattern().IsMatch(Path.GetFileName(folder))))
 		{
 			try
 			{
@@ -63,11 +168,11 @@ internal static partial class ViewerExports
 			}
 			catch (IOException)
 			{
-				// A panel still reads this export. The next export deletes it.
+				// A panel still reads this export. A later cleanup deletes it.
 			}
 			catch (UnauthorizedAccessException)
 			{
-				// A file of the export is in use. The next export deletes it.
+				// A file of the export is in use. A later cleanup deletes it.
 			}
 		}
 	}
@@ -76,7 +181,7 @@ internal static partial class ViewerExports
 	/// 	Finds the model of an export: the folder of its SVF file, and the name of that file.
 	/// </summary>
 	/// <param name="exportId">
-	/// 	The export ID from <see cref="NewExport"/>.
+	/// 	The export ID from <see cref="ExportIdFor"/>.
 	/// </param>
 	/// <returns>
 	/// 	The model, or null when the ID is not valid or the export has no SVF file.
@@ -106,7 +211,7 @@ internal static partial class ViewerExports
 				.OrderBy(static file => file.Path, StringComparer.Ordinal)
 		];
 
-		return new ViewerModel(exportId, modelFolder, Path.GetFileName(svf), files);
+		return new ViewerModel(exportId, modelFolder, Path.GetFileName(svf), files, new DateTimeOffset(File.GetLastWriteTimeUtc(svf), TimeSpan.Zero));
 	}
 
 	/// <summary>
@@ -141,6 +246,9 @@ internal static partial class ViewerExports
 
 	[GeneratedRegex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex ExportIdPattern();
+
+	[GeneratedRegex(@"^[0-9a-f]{32}(?:\.new)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+	private static partial Regex FolderPattern();
 }
 
 /// <summary>
@@ -158,7 +266,10 @@ internal static partial class ViewerExports
 /// <param name="Files">
 /// 	The files that the viewer can ask for.
 /// </param>
-internal sealed record ViewerModel(string ExportId, string Folder, string Entry, IReadOnlyList<ViewerFile> Files);
+/// <param name="ExportedAt">
+/// 	The time of the export: the time that the translator wrote the SVF file.
+/// </param>
+internal sealed record ViewerModel(string ExportId, string Folder, string Entry, IReadOnlyList<ViewerFile> Files, DateTimeOffset ExportedAt);
 
 /// <summary>
 /// 	One file of a model.

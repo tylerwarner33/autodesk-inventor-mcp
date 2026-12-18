@@ -29,6 +29,10 @@ interface ExportResult {
 	files: number;
 	bytes: number;
 	exportMilliseconds: number;
+	/** The time of the export, as an ISO 8601 text. */
+	exportedAt: string;
+	/** True when Inventor could not export, and the server sent the earlier export of the unchanged file. */
+	earlier: boolean;
 }
 
 const ViewerKey = "inventormcp/viewer";
@@ -86,21 +90,59 @@ function firstText(result: { content?: unknown }): string {
 	return isRecord(block) && block.type === "text" && typeof block.text === "string" ? block.text : "";
 }
 
-/** The message of a failed tool result: the "message" of its JSON, or its text. */
-function failureText(result: { content?: unknown }): string {
+/** A failed tool call: the error code and the message of its result. The message is written for the model. */
+class ToolFailure extends Error {
+	constructor(readonly code: string, message: string) {
+		super(message);
+	}
+}
+
+/** The failure of a tool result: the "error" and "message" of its JSON, or its text. */
+function failure(result: { content?: unknown }): ToolFailure {
 	const text = firstText(result);
 
 	try {
 		const json: unknown = JSON.parse(text);
 
 		if (isRecord(json) && typeof json.message === "string") {
-			return json.message;
+			return new ToolFailure(typeof json.error === "string" ? json.error : "", json.message);
 		}
 	} catch {
 		// The text is not JSON. It is the message.
 	}
 
-	return text || "No message from the server.";
+	return new ToolFailure("", text || "No message from the server.");
+}
+
+/**
+ * The text for the user of a failed Load. The message of a tool result tells the model what to do (ex. "call
+ * inventor_start"), which a person in the panel cannot do, so each known code gets the next step for the user.
+ */
+function failureForUser(error: unknown): string {
+	if (error instanceof ToolFailure === false) {
+		return `The model could not load: ${errorText(error)}`;
+	}
+
+	const retry = "Then click Load again.";
+
+	switch (error.code) {
+		case "inventor-not-running":
+		case "release-required":
+		case "instance-required":
+		case "addin-not-deployed":
+			return `The export needs Inventor, and the Inventor release that this chat uses is not running. Start it, or ask Claude to start it. ${retry}`;
+		case "inventor-starting-or-no-bridge":
+			return `Inventor is still starting. Wait until it is ready. ${retry}`;
+		case "blocked-by-dialog":
+			return `A dialog in Inventor blocks the export. Close it in Inventor. ${retry}`;
+		case "inventor-busy":
+			return `Inventor is busy. Wait until it is free. ${retry}`;
+		case "not-found":
+		case "no-active-document":
+			return `Inventor cannot find the model. Open it in Inventor, or ask Claude to show the model again. ${retry}`;
+		default:
+			return `The model could not load: ${error.message}`;
+	}
 }
 
 function sizeText(bytes: number): string {
@@ -156,7 +198,7 @@ async function readFile(exportId: string, path: string): Promise<Uint8Array<Arra
 	const result = await app.callServerTool({ name: FileTool, arguments: { exportId, path } });
 
 	if (result.isError === true) {
-		throw new Error(failureText(result));
+		throw failure(result);
 	}
 
 	return base64ToBytes(firstText(result));
@@ -166,7 +208,7 @@ async function exportModel(documentName: string): Promise<ExportResult> {
 	const result = await app.callServerTool({ name: ExportTool, arguments: { documentName } });
 
 	if (result.isError === true) {
-		throw new Error(failureText(result));
+		throw failure(result);
 	}
 
 	const json: unknown = JSON.parse(firstText(result));
@@ -178,6 +220,8 @@ async function exportModel(documentName: string): Promise<ExportResult> {
 			files: typeof json.files === "number" ? json.files : 0,
 			bytes: typeof json.bytes === "number" ? json.bytes : 0,
 			exportMilliseconds: typeof json.exportMilliseconds === "number" ? json.exportMilliseconds : 0,
+			exportedAt: typeof json.exportedAt === "string" ? json.exportedAt : "",
+			earlier: json.earlier === true,
 		};
 	}
 
@@ -211,9 +255,18 @@ async function load(): Promise<void> {
 		// Loading a model applies its light preset, which sets the background, so the theme is applied again after it.
 		viewer.addEventListener(viewing.GEOMETRY_LOADED_EVENT, () => {
 			applyViewerTheme();
-			showStatus(`${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
+			const loaded = `${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+			const exportedAt = new Date(exported.exportedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+			showStatus(exported.earlier
+				? `${loaded} Inventor cannot export now, so this is the export from ${exportedAt}. The file did not change after it.`
+				: loaded);
 			app.updateModelContext({
-				content: [{ type: "text", text: `The user loaded ${shown.document} in the viewer panel.` }],
+				content: [{
+					type: "text",
+					text: exported.earlier
+						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because Inventor could not export.`
+						: `The user loaded ${shown.document} in the viewer panel.`,
+				}],
 			}).catch(() => {
 				// The host has no model context. The panel shows the model.
 			});
@@ -222,7 +275,7 @@ async function load(): Promise<void> {
 		viewer.loadModel(modelUrl(exported.entry), {}, () => showStatus(`Loading ${shown.document}...`), (code, message) =>
 			showStatus(`The viewer could not load the model (${code}): ${message}`));
 	} catch (error) {
-		showStatus(`The model could not load: ${errorText(error)}`);
+		showStatus(failureForUser(error));
 		page.load.disabled = viewer !== null;
 		page.cancel.disabled = viewer !== null;
 	}
@@ -248,7 +301,7 @@ app.ontoolresult = (result) => {
 	request = readRequest(meta[ViewerKey]);
 
 	if (request === null) {
-		showStatus(result.isError === true ? failureText(result) : "No model to show.");
+		showStatus(result.isError === true ? failure(result).message : "No model to show.");
 		return;
 	}
 

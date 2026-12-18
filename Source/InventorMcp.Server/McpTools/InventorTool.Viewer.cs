@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 
+using InventorMcp.Contracts;
 using InventorMcp.Server.Bridge;
 using InventorMcp.Server.Services;
 
@@ -14,7 +15,8 @@ namespace InventorMcp.Server.McpTools;
 /// 	When the user clicks Load, the panel calls <c>inventor_view_export</c>, which exports the document to SVF with the
 /// 	SVF translator of Inventor (2025 and later), then calls <c>inventor_view_file</c> for each file that the viewer reads.
 /// 	The export writes only to the server's own folder, which deletes itself, like <c>Results</c>, so the three tools are
-/// 	read-only. See <c>Docs/Tools.md</c>, "See a model in the viewer".
+/// 	read-only. When Inventor cannot export, the export tool sends the earlier export of the model if the file did not
+/// 	change after it. See <c>Docs/Tools.md</c>, "See a model in the viewer".
 /// </remarks>
 internal static partial class InventorTool
 {
@@ -27,6 +29,15 @@ internal static partial class InventorTool
 	/// 	The largest file that <c>inventor_view_file</c> sends. A larger file is too large for one tool result.
 	/// </summary>
 	private const long MaxViewerFileBytes = 64L * 1024 * 1024;
+
+	/// <summary>
+	/// 	The errors that mean that no Inventor can export now. Only these let the export tool send an earlier export: on
+	/// 	any other error Inventor runs, and the document can have changes that an earlier export does not show.
+	/// </summary>
+	private static readonly HashSet<string> _noInventorErrors =
+	[
+		"inventor-not-running", "release-required", "instance-required", "addin-not-deployed", "inventor-starting-or-no-bridge"
+	];
 
 	/// <summary>
 	/// 	The lines of a snippet that find the SVF translator, or stop with a message when this release has none.
@@ -108,7 +119,8 @@ internal static partial class InventorTool
 		CancellationToken cancellationToken = default)
 	{
 		ViewerExports.DeleteOld(time.GetUtcNow());
-		(string exportId, string folder) = ViewerExports.NewExport();
+		string exportId = ViewerExports.ExportIdFor(documentName);
+		string folder = ViewerExports.NewWorkFolder(exportId);
 
 		object result = await SafeAsync(async () => await RunJsonSnippetAsync(bridge, ToolDocument + FindSvfTranslator + $$"""
 			Document document = ToolDocument();
@@ -137,21 +149,63 @@ internal static partial class InventorTool
 			return System.Text.Json.JsonSerializer.Serialize(new { document = document.DisplayName, exportMilliseconds = watch.ElapsedMilliseconds });
 			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
 
-		if (result is not JsonElement { ValueKind: JsonValueKind.Object } export || export.TryGetProperty("error", out _))
-			return new CallToolResult { Content = [Text(result)], IsError = true };
+		// SafeAsync gives a bridge failure as an object, and a snippet result as JSON, so the code is read from the JSON
+		// that the panel gets.
+		JsonElement json = JsonSerializer.SerializeToElement(result, BridgeProtocol.SerializerOptions);
+		string? error = json.ValueKind is JsonValueKind.Object && json.TryGetProperty("error", out JsonElement code) ? code.GetString() : null;
 
-		if (ViewerExports.FindModel(exportId) is not { } model)
+		if (result is not JsonElement { ValueKind: JsonValueKind.Object } export || error is not null)
+		{
+			ViewerExports.DeleteWorkFolder(folder);
+
+			if (error is not null && _noInventorErrors.Contains(error) && ViewerExports.FindCurrent(documentName) is { } earlier)
+				return ViewerReady(earlier, exportMilliseconds: 0, earlier: true);
+
+			return new CallToolResult { Content = [Text(result)], IsError = true };
+		}
+
+		ViewerModel? model;
+
+		try
+		{
+			model = ViewerExports.Replace(exportId, folder);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return PanelFailure("export-in-use", "Another panel reads the earlier export of this model. Click Load again.");
+		}
+
+		if (model is null)
 			return PanelFailure("export-not-found", "The SVF translator wrote no model. Inventor wrote nothing that the viewer can load.");
 
-		return PanelText(new
-		{
-			exportId,
-			entry = model.Entry,
-			files = model.Files.Count,
-			bytes = model.Files.Sum(static file => file.Bytes),
-			exportMilliseconds = export.TryGetProperty("exportMilliseconds", out JsonElement milliseconds) ? milliseconds.GetInt64() : 0
-		});
+		return ViewerReady(model, export.TryGetProperty("exportMilliseconds", out JsonElement milliseconds) ? milliseconds.GetInt64() : 0, earlier: false);
 	}
+
+	/// <summary>
+	/// 	The result of the export tool: what the panel needs to load the model.
+	/// </summary>
+	/// <param name="model">
+	/// 	The model of the export.
+	/// </param>
+	/// <param name="exportMilliseconds">
+	/// 	The time of the export, or 0 for an earlier export.
+	/// </param>
+	/// <param name="earlier">
+	/// 	True when Inventor could not export, and the panel gets the earlier export.
+	/// </param>
+	/// <returns>
+	/// 	The result for the panel.
+	/// </returns>
+	private static CallToolResult ViewerReady(ViewerModel model, long exportMilliseconds, bool earlier) => PanelText(new
+	{
+		exportId = model.ExportId,
+		entry = model.Entry,
+		files = model.Files.Count,
+		bytes = model.Files.Sum(static file => file.Bytes),
+		exportMilliseconds,
+		exportedAt = model.ExportedAt,
+		earlier
+	});
 
 	[McpServerTool(Name = ModelViewer.FileTool, Title = "Send a file to the viewer", ReadOnly = true, OpenWorld = false)]
 	[Description("Only the viewer panel calls this tool, for each file that the viewer reads. A model must never call it.")]

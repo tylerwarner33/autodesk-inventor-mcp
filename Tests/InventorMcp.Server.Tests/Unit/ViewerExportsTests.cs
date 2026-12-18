@@ -6,7 +6,7 @@ using ModelContextProtocol.Protocol;
 namespace InventorMcp.Server.Tests.Unit;
 
 /// <summary>
-/// 	The SVF exports of the model viewer: which files the file tool sends, and which it refuses.
+/// 	The SVF exports of the model viewer: one folder for each model, which files the file tool sends, and the cleanup.
 /// </summary>
 /// <remarks>
 /// 	Each test sets <see cref="ViewerExports.Root"/>, so all the tests that use it are in this class, which runs its
@@ -65,17 +65,75 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	[Fact]
-	public void OnlyTheExportsOlderThanTheLifetimeAreDeleted()
+	public void TheExportKeepsOnlyTheFilesThatTheViewerReadsAndDeletesTheWorkFolder()
 	{
-		string old = WriteExport();
+		string exportId = WriteExport();
+
+		Assert.Equal(
+			["0.pf", "model.svf", "objects_ids.json.gz"],
+			Directory.EnumerateFiles(Path.Combine(_root, exportId)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+		Assert.Equal([exportId], Directory.EnumerateDirectories(_root).Select(Path.GetFileName));
+	}
+
+	[Fact]
+	public void ANewExportOfAModelReplacesTheEarlierOne()
+	{
+		const string documentName = @"C:\Models\Grid.iam";
+		string first = WriteExport(documentName);
+		string second = WriteExport(documentName.ToUpperInvariant(), pf: [4, 5, 6, 7]);
+
+		Assert.Equal(first, second);
+		_ = Assert.Single(Directory.EnumerateDirectories(_root));
+		Assert.Equal(4, ViewerExports.FindModel(second)!.Files.Single(static file => file.Path == "0.pf").Bytes);
+		Assert.NotEqual(first, ViewerExports.ExportIdFor(@"C:\Models\Grid2.iam"));
+	}
+
+	[Fact]
+	public void AFailedExportKeepsTheEarlierOne()
+	{
+		string exportId = WriteExport(@"C:\Models\Grid.iam");
+		string workFolder = ViewerExports.NewWorkFolder(exportId);
+		Directory.CreateDirectory(Path.Combine(workFolder, "output"));
+
+		Assert.Null(ViewerExports.Replace(exportId, workFolder));
+		Assert.NotNull(ViewerExports.FindModel(exportId));
+		Assert.False(Directory.Exists(workFolder));
+	}
+
+	[Fact]
+	public void TheEarlierExportIsCurrentOnlyWhileTheFileDidNotChange()
+	{
+		string file = Path.Combine(Directory.CreateDirectory(_root).FullName, "Grid.iam");
+		File.WriteAllText(file, "model");
+		File.SetLastWriteTimeUtc(file, DateTime.UtcNow - TimeSpan.FromHours(1));
+		string documentName = file + "<Primary>";
+		_ = WriteExport(documentName);
+
+		Assert.NotNull(ViewerExports.FindCurrent(documentName));
+
+		File.SetLastWriteTimeUtc(file, DateTime.UtcNow + TimeSpan.FromMinutes(1));
+		Assert.Null(ViewerExports.FindCurrent(documentName));
+
+		File.Delete(file);
+		Assert.Null(ViewerExports.FindCurrent(documentName));
+	}
+
+	[Fact]
+	public void OnlyTheExportsAndWorkFoldersOlderThanTheLifetimeAreDeleted()
+	{
+		DateTime old = DateTime.UtcNow - ViewerExports.Lifetime - TimeSpan.FromHours(1);
+		string oldExport = WriteExport();
 		string recent = WriteExport();
-		Directory.SetLastWriteTimeUtc(Path.Combine(_root, old), DateTime.UtcNow - ViewerExports.Lifetime - TimeSpan.FromHours(1));
+		Directory.SetLastWriteTimeUtc(Path.Combine(_root, oldExport), old);
+		string work = Directory.CreateDirectory(Path.Combine(_root, ViewerExports.ExportIdFor("stopped") + ".new")).FullName;
+		Directory.SetLastWriteTimeUtc(work, old);
 		string other = Directory.CreateDirectory(Path.Combine(_root, "not-an-export")).FullName;
-		Directory.SetLastWriteTimeUtc(other, DateTime.UtcNow - ViewerExports.Lifetime - TimeSpan.FromHours(1));
+		Directory.SetLastWriteTimeUtc(other, old);
 
 		ViewerExports.DeleteOld(DateTimeOffset.UtcNow);
 
-		Assert.False(Directory.Exists(Path.Combine(_root, old)));
+		Assert.False(Directory.Exists(Path.Combine(_root, oldExport)));
+		Assert.False(Directory.Exists(work));
 		Assert.True(Directory.Exists(Path.Combine(_root, recent)));
 		Assert.True(Directory.Exists(other));
 	}
@@ -120,21 +178,23 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	/// <summary>
-	/// 	Writes an export with the layout of the SVF translator: the model in <c>output\1</c>, and files that the viewer
-	/// 	does not read.
+	/// 	Writes an export as the export tool does: the layout of the SVF translator in a work folder (the model in
+	/// 	<c>output\1</c>, and files that the viewer does not read), then <see cref="ViewerExports.Replace"/>.
 	/// </summary>
-	private static string WriteExport()
+	private static string WriteExport(string? documentName = null, byte[]? pf = null)
 	{
-		(string exportId, string folder) = ViewerExports.NewExport();
+		string exportId = ViewerExports.ExportIdFor(documentName ?? Guid.NewGuid().ToString("N"));
+		string folder = ViewerExports.NewWorkFolder(exportId);
 		string model = Directory.CreateDirectory(Path.Combine(folder, "output", "1")).FullName;
 
 		File.WriteAllText(Path.Combine(folder, "model.collaboration"), "not for the viewer");
 		File.WriteAllText(Path.Combine(folder, "output", "bubble.json"), "{}");
 		File.WriteAllText(Path.Combine(model, "model.svf"), "svf");
-		File.WriteAllBytes(Path.Combine(model, "0.pf"), [1, 2, 3]);
+		File.WriteAllBytes(Path.Combine(model, "0.pf"), pf ?? [1, 2, 3]);
 		File.WriteAllText(Path.Combine(model, "objects_ids.json.gz"), "ids");
 		File.WriteAllText(Path.Combine(model, "properties.db"), "db");
 		File.WriteAllText(Path.Combine(model, "lmv.log"), "");
+		Assert.NotNull(ViewerExports.Replace(exportId, folder));
 
 		return exportId;
 	}

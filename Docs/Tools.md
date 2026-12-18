@@ -59,13 +59,20 @@ panels (ex. Claude Desktop). A client that shows no panel does not list the tool
 1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
 	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
 2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
-	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document.
+	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
+	comes from the document name, so a new export of a model replaces the earlier one.
 3. The panel loads the viewer from the Autodesk CDN, and reads each model file that the viewer asks for with
 	`inventor_view_file`. The model files do not go to Autodesk or to the model, and the server opens no port.
 
 `inventor_view_export` and `inventor_view_file` are tools that only the panel can call, like `inventor_confirm`. The file
-tool sends only the files of an export that the viewer reads, from the folder of its SVF file. Each export deletes the
-exports that are older than one day.
+tool sends only the files of an export that the viewer reads, from the folder of its SVF file.
+
+The export folder keeps only the files that the viewer reads (ex. 13 KB of a 280 KB export). The server start and each
+export delete the exports that are older than one day, so the folder does not grow when you do not use the viewer.
+
+When Inventor cannot export (ex. it is not running), Load shows the earlier export of the model, if it is less than one
+day old and the file did not change after it. The panel tells you the time of that export. It does not show the unsaved
+changes in Inventor. With no such export, the panel tells you to start Inventor and click Load again.
 
 The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
 in the read-only tool set, and they do not ask for a confirmation.

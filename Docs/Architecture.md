@@ -778,7 +778,9 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	lets it load only the Autodesk Viewer from the Autodesk CDN. The SVF translator of Inventor exports the model in a
 	canned snippet, so the add-in did not change. The page gives the viewer each model file from the app-only tool
 	`inventor_view_file`, through the viewer's protocol port, so the server opens no port and the files stay on the
-	computer. The export folder name is the only state, because the two Desktop processes share no memory. See
+	computer. The export folder name is the only state, because the two Desktop processes share no memory. The name
+	comes from the document name, so each model has one export, which the server start and each export delete after
+	one day. When no Inventor can export, the export tool sends the earlier export of an unchanged file. See
 	`Docs/Tools.md`, "See a model in the viewer", and `Docs/Research/Model-Viewer-Checks.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
