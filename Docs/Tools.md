@@ -174,7 +174,7 @@ A wrong policy value selects `read-only` and asks before each write. Only the IT
 | Client | How |
 | --- | --- |
 | Claude Code | A question in the terminal, with the tool, and all the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". When Always Allow is possible, the form has the field "Allow this call?" with the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". Select one, then Accept. When it is not possible, the form has no field: Accept allows the call, and Decline denies it. |
-| Claude Desktop chat | A panel under the tool call, with the tool, each argument in its own box under its name (a text value shows as the text itself, ex. a snippet with its line breaks), and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, shows the result, and sends a short message to the chat so Claude continues. The message is fixed text with your answer, never the result. Claude Desktop asks you first to allow a message from the panel: click Always allow there to stop that question. After Always Allow, it says whether Always Allow was saved, also when the call fails. |
+| Claude Desktop chat | A panel under the tool call, with the tool, each argument in its own box under its name (a text value shows as the text itself, ex. a snippet with its line breaks), and the buttons Allow Once, Always Allow and Deny. Esc also denies, and no key allows. Each argument shows in full. The panel runs the call when you click Allow Once or Always Allow, and shows the result: the first 25 lines, and Show all for the rest. Then it sends a short message to the chat so Claude continues. The message is fixed text with your answer, never the result. Claude Desktop asks you first to allow a message from the panel: click Always allow there to stop that question. After Always Allow, it says whether Always Allow was saved, also when the call fails. |
 | A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
 
 You are not asked about a call that cannot run. A write call with no value for a required argument fails with
@@ -221,7 +221,7 @@ refuses the call. Then the server asks you, with the document name, and runs the
 | Client | How |
 | --- | --- |
 | Claude Code | A second question: "Yes", "Yes, and don't ask again for documents with my unsaved changes", and "No". Accept with no answer selected is "Yes". |
-| Claude Desktop chat | After you click Allow, the same panel asks the second question, with Allow, Always Allow and Deny. |
+| Claude Desktop chat | After you click Allow Once, the same panel asks the second question, with Allow Once, Always Allow and Deny. |
 
 The question is about your unsaved changes, not about the tool. Always Allow sets `alwaysAllowUnsavedChanges` to `true`
 in your own `ToolSettings.json`, and then no tool asks about your unsaved changes. To be asked again, set it to `false`.

@@ -43,8 +43,8 @@ const SettingsKey = "inventormcp/settings";
 const ConfirmTool = "inventor_confirm";
 const OpenSettingsTool = "inventor_open_settings";
 
-/** The most characters of a result that the panel shows. */
-const ResultLimit = 4000;
+/** The lines of a result that the panel shows before the user clicks Show all. */
+const ResultLines = 25;
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -79,6 +79,7 @@ const page = {
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
 	result: element("result"),
+	showAll: element<HTMLButtonElement>("show-all"),
 	status: element("status"),
 };
 
@@ -358,6 +359,19 @@ async function continueChat(choice: Answer, failed: boolean, resultInContext: bo
 	}
 }
 
+/** Shows the first lines of a result, and a Show all button when it has more. */
+function showResult(shown: string): void {
+	const lines = shown.split("\n");
+	const more = lines.length - ResultLines;
+	page.result.textContent = more > 0 ? lines.slice(0, ResultLines).join("\n") : shown;
+	page.showAll.textContent = `Show all (${more} more ${more === 1 ? "line" : "lines"})`;
+	page.showAll.hidden = more <= 0;
+	page.showAll.onclick = () => {
+		page.result.textContent = shown;
+		page.showAll.hidden = true;
+	};
+}
+
 async function answer(choice: Answer): Promise<void> {
 	if (token === null) {
 		return;
@@ -389,8 +403,7 @@ async function answer(choice: Answer): Promise<void> {
 
 		if (text !== "") {
 			page.result.hidden = false;
-			const shown = formatResult(text);
-			page.result.textContent = shown.length > ResultLimit ? `${shown.slice(0, ResultLimit)}...` : shown;
+			showResult(formatResult(text));
 		}
 
 		// The model does not see a panel. A host that supports it adds this to the context of the model.
@@ -412,6 +425,14 @@ async function answer(choice: Answer): Promise<void> {
 page.allow.addEventListener("click", () => void answer("allow"));
 page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
 page.deny.addEventListener("click", () => void answer("deny"));
+
+// Esc denies, as in the prompts of the host. No key allows a call: a key pressed by mistake must never change a model.
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && page.deny.disabled === false && page.deny.offsetParent !== null) {
+		event.preventDefault();
+		void answer("deny");
+	}
+});
 
 // The server opens only its own settings file. The panel sends no path.
 page.openFile.addEventListener("click", () => void (async () => {

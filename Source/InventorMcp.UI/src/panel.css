@@ -73,12 +73,22 @@ button:hover:not(:disabled) {
 
 button.primary:hover:not(:disabled) { background: var(--fb-accent-hover); border-color: var(--fb-accent-hover); }
 button:disabled { opacity: 0.45; cursor: default; }
+
+/* The key that answers a button, as in the prompts of the host. */
+kbd {
+	font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 11px; padding: 0 4px; margin-left: 6px; border-radius: 3px;
+	border: 1px solid var(--color-border-primary, var(--fb-border)); opacity: 0.8;
+}
 #status { margin-top: 10px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); }
 #result { margin-top: 10px; }
 
 /* One box for each argument, under its name. */
 #arguments { margin-bottom: 12px; }
-#arguments pre { margin: 0 0 6px; }
+/* An argument shows in full, because the user approves all of it. */
+#arguments pre { margin: 0 0 6px; max-height: none; }
+
+/* The result shows its first lines. Show all shows the rest, with no scroll box. */
+#result { max-height: none; }
 .argument-name { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12px; margin-bottom: 2px; }
 
 /* An invisible character, or one that changes the order of text, shown as \uXXXX. */
