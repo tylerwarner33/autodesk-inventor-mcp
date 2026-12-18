@@ -52,7 +52,7 @@ internal static partial class InventorTool
 			return PanelFailure("answer-not-valid", "The answer must be allow, always-allow or deny. Nothing changed.");
 
 		if (confirmations.Take(token, digest) is not { } call)
-			return PanelFailure("token-not-valid", "This confirmation is not valid: it was answered, it expired, or it is not from this server. Nothing changed. Ask Claude to make the change again.");
+			return PanelFailure("token-not-valid", "This call was already answered, or it expired. Nothing changed by this answer. A panel that shows again after a restart of the chat can show a call that you answered before. If the call expired and you still want the change, ask Claude to make it again.");
 
 		if (allow is false)
 			return PanelText(new { denied = call.Tool, message = "The user denied the call. Nothing changed." });
