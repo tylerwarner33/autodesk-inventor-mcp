@@ -10,3 +10,4 @@
 *.dll   binary
 *.pdb   binary
 *.exe   binary
+*.png   binary

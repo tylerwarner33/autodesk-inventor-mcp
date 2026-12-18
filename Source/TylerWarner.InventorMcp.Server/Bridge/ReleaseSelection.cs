@@ -331,7 +331,7 @@ internal sealed class ReleaseSelection
 				null,
 				listedYears.Count == 1 ? listedYears[0] : null,
 				AddInNotDeployedCode,
-				$"The variable {EnvironmentVariable} lists {string.Join(", ", listedYears)}, but the Inventor MCP Bridge add-in is " +
+				$"The variable {EnvironmentVariable} lists {string.Join(", ", listedYears)}, but the TylerWarner Inventor MCP Bridge add-in is " +
 				"not deployed for any of them, so no bridge can exist. Tell the user to deploy the add-in for the release (see the " +
 				"README), or to fix the MCP entry. Or call inventor_use_release to use a different release.");
 		}

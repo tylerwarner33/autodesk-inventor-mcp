@@ -1,4 +1,5 @@
 using System.Globalization;
+
 using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.AddIn;

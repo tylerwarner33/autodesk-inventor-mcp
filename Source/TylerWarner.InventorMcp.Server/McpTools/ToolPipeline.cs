@@ -500,7 +500,7 @@ internal static class ToolPipeline
 			ElicitResult answer = await context.Server.ElicitAsync(
 				new ElicitRequestParams
 				{
-					Message = $"Inventor MCP settings problem. {SettingsEffect(settings)} {string.Join(" ", settings.Problems)} Continue with this call?",
+					Message = $"TylerWarner Inventor MCP settings problem. {SettingsEffect(settings)} {string.Join(" ", settings.Problems)} Continue with this call?",
 					RequestedSchema = new ElicitRequestParams.RequestSchema
 					{
 						Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)

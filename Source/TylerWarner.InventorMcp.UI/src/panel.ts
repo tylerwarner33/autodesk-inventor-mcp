@@ -1,4 +1,4 @@
-// The MCP App panel of the Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
+// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
 // All data comes from the tool result and goes into the page through textContent, never as HTML.
 // The keys and the tool names must match McpTools/ConfirmationPanel.cs in the server.
 
@@ -174,7 +174,7 @@ function showSettings(settings: SettingsNotice): void {
 function showConfirmation(confirmation: Confirmation): void {
 	const unsaved = confirmation.kind === "unsaved-changes";
 
-	page.title.textContent = unsaved ? "Inventor MCP · Your unsaved changes" : "Inventor MCP · Confirm a change";
+	page.title.textContent = unsaved ? "TylerWarner Inventor MCP · Your unsaved changes" : "TylerWarner Inventor MCP · Confirm a change";
 	page.confirm.hidden = false;
 	page.questionWrite.hidden = unsaved;
 	page.questionUnsaved.hidden = unsaved === false;
@@ -223,7 +223,7 @@ function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>
 	const what = kind === "unsaved-changes" ? "a call changes a document with your unsaved changes" : toolName;
 
 	if (isRecord(saved) && saved.saved === true) {
-		return `${first} Always Allow was saved: Inventor MCP no longer asks before ${what}. ${next}`;
+		return `${first} Always Allow was saved: TylerWarner Inventor MCP no longer asks before ${what}. ${next}`;
 	}
 
 	// No answer about Always Allow: the server refused the answer before it saved anything.
@@ -378,7 +378,7 @@ async function continueChat(choice: Answer, failed: boolean, resultInContext: bo
 	try {
 		const sent = await app.sendMessage({
 			role: "user",
-			content: [{ type: "text", text: `I answered ${choice} in the Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
+			content: [{ type: "text", text: `I answered ${choice} in the TylerWarner Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
 		});
 
 		return sent.isError !== true;
@@ -490,7 +490,7 @@ app.ontoolresult = (result) => {
 		return;
 	}
 
-	page.title.textContent = "Inventor MCP · Settings";
+	page.title.textContent = "TylerWarner Inventor MCP · Settings";
 	showStatus(settings === null ? "No settings problems." : "The call ran. Fix the settings to stop this notice.");
 };
 

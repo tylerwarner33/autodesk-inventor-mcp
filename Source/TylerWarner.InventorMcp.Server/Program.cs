@@ -1,6 +1,6 @@
 using System.Globalization;
-using TylerWarner.InventorMcp.Contracts;
 
+using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
@@ -90,7 +90,11 @@ foreach (string problem in safety.Problems)
 
 // The modeling rules go to every client in the initialize response, not only to agents that read .agents/rules.
 _ = builder.Services
-	.AddMcpServer(static options => options.ServerInstructions = ReadServerInstructions())
+	.AddMcpServer(static options =>
+	{
+		options.ServerInfo = ServerIdentity.Create();
+		options.ServerInstructions = ReadServerInstructions();
+	})
 	.WithStdioServerTransport()
 	.WithInventorTools(safety)
 	.WithInventorPanels(safety)

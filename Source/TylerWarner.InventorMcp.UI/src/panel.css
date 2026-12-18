@@ -24,12 +24,10 @@ body {
 	color: var(--color-text-secondary, var(--fb-text-2)); margin-bottom: 10px;
 }
 
-/* The letter tile: the Inventor yellow, and Artifakt Element, which Autodesk products install on the machine.
-   17px and weight 900 center the letter. See Docs/Research/Tool-Settings-Checks.md, "Panel design". */
+/* The owner's TW icon, the trimmed file with no margin, which the brand rules require at 48px or less.
+   Do not change its shape or its color. The source is Brand/Logo/svg/tw-logo-trimmed.svg in tylerwarner-career. */
 .badge {
-	width: 18px; height: 18px; border-radius: 3px; background: #dbae03; color: #222222; flex: none;
-	display: inline-flex; align-items: center; justify-content: center;
-	font-family: "Artifakt Element", "Segoe UI", sans-serif; font-size: 17px; font-weight: 900; line-height: 1;
+	width: 18px; height: 18px; flex: none; display: block;
 }
 
 .warning {

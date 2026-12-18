@@ -57,6 +57,11 @@
 		<EmbeddedResource Include="ServerInstructions.md" LogicalName="TylerWarner.InventorMcp.Server.ServerInstructions.md" />
 	</ItemGroup>
 
+	<!-- The owner's TW icon, sent in the initialize response. Services/ServerIdentity.cs reads it. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Assets\*.svg;Assets\*.png" LogicalName="TylerWarner.InventorMcp.Server.Assets.%(Filename)%(Extension)" />
+	</ItemGroup>
+
 	<!-- How the server answers each blocking dialog. Services/DialogSettings.cs reads it. Docs/Dialog-Settings.md points here. -->
 	<ItemGroup>
 		<EmbeddedResource Include="DialogSettings.json" LogicalName="TylerWarner.InventorMcp.Server.DialogSettings.json" />

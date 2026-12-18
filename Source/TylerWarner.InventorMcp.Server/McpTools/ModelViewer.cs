@@ -103,7 +103,7 @@ internal static class ModelViewer
 	/// <returns>
 	/// 	The resource, with a policy that lets the panel load only the viewer from the Autodesk CDN.
 	/// </returns>
-	[McpServerResource(UriTemplate = ResourceUri, Name = "Inventor MCP model viewer", MimeType = McpApps.HtmlMimeType)]
+	[McpServerResource(UriTemplate = ResourceUri, Name = "TylerWarner Inventor MCP model viewer", MimeType = McpApps.HtmlMimeType)]
 	[Description("The panel that shows a part or an assembly in the Autodesk Viewer, after the user clicks Load.")]
 	public static TextResourceContents Read() => new()
 	{

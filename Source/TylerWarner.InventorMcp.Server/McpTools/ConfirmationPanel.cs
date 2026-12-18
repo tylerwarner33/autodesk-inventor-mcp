@@ -137,7 +137,7 @@ internal static class ConfirmationPanel
 	/// <returns>
 	/// 	The resource, with a policy that lets the panel load nothing from outside.
 	/// </returns>
-	[McpServerResource(UriTemplate = ResourceUri, Name = "Inventor MCP panel", MimeType = McpApps.HtmlMimeType)]
+	[McpServerResource(UriTemplate = ResourceUri, Name = "TylerWarner Inventor MCP panel", MimeType = McpApps.HtmlMimeType)]
 	[Description("The panel that asks the user to confirm a write tool, and shows a settings problem.")]
 	public static TextResourceContents Read() => new()
 	{

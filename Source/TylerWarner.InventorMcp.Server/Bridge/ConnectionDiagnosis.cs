@@ -122,7 +122,7 @@ internal static class ConnectionDiagnosis
 
 			ConnectionCause.AddInNotDeployed => (
 				BridgeErrorCodes.NotRunning,
-				$"{subject} is running, but the Inventor MCP Bridge add-in is not deployed for this release, so no bridge " +
+				$"{subject} is running, but the TylerWarner Inventor MCP Bridge add-in is not deployed for this release, so no bridge " +
 				"exists. Tell the user to deploy the add-in for this release (see the README), then to restart Inventor. " +
 				$"Do not call inventor_start.{hidden}"),
 
@@ -143,7 +143,7 @@ internal static class ConnectionDiagnosis
 				BridgeErrorCodes.NotRunning,
 				releaseYear is null
 					? "No Inventor session is hosting the MCP bridge. Ask the user whether to start Inventor, then call " +
-						"inventor_start. If Inventor is already open, make sure the Inventor MCP Bridge add-in is loaded."
+						"inventor_start. If Inventor is already open, make sure the TylerWarner Inventor MCP Bridge add-in is loaded."
 					: $"{subject} is not hosting the MCP bridge. This session uses that release only, and does not fall back " +
 						$"to another one. Ask the user whether to start it, then call inventor_start with version {releaseYear}. " +
 						"Or call inventor_use_release to use a different release.")

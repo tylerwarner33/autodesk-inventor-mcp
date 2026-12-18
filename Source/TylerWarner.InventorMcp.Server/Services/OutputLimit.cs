@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
-using TylerWarner.InventorMcp.Contracts;
 
+using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Contracts.Models;
 
 namespace TylerWarner.InventorMcp.Server.Services;

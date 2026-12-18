@@ -331,7 +331,7 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings, 
 				return (null, true);
 
 			updated =
-				"// Your own Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
+				"// Your own TylerWarner Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
 				$"// The \"Always allow\" answers write \"{SafetySettings.AlwaysAllowKey}\" and \"{SafetySettings.AlwaysAllowUnsavedChangesKey}\". Remove a name, or set false, to be asked again.\n" +
 				$"{{\n\t\"{key}\": {value}\n}}\n";
 		}

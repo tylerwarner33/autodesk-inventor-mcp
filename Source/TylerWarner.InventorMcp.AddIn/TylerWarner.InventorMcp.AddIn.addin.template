@@ -9,8 +9,8 @@
 <Addin Type="Standard">
 	<ClassId>{D827FC6D-39D8-495F-89AE-64E56F845FFC}</ClassId>
 	<ClientId>{D827FC6D-39D8-495F-89AE-64E56F845FFC}</ClientId>
-	<DisplayName>Inventor MCP Bridge</DisplayName>
-	<Description>Exposes the running Inventor session to the Inventor MCP server over a named pipe.</Description>
+	<DisplayName>TylerWarner Inventor MCP Bridge</DisplayName>
+	<Description>Exposes the running Inventor session to the TylerWarner Inventor MCP server over a named pipe.</Description>
 	<Assembly>ASSEMBLY_PATH</Assembly>
 	<LoadOnStartUp>1</LoadOnStartUp>
 	<UserUnloadable>1</UserUnloadable>

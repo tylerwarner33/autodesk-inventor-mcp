@@ -1,4 +1,4 @@
-// The model viewer of the Inventor MCP server: a part or an assembly in the Autodesk Viewer v8.
+// The model viewer of the TylerWarner Inventor MCP server: a part or an assembly in the Autodesk Viewer v8.
 // inventor_view shows this page with the document. Nothing is exported or loaded until the user clicks Load.
 // All data goes into the page through textContent, never as HTML.
 // The keys and the tool names must match McpTools/ModelViewer.cs in the server.

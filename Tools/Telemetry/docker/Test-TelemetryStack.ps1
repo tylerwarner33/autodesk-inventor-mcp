@@ -147,7 +147,7 @@ try {
 	}
 
 	$dashboards = Invoke-RestMethod 'http://127.0.0.1:3000/api/search?type=dash-db'
-	Write-Check 'Dashboard "Inventor MCP" is loaded' ('Inventor MCP' -in $dashboards.title)
+	Write-Check 'Dashboard "TylerWarner Inventor MCP" is loaded' ('TylerWarner Inventor MCP' -in $dashboards.title)
 
 	$answered = @(1..$calls | Where-Object { Invoke-ServerCall $ServerPath }).Count
 	Write-Check 'The server answered each call' ($answered -eq $calls) "($answered of $calls)"
