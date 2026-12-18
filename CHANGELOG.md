@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [4.0.1] - 2026-12-18
+
+### Changed
+- The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools.
+
 ## [4.0.0] - 2026-12-18
 
 ### Breaking
