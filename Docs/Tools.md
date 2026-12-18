@@ -56,8 +56,8 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 turn, zoom, section and measure the model there. It needs Inventor 2025 or later and a client that shows MCP App
 panels (ex. Claude Desktop). A client that shows no panel does not list the tool.
 
-1. The model calls `inventor_view`. The panel shows the document and a **Load** button. Nothing is exported yet,
-	because a large model takes time.
+1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
+	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
 2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
 	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document.
 3. The panel loads the viewer from the Autodesk CDN, and reads each model file that the viewer asks for with

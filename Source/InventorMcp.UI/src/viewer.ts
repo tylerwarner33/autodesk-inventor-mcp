@@ -50,6 +50,7 @@ const page = {
 	document: element("document"),
 	facts: element("facts"),
 	load: element<HTMLButtonElement>("load"),
+	cancel: element<HTMLButtonElement>("cancel"),
 	viewer: element("viewer"),
 	status: element("status"),
 };
@@ -191,6 +192,7 @@ async function load(): Promise<void> {
 	const shown = request;
 	const started = performance.now();
 	page.load.disabled = true;
+	page.cancel.disabled = true;
 
 	try {
 		showStatus(`Exporting ${shown.document} in Inventor...`);
@@ -222,10 +224,23 @@ async function load(): Promise<void> {
 	} catch (error) {
 		showStatus(`The model could not load: ${errorText(error)}`);
 		page.load.disabled = viewer !== null;
+		page.cancel.disabled = viewer !== null;
 	}
 }
 
 page.load.addEventListener("click", () => void load());
+
+// Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
+page.cancel.addEventListener("click", () => {
+	page.load.disabled = true;
+	page.cancel.disabled = true;
+	showStatus("Canceled. Nothing was exported or loaded.");
+	app.updateModelContext({
+		content: [{ type: "text", text: `The user canceled the viewer for ${request?.document ?? "the model"}. Nothing was exported.` }],
+	}).catch(() => {
+		// The host has no model context. The panel shows that the user canceled.
+	});
+});
 
 // The handlers are set before connect, because the host can send the result as soon as the handshake ends.
 app.ontoolresult = (result) => {
@@ -243,6 +258,7 @@ app.ontoolresult = (result) => {
 		: "Part.";
 	page.request.hidden = false;
 	page.load.disabled = false;
+	page.cancel.disabled = false;
 	showStatus("Nothing loads until you click Load.");
 };
 
