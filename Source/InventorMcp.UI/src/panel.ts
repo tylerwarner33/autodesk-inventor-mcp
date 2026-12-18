@@ -188,7 +188,7 @@ function showConfirmation(confirmation: Confirmation): void {
 		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
 		: `Do not ask again before ${confirmation.tool}.`;
 	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
-	page.arguments.textContent = confirmation.arguments;
+	showArguments(confirmation.arguments);
 	page.allow.disabled = false;
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
 	page.alwaysAllow.disabled = false;
@@ -205,19 +205,97 @@ let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
 
-/** The status after the call ran, with the result of "Always Allow" when the user chose it. */
-function doneText(choice: Answer, meta: Record<string, unknown>): string {
+/**
+ * The status after the answer, with the result of "Always Allow" when the user chose it.
+ * Always Allow is saved before the call runs, so a call that fails can still have saved it.
+ */
+function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>): string {
+	if (choice === "deny") {
+		return failed ? "The call did not run, or it failed. Tell Claude." : "Denied. Nothing was changed.";
+	}
+
+	const first = failed ? "The call did not run, or it failed." : "Done.";
+	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
+
 	if (choice !== "always-allow") {
-		return "Done. Tell Claude to continue.";
+		return `${first} ${next}`;
 	}
 
 	const saved = meta[AlwaysAllowKey];
-
 	const what = kind === "unsaved-changes" ? "a call changes a document with your unsaved changes" : toolName;
 
-	return isRecord(saved) && saved.saved === true
-		? `Done. Inventor MCP no longer asks before ${what}. Tell Claude to continue.`
-		: `Done, but Always Allow was not saved: ${isRecord(saved) && typeof saved.message === "string" ? saved.message : "no answer from the server."} Tell Claude to continue.`;
+	if (isRecord(saved) && saved.saved === true) {
+		return `${first} Always Allow was saved: Inventor MCP no longer asks before ${what}. ${next}`;
+	}
+
+	// No answer about Always Allow: the server refused the answer before it saved anything.
+	return isRecord(saved)
+		? `${first} Always Allow was not saved: ${typeof saved.message === "string" ? saved.message : "no reason from the server."} ${next}`
+		: `${first} Always Allow was not saved. ${next}`;
+}
+
+/** Invisible characters, and characters that change the order of text, as the server escapes them (ToolPipeline.Visible). */
+const HiddenCharacter = /[\p{Cf}\p{Zl}\p{Zp}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
+
+/** Adds the text to the element, with each hidden character as a marked \uXXXX, so it cannot hide or reorder text. */
+function appendVisible(target: HTMLElement, text: string): void {
+	let plain = "";
+
+	for (const character of text) {
+		if (HiddenCharacter.test(character) === false) {
+			plain += character;
+			continue;
+		}
+
+		target.append(plain);
+		plain = "";
+
+		const mark = document.createElement("span");
+		mark.className = "hidden-character";
+		mark.title = "An invisible character, or one that changes the order of text";
+		mark.textContent = `\\u${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`;
+		target.append(mark);
+	}
+
+	target.append(plain);
+}
+
+/**
+ * Shows each argument in its own box: a text value as the text itself (ex. code with its line breaks), and any other
+ * value as JSON. Text in a value cannot look like another argument, because each value has its own box.
+ * Arguments that are not a JSON object show as they came.
+ */
+function showArguments(json: string): void {
+	let parsed: unknown;
+
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		parsed = undefined;
+	}
+
+	const boxes: HTMLElement[] = [];
+
+	if (isRecord(parsed) && Array.isArray(parsed) === false) {
+		for (const [name, value] of Object.entries(parsed)) {
+			const label = document.createElement("div");
+			label.className = "argument-name";
+			appendVisible(label, name);
+
+			const box = document.createElement("pre");
+			appendVisible(box, typeof value === "string" ? value : JSON.stringify(value, null, 2));
+
+			boxes.push(label, box);
+		}
+	}
+
+	if (boxes.length === 0) {
+		const box = document.createElement("pre");
+		appendVisible(box, json);
+		boxes.push(box);
+	}
+
+	page.arguments.replaceChildren(...boxes);
 }
 
 async function answer(choice: Answer): Promise<void> {
@@ -246,9 +324,7 @@ async function answer(choice: Answer): Promise<void> {
 			return;
 		}
 
-		showStatus(result.isError === true
-			? "The call did not run, or it failed. Tell Claude."
-			: choice === "deny" ? "Denied. Nothing was changed." : doneText(choice, result._meta ?? {}));
+		showStatus(doneText(choice, result.isError === true, result._meta ?? {}));
 
 		if (text !== "") {
 			page.result.hidden = false;

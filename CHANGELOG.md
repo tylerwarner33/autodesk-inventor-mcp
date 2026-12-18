@@ -13,6 +13,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - A variable that version 3.0.0 removed (`INVENTORMCP_CONFIRM_RISKY_CALLS`, `INVENTORMCP_AUTOCLOSE_DIALOGS`, `INVENTORMCP_ACCEPT_MIGRATION_DIALOG`, `INVENTOR_MCP_RELEASES`) and that is still set is now a settings problem, with the name that replaces it. Before, it had no effect and no notice. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - `inventor_update` asks before it runs, like the other write tools, because a rebuild can change a document. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved changes are lost. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The panel shows each argument in its own box, under its name. A text value shows as the text itself, so a snippet shows with its line breaks. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The server build needs Node.js 22.12 or later, and stops with a clear message when it is missing or older. The Setup guide lists it. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Fixed
@@ -21,6 +22,8 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 	- A tool call to a document with your unsaved changes and no record of them no longer removes the guard.
 	- A save or a close that is canceled or fails keeps the record of your changes.
 	- Your edit while a call waits for an iLogic dialog, a form or a pick counts as your change, not as the call's. This includes a dialog with no owner.
+- A write call with no value for a required argument does not run, with `invalid-arguments`, and asks nothing. Before, it asked you about a call that could not run. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- After Always Allow, the panel tells you if it saved Always Allow also when the call fails. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The model viewer: a Load no longer shows an earlier export of changes that you discarded, two Loads of one model at the same time both work, and a failed Load can be tried again. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Security

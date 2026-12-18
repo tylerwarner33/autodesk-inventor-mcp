@@ -459,6 +459,16 @@ internal static class ToolPipeline
 			write = false;
 		}
 
+		// A call that cannot run gets no question.
+		if (write && MissingArguments(tool.ProtocolTool, context.Params!.Arguments) is { Count: > 0 } missing)
+		{
+			return Refusal(new
+			{
+				error = "invalid-arguments",
+				message = $"The call has no value for the required arguments {string.Join(", ", missing)}. Nothing was done. Call it again with all of the required arguments."
+			});
+		}
+
 		// A write call asks anyway, and its question shows the problem.
 		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } denied)
 			return denied;
@@ -855,6 +865,38 @@ internal static class ToolPipeline
 	/// </summary>
 	internal static bool DiscardsUnsavedChanges(string tool, IDictionary<string, JsonElement>? arguments) =>
 		string.Equals(tool, AlwaysAllowList.DiscardsUnsavedChangesTool, StringComparison.Ordinal) && RemovesUnsavedGuard(arguments);
+
+	/// <summary>
+	/// 	Gets the required arguments of the tool schema that the call does not give.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The tool.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The arguments of the call.
+	/// </param>
+	/// <returns>
+	/// 	The names of the arguments that are missing, in the order of the schema.
+	/// </returns>
+	internal static List<string> MissingArguments(Tool tool, IDictionary<string, JsonElement>? arguments)
+	{
+		List<string> missing = [];
+
+		if (tool.InputSchema.ValueKind is not JsonValueKind.Object
+			|| tool.InputSchema.TryGetProperty("required", out JsonElement required) is false
+			|| required.ValueKind is not JsonValueKind.Array)
+		{
+			return missing;
+		}
+
+		foreach (JsonElement name in required.EnumerateArray())
+		{
+			if (name.GetString() is { } text && arguments?.ContainsKey(text) is not true)
+				missing.Add(text);
+		}
+
+		return missing;
+	}
 
 	private static CallToolResult ArgumentsTooLong(string tool) => Refusal(new
 	{

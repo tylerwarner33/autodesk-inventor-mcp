@@ -75,3 +75,11 @@ button.primary:hover:not(:disabled) { background: var(--fb-accent-hover); border
 button:disabled { opacity: 0.45; cursor: default; }
 #status { margin-top: 10px; font-size: 13px; color: var(--color-text-secondary, var(--fb-text-2)); }
 #result { margin-top: 10px; }
+
+/* One box for each argument, under its name. */
+#arguments { margin-bottom: 12px; }
+#arguments pre { margin: 0 0 6px; }
+.argument-name { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12px; margin-bottom: 2px; }
+
+/* An invisible character, or one that changes the order of text, shown as \uXXXX. */
+.hidden-character { color: #ffffff; background: #c62828; border-radius: 3px; padding: 0 2px; }

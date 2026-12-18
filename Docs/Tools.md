@@ -174,7 +174,7 @@ A wrong policy value selects `read-only` and asks before each write. Only the IT
 | Client | How |
 | --- | --- |
 | Claude Code | A question in the terminal, with the tool, and all the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". When Always Allow is possible, the form has the field "Allow this call?" with the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". Select one, then Accept. When it is not possible, the form has no field: Accept allows the call, and Decline denies it. |
-| Claude Desktop chat | A panel under the tool call, with the tool, all its arguments, and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. Tell Claude to continue after it ran. |
+| Claude Desktop chat | A panel under the tool call, with the tool, each argument in its own box under its name (a text value shows as the text itself, ex. a snippet with its line breaks), and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. After Always Allow, it says whether Always Allow was saved, also when the call fails. Tell Claude to continue after it ran. |
 | A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
 
 You see all of the arguments that run. A call with arguments longer than 32,000 characters does not run, with

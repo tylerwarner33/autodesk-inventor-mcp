@@ -29,7 +29,7 @@ public sealed class ToolPipelineTests
 {
 	private static readonly SafetySettings _allTools = new(ReadOnlyTools: false, ConfirmWriteTools: false);
 
-	private static readonly string[] _documentNames = ["Part1.ipt"];
+	private const string TestFolder = @"C:\Work\Test";
 
 	/// <summary>
 	/// 	The tool list is the public API of the server: a change of a name, a hint or a parameter changes what every
@@ -111,7 +111,7 @@ public sealed class ToolPipelineTests
 		{
 			CallToolResult result = await server.Client.CallToolAsync(
 				"inventor_close_documents",
-				new Dictionary<string, object?>(StringComparer.Ordinal) { ["documentNames"] = Array.Empty<string>() },
+				new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = TestFolder },
 				cancellationToken: TestContext.Current.CancellationToken);
 
 			Assert.True(result.IsError);
@@ -236,7 +236,7 @@ public sealed class ToolPipelineTests
 
 		CallToolResult result = await server.Client.CallToolAsync(
 			"inventor_close_documents",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["documentNames"] = _documentNames },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = TestFolder },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(result.IsError);
@@ -245,7 +245,51 @@ public sealed class ToolPipelineTests
 		string question = Assert.Single(questions);
 		Assert.Contains("inventor_close_documents", question, StringComparison.Ordinal);
 		// The arguments come after a fixed label, as JSON on one line.
-		Assert.EndsWith("Arguments from the model (not checked by the server): {\"documentNames\":[\"Part1.ipt\"]}", question, StringComparison.Ordinal);
+		Assert.EndsWith("Arguments from the model (not checked by the server): {\"under\":\"C:\\\\Work\\\\Test\"}", question, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task WriteCallWithARequiredArgumentMissingIsRefusedWithNoQuestion()
+	{
+		List<string> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			(request, _) =>
+			{
+				questions.Add(request?.Message ?? "");
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept" });
+			});
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_set_parameter",
+			new Dictionary<string, object?>(StringComparer.Ordinal),
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		string text = Assert.IsType<TextContentBlock>(result.Content[0]).Text;
+		Assert.Contains("invalid-arguments", text, StringComparison.Ordinal);
+		Assert.Contains("name, expression", text, StringComparison.Ordinal);
+		Assert.Empty(questions);
+	}
+
+	[Fact]
+	public async Task WriteCallWithARequiredArgumentMissingGetsNoPanel()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			panels: true);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_set_parameter",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["expression"] = "20 mm" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("invalid-arguments", Assert.IsType<TextContentBlock>(result.Content[0]).Text, StringComparison.Ordinal);
+		Assert.Null(result.Meta?[ConfirmationPanel.ConfirmationKey]);
+		Assert.Empty(Directory.Exists(server.ConfirmationFolder) ? Directory.GetFiles(server.ConfirmationFolder) : []);
 	}
 
 	[Fact]
@@ -255,7 +299,7 @@ public sealed class ToolPipelineTests
 
 		CallToolResult result = await server.Client.CallToolAsync(
 			"inventor_dialog_click",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["handle"] = "0x1", ["button"] = "OK" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["handle"] = "0x1", ["title"] = "Test Dialog", ["button"] = "OK" },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(result.IsError);
