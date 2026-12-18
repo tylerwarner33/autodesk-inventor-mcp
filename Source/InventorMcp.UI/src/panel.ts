@@ -43,8 +43,6 @@ const SettingsKey = "inventormcp/settings";
 const ConfirmTool = "inventor_confirm";
 const OpenSettingsTool = "inventor_open_settings";
 
-/** The lines of a result that the panel shows before the user clicks Show all. */
-const ResultLines = 25;
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -79,7 +77,6 @@ const page = {
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
 	result: element("result"),
-	showAll: element<HTMLButtonElement>("show-all"),
 	status: element("status"),
 };
 
@@ -314,17 +311,49 @@ function showArguments(json: string): void {
 			const box = document.createElement("pre");
 			appendVisible(box, typeof value === "string" ? value : JSON.stringify(value, null, 2));
 
-			boxes.push(label, box);
+			boxes.push(label, collapsible(box));
 		}
 	}
 
 	if (boxes.length === 0) {
 		const box = document.createElement("pre");
 		appendVisible(box, json);
-		boxes.push(box);
+		boxes.push(collapsible(box));
 	}
 
 	page.arguments.replaceChildren(...boxes);
+}
+
+/**
+ * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 10 lines and scrolls, so all of
+ * the text is still in it. The button shows only when the text does not fit, which a ResizeObserver checks when the
+ * box first shows and when its width changes the line wraps.
+ */
+function collapsible(box: HTMLElement): HTMLElement {
+	const lines = (box.textContent ?? "").split("\n").length;
+	const expandText = `Show all (${lines} ${lines === 1 ? "line" : "lines"})`;
+	const toggle = document.createElement("button");
+	toggle.type = "button";
+	toggle.className = "toggle";
+	toggle.textContent = expandText;
+	toggle.hidden = true;
+	box.classList.add("collapsed");
+
+	toggle.addEventListener("click", () => {
+		const collapsed = box.classList.toggle("collapsed");
+		toggle.textContent = collapsed ? expandText : "Collapse";
+	});
+
+	new ResizeObserver(() => {
+		if (box.classList.contains("collapsed")) {
+			toggle.hidden = box.scrollHeight <= box.clientHeight + 1;
+		}
+	}).observe(box);
+
+	const wrapper = document.createElement("div");
+	wrapper.className = "box";
+	wrapper.append(box, toggle);
+	return wrapper;
 }
 
 /**
@@ -359,17 +388,11 @@ async function continueChat(choice: Answer, failed: boolean, resultInContext: bo
 	}
 }
 
-/** Shows the first lines of a result, and a Show all button when it has more. */
+/** Shows a result in a box that shows 10 lines until the user clicks Show all. */
 function showResult(shown: string): void {
-	const lines = shown.split("\n");
-	const more = lines.length - ResultLines;
-	page.result.textContent = more > 0 ? lines.slice(0, ResultLines).join("\n") : shown;
-	page.showAll.textContent = `Show all (${more} more ${more === 1 ? "line" : "lines"})`;
-	page.showAll.hidden = more <= 0;
-	page.showAll.onclick = () => {
-		page.result.textContent = shown;
-		page.showAll.hidden = true;
-	};
+	const box = document.createElement("pre");
+	box.textContent = shown;
+	page.result.replaceChildren(collapsible(box));
 }
 
 async function answer(choice: Answer): Promise<void> {
