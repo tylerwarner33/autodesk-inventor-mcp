@@ -53,8 +53,8 @@ internal sealed record PipeInstance(string PipeName, int ReleaseYear, int Proces
 /// 	the pipes that exist now. The variable is a strong preference, not a hard pin: a listed release that runs is used,
 /// 	and when none runs but another release does, the session asks the user and connects to nothing.
 /// 	A chosen release never falls back to another release, and a session never moves to another process unasked.
-/// 	Each pipe name has the protocol version, the release and the process id, so the pipe list tells all three with no
-/// 	connect. Each Claude session has its own server process, so one session cannot change the release of another.
+/// 	Each pipe name has the release and the process id, so the pipe list tells both with no connect. Each Claude
+/// 	session has its own server process, so one session cannot change the release of another.
 /// 	See <c>Docs/Architecture.md</c>, "A named pipe rather than a local HTTP port".
 /// </remarks>
 internal sealed class ReleaseSelection
@@ -236,7 +236,7 @@ internal sealed class ReleaseSelection
 	}
 
 	/// <summary>
-	/// 	Lists the Inventor processes that host a bridge of this protocol version in the session of this server.
+	/// 	Lists the Inventor processes that host a bridge in the session of this server.
 	/// </summary>
 	/// <remarks>
 	/// 	The list includes the processes that a program started through COM, with <see cref="PipeInstance.IsAutomation"/>.
@@ -250,8 +250,7 @@ internal sealed class ReleaseSelection
 	/// </returns>
 	public IReadOnlyList<PipeInstance> RunningInstances(int? releaseYear = null) =>
 		[.. _listPipes()
-			.Select(name => BridgeProtocol.ParsePipeName(name, _pipePrefix, out int version, out int year, out int processId) is PipeNameKind.Instance
-				&& version == BridgeProtocol.Version
+			.Select(name => BridgeProtocol.TryParsePipeName(name, _pipePrefix, out int year, out int processId)
 				&& (releaseYear is null || year == releaseYear)
 				&& _inSession(processId)
 				? new PipeInstance(name, year, processId, _isAutomation(processId))
@@ -374,7 +373,7 @@ internal sealed class ReleaseSelection
 		IReadOnlyList<PipeInstance> hostingAll = RunningInstances(year);
 
 		if (hostingAll.Count == 0)
-			return Outdated(year) ?? new PipeResolution(null, year, BridgeErrorCodes.NotRunning, null);
+			return new PipeResolution(null, year, BridgeErrorCodes.NotRunning, null);
 
 		// A process that this session used before stays in use, also when a program started it (a tool chose it).
 		if (lockedProcessId is int locked && hostingAll.FirstOrDefault(instance => instance.ProcessId == locked) is { } same)
@@ -542,51 +541,6 @@ internal sealed class ReleaseSelection
 	}
 
 	private static PipeResolution Found(PipeInstance instance) => new(instance.PipeName, instance.ReleaseYear, null, null, instance.ProcessId);
-
-	/// <summary>
-	/// 	Finds a bridge of another protocol version, which this server does not use.
-	/// </summary>
-	/// <param name="year">
-	/// 	The release that the session needs, or null for any release.
-	/// </param>
-	/// <returns>
-	/// 	The error that tells the model what to do, or null when no such bridge exists.
-	/// </returns>
-	private PipeResolution? Outdated(int? year)
-	{
-		bool older = false;
-		bool newer = false;
-
-		foreach (string name in _listPipes())
-		{
-			PipeNameKind kind = BridgeProtocol.ParsePipeName(name, _pipePrefix, out int version, out int pipeYear, out _);
-			bool wanted = year is null || pipeYear == year;
-
-			// A protocol 1 pipe has no release in its name, so it counts for every release.
-			older |= kind is PipeNameKind.Legacy || (kind is PipeNameKind.ReleasePipe && wanted);
-			newer |= kind is PipeNameKind.Instance && version > BridgeProtocol.Version && wanted;
-		}
-
-		if (older)
-		{
-			return new PipeResolution(
-				null,
-				year,
-				BridgeErrorCodes.BridgeOutdated,
-				"An Inventor session hosts an outdated MCP bridge, which uses a pipe name of protocol version 2 or older. " +
-				"Ask the user to close Inventor and redeploy the add-in for each release (see the README), then start Inventor again. " +
-				"Do not call inventor_start.");
-		}
-
-		return newer
-			? new PipeResolution(
-				null,
-				year,
-				BridgeErrorCodes.VersionMismatch,
-				"An Inventor session hosts an MCP bridge of a newer protocol version than this server. " +
-				"Ask the user to restart the MCP client, so it starts the new server. Do not call inventor_start.")
-			: null;
-	}
 
 	private static bool ProcessInSession(int processId)
 	{

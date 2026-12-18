@@ -287,37 +287,12 @@ public sealed class ReleaseSelectionTests
 		Assert.Equal(Pipe(2026, 222), selection.Resolve().PipeName);
 	}
 
-	[Fact]
-	public void APipeOfProtocolTwoIsOutdated()
-	{
-		PipeResolution resolution = Selection(pipes: $"{Prefix}.2026").Resolve();
-
-		Assert.Equal(BridgeErrorCodes.BridgeOutdated, resolution.ErrorCode);
-		Assert.Contains("redeploy", resolution.Message, StringComparison.Ordinal);
-	}
-
-	[Fact]
-	public void APipeOfProtocolTwoForAnotherReleaseDoesNotHideTheChosenRelease()
-	{
-		ReleaseSelection selection = Selection(pipes: $"{Prefix}.2025");
-
-		selection.Choose(2026);
-
-		Assert.Equal(BridgeErrorCodes.NotRunning, selection.Resolve().ErrorCode);
-	}
-
-	[Fact]
-	public void ABridgeOfANewerProtocolAsksForAClientRestart()
-	{
-		PipeResolution resolution = Selection(pipes: $"{Prefix}.v{BridgeProtocol.Version + 1}.2026.111").Resolve();
-
-		Assert.Equal(BridgeErrorCodes.VersionMismatch, resolution.ErrorCode);
-		Assert.Contains("restart the MCP client", resolution.Message, StringComparison.Ordinal);
-	}
-
-	[Fact]
-	public void ABridgeOfThisProtocolWinsOverAnOutdatedPipe() =>
-		Assert.Equal(Pipe(2026), Selection(string.Empty, $"{Prefix}.2025", Pipe(2026)).Resolve().PipeName);
+	[Theory]
+	[InlineData("")]
+	[InlineData(".2026")]
+	[InlineData(".v3.2026.111")]
+	public void APipeOfAnotherNameIsNotABridge(string suffix) =>
+		Assert.Equal(BridgeErrorCodes.NotRunning, Selection(pipes: Prefix + suffix).Resolve().ErrorCode);
 
 	[Fact]
 	public void ChoosingAProcessChangesTheGenerationAndChoosingAReleaseClearsIt()
@@ -343,10 +318,6 @@ public sealed class ReleaseSelectionTests
 		Assert.Equal(BridgeErrorCodes.ReleaseRequired, resolution.ErrorCode);
 		Assert.Contains("2019", resolution.Message);
 	}
-
-	[Fact]
-	public void OnlyTheLegacyPipeIsOutdated() =>
-		Assert.Equal(BridgeErrorCodes.BridgeOutdated, Selection(pipes: Prefix).Resolve().ErrorCode);
 
 	[Fact]
 	public void NoPipeIsNotRunning() => Assert.Equal(BridgeErrorCodes.NotRunning, Selection().Resolve().ErrorCode);
@@ -378,15 +349,6 @@ public sealed class ReleaseSelectionTests
 
 		Assert.Equal([2025, 2027], selection.RunningReleases());
 		Assert.Equal(BridgeErrorCodes.ReleaseRequired, selection.Resolve().ErrorCode);
-	}
-
-	[Fact]
-	public async Task LegacyPipeOnTheSystemIsOutdated()
-	{
-		await using TestPipeServer legacy = new(null);
-		legacy.Listen();
-
-		Assert.Equal(BridgeErrorCodes.BridgeOutdated, new ReleaseSelection(legacy.Prefix, string.Empty).Resolve().ErrorCode);
 	}
 
 	[Fact]
@@ -528,16 +490,22 @@ public sealed class ReleaseSelectionTests
 		Assert.Equal(2025, client.ReleaseYear);
 	}
 
-	[Fact]
-	public async Task OnlyTheLegacyPipeFailsWithBridgeOutdated()
+	[Theory]
+	[InlineData("2", BridgeErrorCodes.BridgeOutdated)]
+	[InlineData("test", BridgeErrorCodes.BridgeOutdated)]
+	[InlineData("99", BridgeErrorCodes.VersionMismatch)]
+	public async Task AnAddInOfAnotherBridgeVersionIsRefused(string addInVersion, string expected)
 	{
-		await using TestPipeServer legacy = new(null);
-		legacy.Listen();
-		await using BridgeClient client = ClientFor(new ReleaseSelection(legacy.Prefix, string.Empty));
+		await using TestPipeServer server = new(2026) { BridgeVersion = addInVersion };
+		server.Listen();
+		await using BridgeClient client = ClientFor(new ReleaseSelection(server.Prefix, string.Empty));
+
+		Task<TestConnection> accept = server.AcceptAsync();
 
 		InventorBridgeException exception = await Assert.ThrowsAsync<InventorBridgeException>(
 			() => client.InvokeAsync<string>(BridgeOperations.Ping, null, TestContext.Current.CancellationToken));
+		_ = await accept;
 
-		Assert.Equal(BridgeErrorCodes.BridgeOutdated, exception.Code);
+		Assert.Equal(expected, exception.Code);
 	}
 }

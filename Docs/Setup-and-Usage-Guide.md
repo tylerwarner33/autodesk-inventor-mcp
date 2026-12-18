@@ -27,7 +27,7 @@ Restart Inventor, then check the log of that release:
 type %LOCALAPPDATA%\TylerWarner\InventorMcp\2027\addin.log
 ```
 
-`Bridge started on pipe 'TylerWarner.InventorMcp.Bridge.v3.2027.<id>' in process <id>` means it works. If the line is missing,
+`Bridge started on pipe 'TylerWarner.InventorMcp.Bridge.2027.<id>' in process <id>` means it works. If the line is missing,
 open **Tools > Add-Ins** in Inventor, and make sure **TylerWarner Inventor MCP Bridge** is loaded with **Load Automatically** on.
 
 The Debug build of the server also fills `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, which the development setup of each

@@ -23,23 +23,29 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	Takes the place of the add-in: hosts a pipe with a unique name, and answers what the test tells it to.
 /// </summary>
 /// <remarks>
-/// 	The name is <c>&lt;prefix&gt;.&lt;year&gt;</c> like a release pipe, with a prefix that no real add-in uses.
+/// 	The name is <c>&lt;prefix&gt;.&lt;year&gt;.&lt;process id&gt;</c> like the pipe of an add-in, with a prefix that no real add-in
+/// 	uses.
 /// 	Several servers of one test share the prefix, to play several Inventor releases.
 /// </remarks>
 /// <param name="releaseYear">
-/// 	The release the pipe belongs to. Null gives the legacy name, which is the prefix alone.
+/// 	The release the pipe belongs to.
 /// </param>
 /// <param name="prefix">
 /// 	The start of the pipe name, or null for a new unique prefix.
 /// </param>
-internal sealed class TestPipeServer(int? releaseYear = 2025, string? prefix = null) : IAsyncDisposable
+internal sealed class TestPipeServer(int releaseYear = 2025, string? prefix = null) : IAsyncDisposable
 {
 	private readonly List<TestConnection> _connections = [];
 	private NamedPipeServerStream? _listening;
 
 	public string Prefix { get; } = prefix ?? $"InventorMcp.Test.{Guid.NewGuid():N}";
 
-	public string PipeName => releaseYear is int year ? BridgeProtocol.PipeNameFor(year, Environment.ProcessId, Prefix) : Prefix;
+	public string PipeName => BridgeProtocol.PipeNameFor(releaseYear, Environment.ProcessId, Prefix);
+
+	/// <summary>
+	/// 	The bridge version that the fake add-in sends in its handshake.
+	/// </summary>
+	public string BridgeVersion { get; init; } = BridgeProtocol.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 	/// <summary>
 	/// 	Creates the pipe now, so that it exists before the client looks for it.
@@ -56,7 +62,7 @@ internal sealed class TestPipeServer(int? releaseYear = 2025, string? prefix = n
 		_listening = null;
 		await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-		TestConnection connection = new(pipe);
+		TestConnection connection = new(pipe, BridgeVersion);
 		_connections.Add(connection);
 
 		return connection;
@@ -105,13 +111,13 @@ internal sealed class TestConnection : IAsyncDisposable
 	private readonly McpServer _server;
 	private readonly Task _run;
 
-	public TestConnection(NamedPipeServerStream pipe)
+	public TestConnection(NamedPipeServerStream pipe, string bridgeVersion)
 	{
 		_pipe = pipe;
 
 		McpServerOptions options = new()
 		{
-			ServerInfo = new Implementation { Name = "InventorMcp.TestAddIn", Version = "test" },
+			ServerInfo = new Implementation { Name = "InventorMcp.TestAddIn", Version = bridgeVersion },
 			ProtocolVersion = BridgeProtocol.McpVersion,
 			RequestHandlers = [.. _operations.Select(operation => new McpServerRequestHandler { Method = operation, Handler = (context, cancellationToken) => ReceiveAsync(operation, context, cancellationToken) })]
 		};

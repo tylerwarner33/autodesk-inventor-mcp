@@ -12,7 +12,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Live;
 /// 	One pipe for each Inventor process, in a live Inventor.
 /// </summary>
 /// <remarks>
-/// 	Needs Inventor with the add-in loaded (protocol version 3). The tests of two processes of one release skip unless
+/// 	Needs Inventor with the add-in loaded. The tests of two processes of one release skip unless
 /// 	two such Inventor processes run. One test shows a dialog, so the class is in the collection of the dialog tests.
 /// </remarks>
 [Trait("Level", "Live")]

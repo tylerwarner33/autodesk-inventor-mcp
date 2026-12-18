@@ -14,6 +14,9 @@ internal sealed partial class BridgeClient
 	[LoggerMessage(Level = LogLevel.Warning, Message = "The bridge on pipe {PipeName} did not complete the MCP handshake. Cause: {Code}.")]
 	private partial void LogHandshakeFailed(Exception exception, string pipeName, string code);
 
+	[LoggerMessage(Level = LogLevel.Warning, Message = "The bridge on pipe {PipeName} is of bridge version {AddInVersion}, not {ServerVersion}. Cause: {Code}.")]
+	private partial void LogVersionMismatch(string pipeName, string? addInVersion, int serverVersion, string code);
+
 	[LoggerMessage(Level = LogLevel.Warning, Message = "Inventor {ProcessId} is blocked, but no dialog of its process was found.")]
 	private partial void LogBlockedWithoutDialog(int processId);
 

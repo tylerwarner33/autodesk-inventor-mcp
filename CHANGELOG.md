@@ -15,6 +15,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 	- The settings, the logs and the local feed are in `%LOCALAPPDATA%\TylerWarner\InventorMcp`. Move your own `ToolSettings.json` and `DialogSettings.json` there.
 	- The policy key is `SOFTWARE\Policies\TylerWarner\InventorMcp`.
 	- The telemetry service name is `TylerWarner.InventorMcp.Server`.
+	- The bridge pipe is `TylerWarner.InventorMcp.Bridge.<year>.<process id>`, with no protocol version in the name. The handshake checks the bridge version: an older add-in gives `bridge-outdated`, and a newer one gives `version-mismatch`. The server no longer looks for the pipes of protocol 1 and 2.
 
 ### Added
 - The server identifies itself to the client as `tylerwarner-inventor-mcp`, with the title "TylerWarner Inventor MCP", a website, and the TW icon.

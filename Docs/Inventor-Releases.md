@@ -84,7 +84,7 @@ Two sessions on one process share its documents, and Inventor runs their calls o
 | `release-required` | More than one release runs, and this session has not chosen one, or no release that `INVENTORMCP_RELEASE` lists runs. Call `inventor_use_release`, or `inventor_start`. |
 | `addin-not-deployed` | No release that `INVENTORMCP_RELEASE` lists has the add-in. Deploy the add-in, or fix the variable. |
 | `instance-required` | More than one Inventor of the release runs. Call `inventor_use_release` with the release and the `processId`. `inventor_session` lists the processes. |
-| `bridge-outdated` | The add-in is of protocol version 2 or older, with an old pipe name. Close Inventor, deploy the add-in again for each release, and start it again. |
+| `bridge-outdated` | The add-in is of an older bridge version than the server. Close Inventor, deploy the add-in again for each release, and start it again. |
 | `version-mismatch` | The add-in is newer than the server. Restart the MCP client. |
 | `bridge-connections-in-use` | All 16 connections of the bridge are in use. Close an MCP client that you do not use. Waiting does not help. |
 | `untrusted-bridge-host` | The pipe belongs to another Windows user, or its process is not this user's Inventor. The server did not use it. |

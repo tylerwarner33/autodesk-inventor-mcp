@@ -13,7 +13,7 @@ flowchart LR
     inventor["<b>Inventor.exe</b><br/>2025, 2026, 2027"]
 
     client -- stdio --> server
-    server -- "named pipe<br/>TylerWarner.InventorMcp.Bridge.v3.#lt;year#gt;.#lt;process#gt;" --> addin
+    server -- "named pipe<br/>TylerWarner.InventorMcp.Bridge.#lt;year#gt;.#lt;process#gt;" --> addin
     addin -- "COM, main thread" --> inventor
 ```
 
@@ -45,8 +45,8 @@ connection alive while Inventor closes and opens, so Claude gets "Inventor is no
 The endpoint can run any code inside the CAD process. A pipe needs no port, and `PipeSecurity` limits it to the
 account that started Inventor. A loopback TCP port is open to each process and each logged on user.
 
-The pipe name is `TylerWarner.InventorMcp.Bridge.v<protocol>.<year>.<process id>`, ex. `TylerWarner.InventorMcp.Bridge.v3.2026.12345`. The
-server learns the protocol, the release and the process from the pipe list, with no connect. A first message is not
+The pipe name is `TylerWarner.InventorMcp.Bridge.<year>.<process id>`, ex. `TylerWarner.InventorMcp.Bridge.2026.12345`. The
+server learns the release and the process from the pipe list, with no connect. A first message is not
 possible, because a dialog at the start of Inventor can block it. The add-in reads the release from
 `Application.SoftwareVersion`, not from a build constant, so the name always matches the process.
 
@@ -106,9 +106,10 @@ Each Claude session has its own server process, so one session cannot change the
 not a parameter of each tool, because about 50 tools would carry it. Not selected: a broker process (a third process
 and a new failure point). Only the pipes in the Windows session of the server count.
 
-A pipe of protocol 2 or 1 (`TylerWarner.InventorMcp.Bridge.<year>` or `TylerWarner.InventorMcp.Bridge`) gives `bridge-outdated`, and a higher
-version gives `version-mismatch`, which tells the user to restart the MCP client. A session that started before an
-update keeps its old server, which finds no pipe and reports `inventor-not-running` until the client restarts.
+The pipe name has no version. The handshake checks it: the add-in sends `BridgeProtocol.Version` as the version of its
+server info, and the server compares it with its own after the connect. An older add-in gives `bridge-outdated`, and a
+newer one gives `version-mismatch`, which tells the user to restart the MCP client. A server never reads the pipe of
+another product name, so a 3.x add-in is not found and gives `inventor-not-running`.
 
 No code uses `GetActiveObject` or `GetObject`. With several releases open, they return the last Inventor that
 registered with COM, not the one that hosts the bridge pipe. Do not add them.
@@ -124,15 +125,15 @@ isolated context (see "The add-in runs in its own assembly load context").
 - **A pinned version.** Both sides set `ProtocolVersion` to `BridgeProtocol.McpVersion` (`2026-07-28`), and the add-in
 	refuses any other, because the add-in is deployed far less often than the server. Change it only when a newer
 	version gives the bridge something it needs, or an SDK release drops the pinned one. Then change
-	`BridgeProtocol.McpVersion` and `BridgeProtocol.Version` in the same pull request (ex. pipe `v3` to `v4`), so an old
-	add-in keeps the old pipe name and gets `bridge-outdated`. Watch the MCP specification and the SDK release notes
+	`BridgeProtocol.McpVersion` and `BridgeProtocol.Version` in the same pull request (ex. `3` to `4`). An old add-in
+	then fails the handshake and gets `bridge-outdated`. Watch the MCP specification and the SDK release notes
 	(https://github.com/modelcontextprotocol/csharp-sdk/releases).
 - **A result is an object.** The value is in `value`, and no value is an empty object (`BridgeResult`). SDK 2.4.0
 	writes a null result with no `result` member, and its client never completes the call.
 - **A failure has the bridge code.** JSON-RPC code `-32000`, with `code`, `message` and `detail` in `error.data`. The
 	server reads the message from `error.data.message`, because the SDK client adds "Request failed (remote): ". Code
 	`-32601` gives `unknown-operation`, which tells the user to deploy the add-in again. A new operation does not change
-	the protocol version.
+	the bridge version.
 - **No MCP method names.** The SDK answers `ping` itself, so the bridge's ping is `bridge.ping`. A new operation must
 	not use an MCP name (ex. `initialize`, or a name with a slash).
 - **One request at a time for each connection.** The server sends one main thread call at a time (`_gate` of

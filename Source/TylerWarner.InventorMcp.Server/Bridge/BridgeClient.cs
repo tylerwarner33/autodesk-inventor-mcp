@@ -97,7 +97,7 @@ internal sealed partial class BridgeClient(
 	/// </summary>
 	/// <remarks>
 	/// 	The handshake does not use Inventor's main thread, so it answers during a start and under a dialog. An add-in that
-	/// 	does not answer in this time speaks another protocol (a build from before MCP over the pipe).
+	/// 	does not answer in this time speaks another MCP version.
 	/// </remarks>
 	private static readonly TimeSpan _handshakeTimeout = TimeSpan.FromSeconds(10);
 
@@ -581,7 +581,7 @@ internal sealed partial class BridgeClient(
 	/// </returns>
 	internal static InventorBridgeException ToBridgeException(McpProtocolException exception, string operation)
 	{
-		// A new operation does not change the protocol version, so an add-in of the same version can lack it.
+		// A new operation does not change the bridge version, so an add-in of the same version can lack it.
 		if (exception.ErrorCode is McpErrorCode.MethodNotFound)
 		{
 			return new InventorBridgeException(
@@ -885,14 +885,23 @@ internal sealed partial class BridgeClient(
 			// An Inventor that closed during the handshake is not an outdated add-in.
 			(string code, string message) = _processRuns((int)processId)
 				? (BridgeErrorCodes.BridgeOutdated,
-					$"The Inventor add-in on pipe '{pipeName}' did not complete the MCP handshake of bridge version {BridgeProtocol.Version}, " +
-					"so it is a build from before the bridge used MCP. Tell the user to close Inventor, deploy the add-in again (see " +
-					"the README), and start Inventor.")
+					$"The Inventor add-in on pipe '{pipeName}' did not complete the MCP handshake of version {BridgeProtocol.McpVersion}, " +
+					"so it is another build than this server. Tell the user to close Inventor, deploy the add-in again (see the " +
+					"README), and start Inventor.")
 				: Diagnose(resolution.ReleaseYear, pipeExists: false);
 
 			LogHandshakeFailed(exception, pipeName, code);
 
 			throw new InventorBridgeException(code, message);
+		}
+
+		if (VersionMismatch(client.ServerInfo?.Version, pipeName) is (string versionCode, string versionMessage))
+		{
+			LogVersionMismatch(pipeName, client.ServerInfo?.Version, BridgeProtocol.Version, versionCode);
+			await client.DisposeAsync().ConfigureAwait(false);
+			await pipe.DisposeAsync().ConfigureAwait(false);
+
+			throw new InventorBridgeException(versionCode, versionMessage);
 		}
 
 		_pipe = pipe;
@@ -908,6 +917,32 @@ internal sealed partial class BridgeClient(
 		LogConnected(pipeName, InventorProcessId);
 
 		return client;
+	}
+
+	/// <summary>
+	/// 	Compares the bridge version that the add-in sent in its handshake with <see cref="BridgeProtocol.Version"/>.
+	/// </summary>
+	/// <param name="addInVersion">
+	/// 	The version of the add-in's server info.
+	/// </param>
+	/// <param name="pipeName">
+	/// 	The pipe, for the message.
+	/// </param>
+	/// <returns>
+	/// 	The error code and the message, or null when the versions are the same.
+	/// </returns>
+	internal static (string Code, string Message)? VersionMismatch(string? addInVersion, string pipeName)
+	{
+		if (int.TryParse(addInVersion, NumberStyles.None, CultureInfo.InvariantCulture, out int version) && version == BridgeProtocol.Version)
+			return null;
+
+		return version > BridgeProtocol.Version
+			? (BridgeErrorCodes.VersionMismatch,
+				$"The Inventor add-in on pipe '{pipeName}' is of a newer bridge version ({version}) than this server " +
+				$"({BridgeProtocol.Version}). Ask the user to restart the MCP client, so it starts the new server. Do not call inventor_start.")
+			: (BridgeErrorCodes.BridgeOutdated,
+				$"The Inventor add-in on pipe '{pipeName}' is of an older bridge version ({addInVersion}) than this server " +
+				$"({BridgeProtocol.Version}). Tell the user to close Inventor, deploy the add-in again (see the README), and start Inventor.");
 	}
 
 	/// <summary>

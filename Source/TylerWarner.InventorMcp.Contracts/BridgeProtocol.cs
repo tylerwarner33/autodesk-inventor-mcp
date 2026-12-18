@@ -10,13 +10,12 @@ namespace TylerWarner.InventorMcp.Contracts;
 public static class BridgeProtocol
 {
 	/// <summary>
-	/// 	Name of the pipe that the add-in of one Inventor process listens on, ex. <c>TylerWarner.InventorMcp.Bridge.v3.2026.12345</c>.
+	/// 	Name of the pipe that the add-in of one Inventor process listens on, ex. <c>TylerWarner.InventorMcp.Bridge.2026.12345</c>.
 	/// </summary>
 	/// <remarks>
-	/// 	The name has the protocol version, the release and the process id, so the server learns the version and the
-	/// 	release from the pipe list before it connects, and a second Inventor of the same release has its own pipe.
-	/// 	The pipe list is read with no connect, so no message is necessary to find the version.
-	/// 	See <c>Docs/Architecture.md</c>, "A named pipe rather than a local HTTP port".
+	/// 	The name has the release and the process id, so the server learns the release from the pipe list before it
+	/// 	connects, and a second Inventor of the same release has its own pipe. The pipe list is read with no connect.
+	/// 	The handshake checks the bridge version. See <c>Docs/Architecture.md</c>, "A named pipe rather than a local HTTP port".
 	/// </remarks>
 	/// <param name="releaseYear">
 	/// 	The release year, ex. 2026.
@@ -31,10 +30,10 @@ public static class BridgeProtocol
 	/// 	The pipe name.
 	/// </returns>
 	public static string PipeNameFor(int releaseYear, int processId, string prefix = PipeNamePrefix) =>
-		string.Create(CultureInfo.InvariantCulture, $"{prefix}.v{Version}.{releaseYear}.{processId}");
+		string.Create(CultureInfo.InvariantCulture, $"{prefix}.{releaseYear}.{processId}");
 
 	/// <summary>
-	/// 	Says what a pipe name is, and reads the parts of a bridge pipe of protocol version 3 or later.
+	/// 	Reads the release and the process id from the name of a bridge pipe.
 	/// </summary>
 	/// <param name="name">
 	/// 	A name from the pipe list.
@@ -42,56 +41,36 @@ public static class BridgeProtocol
 	/// <param name="prefix">
 	/// 	The start of the name, <see cref="PipeNamePrefix"/> unless a test uses another.
 	/// </param>
-	/// <param name="protocolVersion">
-	/// 	The protocol version, for <see cref="PipeNameKind.Instance"/> and <see cref="PipeNameKind.ReleasePipe"/> (2).
-	/// </param>
 	/// <param name="releaseYear">
-	/// 	The release, for <see cref="PipeNameKind.Instance"/> and <see cref="PipeNameKind.ReleasePipe"/>.
+	/// 	The release, or 0 when the name is not a bridge pipe.
 	/// </param>
 	/// <param name="processId">
-	/// 	The process id, for <see cref="PipeNameKind.Instance"/>.
+	/// 	The process id, or 0 when the name is not a bridge pipe.
 	/// </param>
 	/// <returns>
-	/// 	The kind of the name. A name with text in place of a number is <see cref="PipeNameKind.None"/>.
+	/// 	True when the name is <c>&lt;prefix&gt;.&lt;year&gt;.&lt;process id&gt;</c>.
 	/// </returns>
-	public static PipeNameKind ParsePipeName(string name, string prefix, out int protocolVersion, out int releaseYear, out int processId)
+	public static bool TryParsePipeName(string name, string prefix, out int releaseYear, out int processId)
 	{
-		protocolVersion = 0;
 		releaseYear = 0;
 		processId = 0;
 
-		if (string.Equals(name, prefix, StringComparison.OrdinalIgnoreCase))
-			return PipeNameKind.Legacy;
-
 		if (name.StartsWith(prefix + ".", StringComparison.OrdinalIgnoreCase) is false)
-			return PipeNameKind.None;
+			return false;
 
 		string[] parts = name[(prefix.Length + 1)..].Split('.');
 
-		// Protocol 2: <prefix>.<year>
-		if (parts.Length == 1 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out releaseYear))
+		if (parts.Length == 2
+			&& int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out releaseYear)
+			&& int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out processId))
 		{
-			protocolVersion = 2;
-
-			return PipeNameKind.ReleasePipe;
+			return true;
 		}
 
-		// Protocol 3 and later: <prefix>.v<version>.<year>.<process id>
-		if (parts.Length == 3
-			&& parts[0].Length > 1
-			&& parts[0][0] is 'v' or 'V'
-			&& int.TryParse(parts[0].AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out protocolVersion)
-			&& int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out releaseYear)
-			&& int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out processId))
-		{
-			return PipeNameKind.Instance;
-		}
-
-		protocolVersion = 0;
 		releaseYear = 0;
 		processId = 0;
 
-		return PipeNameKind.None;
+		return false;
 	}
 
 	/// <summary>
@@ -100,16 +79,13 @@ public static class BridgeProtocol
 	public const string PipeNamePrefix = "TylerWarner.InventorMcp.Bridge";
 
 	/// <summary>
-	/// 	The pipe name of a protocol 1 add-in, which listened on one name for every release.
+	/// 	Bridge version. The add-in sends it as the version of its server info, and the server uses only a bridge of its
+	/// 	own version.
 	/// </summary>
 	/// <remarks>
-	/// 	Used only to tell the user that the add-in is outdated. It is not a release name.
+	/// 	Change it when a change to the bridge messages needs an add-in and a server of the same build. A new operation does
+	/// 	not change it: an add-in without the operation answers <c>unknown-operation</c>.
 	/// </remarks>
-	public const string LegacyPipeName = PipeNamePrefix;
-
-	/// <summary>
-	/// 	Protocol version. The pipe name carries it, so the server uses only a bridge of its own version.
-	/// </summary>
 	public const int Version = 3;
 
 	/// <summary>
@@ -117,8 +93,8 @@ public static class BridgeProtocol
 	/// </summary>
 	/// <remarks>
 	/// 	Without the pin, the version follows the two SDK versions that meet, and an SDK update on one side changes the
-	/// 	messages. Change it only together with <see cref="Version"/>, so an add-in of the old version keeps the old pipe
-	/// 	name and the server reports it as outdated. See <c>Docs/Architecture.md</c>, "The bridge speaks MCP".
+	/// 	messages. An add-in of another MCP version fails the handshake, and the server reports it as outdated. Change it
+	/// 	together with <see cref="Version"/>. See <c>Docs/Architecture.md</c>, "The bridge speaks MCP".
 	/// </remarks>
 	public const string McpVersion = "2026-07-28";
 
@@ -134,30 +110,4 @@ public static class BridgeProtocol
 		DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
 		WriteIndented = false
 	};
-}
-
-/// <summary>
-/// 	What a name in the pipe list is, for <see cref="BridgeProtocol.ParsePipeName"/>.
-/// </summary>
-public enum PipeNameKind
-{
-	/// <summary>
-	/// 	Not a bridge pipe.
-	/// </summary>
-	None,
-
-	/// <summary>
-	/// 	The pipe of a protocol 1 add-in: the prefix alone.
-	/// </summary>
-	Legacy,
-
-	/// <summary>
-	/// 	The pipe of a protocol 2 add-in, one for each release: <c>&lt;prefix&gt;.&lt;year&gt;</c>.
-	/// </summary>
-	ReleasePipe,
-
-	/// <summary>
-	/// 	The pipe of one process, protocol 3 or later: <c>&lt;prefix&gt;.v&lt;version&gt;.&lt;year&gt;.&lt;process id&gt;</c>.
-	/// </summary>
-	Instance
 }
