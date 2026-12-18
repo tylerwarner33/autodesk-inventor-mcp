@@ -222,8 +222,10 @@ Settings:
 - [x] Add `alwaysAllowTools`, the Always Allow button of the panel and the "don't ask again" answer of Claude Code.
 - [x] The guard for unsaved changes stops a call only for the changes of a person (`UnsavedChangeTracker`), so a model
 	passes `allowUnsavedChanges` only when the user has unsaved work. See `Docs/Architecture.md`.
-- [ ] By hand in Inventor: a call after a call needs no flag; an edit by hand, then a call, gives `unsaved-changes`;
-	a save clears it.
+- [x] In Inventor 2025: a call after a call needs no flag (`inventor_eval_csharp`, `inventor_set_parameters`); a change
+	from another process, then a call, gives `unsaved-changes` for `inventor_eval_csharp`, `inventor_set_parameters` and
+	`inventor_run_ilogic`; the flag then lets the call run.
+- [ ] In Inventor: a save clears the record (the unit tests cover the rule, not the event).
 - [x] Extend the confirmation from the four calls of today to each write tool: each tool with `Destructive = true`.
 
 Confirmation:
