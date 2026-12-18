@@ -65,12 +65,12 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	[Fact]
-	public void TheExportKeepsOnlyTheFilesThatTheViewerReadsAndDeletesTheWorkFolder()
+	public void TheExportKeepsOnlyTheFilesThatTheViewerReadsAndTheListOfFilesAndDeletesTheWorkFolder()
 	{
 		string exportId = WriteExport();
 
 		Assert.Equal(
-			["0.pf", "model.svf", "objects_ids.json.gz"],
+			["0.pf", "files.txt", "model.svf", "objects_ids.json.gz"],
 			Directory.EnumerateFiles(Path.Combine(_root, exportId)).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 		Assert.Equal([exportId], Directory.EnumerateDirectories(_root).Select(Path.GetFileName));
 	}
@@ -95,27 +95,46 @@ public sealed class ViewerExportsTests : IDisposable
 		string workFolder = ViewerExports.NewWorkFolder(exportId);
 		Directory.CreateDirectory(Path.Combine(workFolder, "output"));
 
-		Assert.Null(ViewerExports.Replace(exportId, workFolder));
+		Assert.Null(ViewerExports.Replace(exportId, workFolder, []));
 		Assert.NotNull(ViewerExports.FindModel(exportId));
 		Assert.False(Directory.Exists(workFolder));
 	}
 
 	[Fact]
-	public void TheEarlierExportIsCurrentOnlyWhileTheFileDidNotChange()
+	public void TheEarlierExportIsUnchangedOnlyWhileNoFileOfTheModelChanged()
 	{
-		string file = Path.Combine(Directory.CreateDirectory(_root).FullName, "Grid.iam");
-		File.WriteAllText(file, "model");
-		File.SetLastWriteTimeUtc(file, DateTime.UtcNow - TimeSpan.FromHours(1));
-		string documentName = file + "<Primary>";
-		_ = WriteExport(documentName);
+		string folder = Directory.CreateDirectory(_root).FullName;
+		string assembly = WriteModelFile(folder, "Grid.iam");
+		string part = WriteModelFile(folder, "Block.ipt");
+		_ = WriteExport(assembly, files: [assembly, part]);
 
-		Assert.NotNull(ViewerExports.FindCurrent(documentName));
+		Assert.NotNull(ViewerExports.FindUnchanged(assembly));
 
-		File.SetLastWriteTimeUtc(file, DateTime.UtcNow + TimeSpan.FromMinutes(1));
-		Assert.Null(ViewerExports.FindCurrent(documentName));
+		// The assembly file does not change when one of its parts changes.
+		File.SetLastWriteTimeUtc(part, DateTime.UtcNow + TimeSpan.FromMinutes(1));
+		Assert.Null(ViewerExports.FindUnchanged(assembly));
 
-		File.Delete(file);
-		Assert.Null(ViewerExports.FindCurrent(documentName));
+		File.Delete(part);
+		Assert.Null(ViewerExports.FindUnchanged(assembly));
+	}
+
+	[Fact]
+	public void AnExportWithNoListOfFilesIsNeverUnchanged()
+	{
+		string assembly = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.iam");
+		_ = WriteExport(assembly, files: []);
+
+		Assert.Null(ViewerExports.FindUnchanged(assembly));
+	}
+
+	[Fact]
+	public async Task TheFileToolRefusesTheListOfFiles()
+	{
+		string exportId = WriteExport(files: [@"C:\Models\Grid.iam"]);
+
+		CallToolResult result = await InventorTool.ViewFileAsync(exportId, "files.txt", TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
 	}
 
 	[Fact]
@@ -178,10 +197,22 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	/// <summary>
+	/// 	Writes a file of a model, saved one hour before the export.
+	/// </summary>
+	private static string WriteModelFile(string folder, string name)
+	{
+		string file = Path.Combine(folder, name);
+		File.WriteAllText(file, "model");
+		File.SetLastWriteTimeUtc(file, DateTime.UtcNow - TimeSpan.FromHours(1));
+
+		return file;
+	}
+
+	/// <summary>
 	/// 	Writes an export as the export tool does: the layout of the SVF translator in a work folder (the model in
 	/// 	<c>output\1</c>, and files that the viewer does not read), then <see cref="ViewerExports.Replace"/>.
 	/// </summary>
-	private static string WriteExport(string? documentName = null, byte[]? pf = null)
+	private static string WriteExport(string? documentName = null, byte[]? pf = null, string[]? files = null)
 	{
 		string exportId = ViewerExports.ExportIdFor(documentName ?? Guid.NewGuid().ToString("N"));
 		string folder = ViewerExports.NewWorkFolder(exportId);
@@ -194,7 +225,7 @@ public sealed class ViewerExportsTests : IDisposable
 		File.WriteAllText(Path.Combine(model, "objects_ids.json.gz"), "ids");
 		File.WriteAllText(Path.Combine(model, "properties.db"), "db");
 		File.WriteAllText(Path.Combine(model, "lmv.log"), "");
-		Assert.NotNull(ViewerExports.Replace(exportId, folder));
+		Assert.NotNull(ViewerExports.Replace(exportId, folder, files ?? []));
 
 		return exportId;
 	}

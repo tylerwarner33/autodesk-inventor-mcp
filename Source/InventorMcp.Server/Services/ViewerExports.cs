@@ -26,9 +26,14 @@ internal static partial class ViewerExports
 	public static readonly TimeSpan Lifetime = TimeSpan.FromDays(1);
 
 	/// <summary>
+	/// 	The file of an export that lists the files of the model: the document and each file that it references.
+	/// </summary>
+	private const string FileList = "files.txt";
+
+	/// <summary>
 	/// 	The files of an export that the viewer does not read, so the file tool does not send them.
 	/// </summary>
-	private static readonly HashSet<string> _notForViewer = new(["properties.db", "lmv.log", "bubble.json"], StringComparer.OrdinalIgnoreCase);
+	private static readonly HashSet<string> _notForViewer = new(["properties.db", "lmv.log", "bubble.json", FileList], StringComparer.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// 	The folder of all exports. Tests set another folder.
@@ -71,7 +76,8 @@ internal static partial class ViewerExports
 	}
 
 	/// <summary>
-	/// 	Replaces the export of a model with the model in a work folder, and keeps only the files that the viewer reads.
+	/// 	Replaces the export of a model with the model in a work folder, keeps only the files that the viewer reads, and
+	/// 	saves the list of the files of the model.
 	/// </summary>
 	/// <param name="exportId">
 	/// 	The export ID from <see cref="ExportIdFor"/>.
@@ -79,10 +85,13 @@ internal static partial class ViewerExports
 	/// <param name="workFolder">
 	/// 	The folder from <see cref="NewWorkFolder"/>, after the translator wrote to it.
 	/// </param>
+	/// <param name="modelFiles">
+	/// 	The full paths of the document and of each file that it references.
+	/// </param>
 	/// <returns>
 	/// 	The model, or null when the translator wrote no SVF file.
 	/// </returns>
-	public static ViewerModel? Replace(string exportId, string workFolder)
+	public static ViewerModel? Replace(string exportId, string workFolder, IReadOnlyList<string> modelFiles)
 	{
 		try
 		{
@@ -104,7 +113,13 @@ internal static partial class ViewerExports
 			foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(static file => _notForViewer.Contains(Path.GetFileName(file))))
 				File.Delete(file);
 
-			return FindModel(exportId);
+			ViewerModel? model = FindModel(exportId);
+
+			// The list is written after the SVF file, so its time is not the time of the export.
+			if (model is not null)
+				File.WriteAllLines(Path.Combine(folder, FileList), modelFiles);
+
+			return model;
 		}
 		finally
 		{
@@ -125,27 +140,30 @@ internal static partial class ViewerExports
 	}
 
 	/// <summary>
-	/// 	Finds the export of a model when the model file did not change after the export. The export tool uses it when
-	/// 	Inventor cannot export.
+	/// 	Finds the export of a model when no file of the model changed after the export: the document, and each file
+	/// 	that it references. An assembly file does not change when one of its parts changes, so each file is checked.
 	/// </summary>
 	/// <param name="documentName">
-	/// 	The full document name of the model: the path, with the model state after it.
+	/// 	The full document name of the model.
 	/// </param>
 	/// <returns>
-	/// 	The model, or null when there is no export, or the file changed or does not exist.
+	/// 	The model, or null when there is no export, it has no list of files, or a file changed or does not exist.
 	/// </returns>
-	public static ViewerModel? FindCurrent(string documentName)
+	public static ViewerModel? FindUnchanged(string documentName)
 	{
 		if (FindModel(ExportIdFor(documentName)) is not { } model)
 			return null;
 
-		int state = documentName.IndexOf('<', StringComparison.Ordinal);
-		string file = state < 0 ? documentName : documentName[..state];
+		string list = Path.Combine(model.Folder, FileList);
 
-		if (File.Exists(file) is false || File.GetLastWriteTimeUtc(file) > model.ExportedAt.UtcDateTime)
+		if (File.Exists(list) is false)
 			return null;
 
-		return model;
+		string[] files = File.ReadAllLines(list);
+		bool unchanged = files.Length > 0
+			&& files.All(file => File.Exists(file) && File.GetLastWriteTimeUtc(file) <= model.ExportedAt.UtcDateTime);
+
+		return unchanged ? model : null;
 	}
 
 	/// <summary>

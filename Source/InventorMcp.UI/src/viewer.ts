@@ -31,8 +31,8 @@ interface ExportResult {
 	exportMilliseconds: number;
 	/** The time of the export, as an ISO 8601 text. */
 	exportedAt: string;
-	/** True when Inventor could not export, and the server sent the earlier export of the unchanged file. */
-	earlier: boolean;
+	/** True when the model did not change after the earlier export, and the server sent that export. */
+	reused: boolean;
 }
 
 const ViewerKey = "inventormcp/viewer";
@@ -145,6 +145,16 @@ function failureForUser(error: unknown): string {
 	}
 }
 
+/** The time of an export for the status: the time of day, with the date when the export is from another day. */
+function exportTime(isoText: string): string {
+	const time = new Date(isoText);
+	const sameDay = time.toDateString() === new Date().toDateString();
+
+	return sameDay
+		? time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+		: time.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 function sizeText(bytes: number): string {
 	return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -221,7 +231,7 @@ async function exportModel(documentName: string): Promise<ExportResult> {
 			bytes: typeof json.bytes === "number" ? json.bytes : 0,
 			exportMilliseconds: typeof json.exportMilliseconds === "number" ? json.exportMilliseconds : 0,
 			exportedAt: typeof json.exportedAt === "string" ? json.exportedAt : "",
-			earlier: json.earlier === true,
+			reused: json.reused === true,
 		};
 	}
 
@@ -256,15 +266,12 @@ async function load(): Promise<void> {
 		viewer.addEventListener(viewing.GEOMETRY_LOADED_EVENT, () => {
 			applyViewerTheme();
 			const loaded = `${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
-			const exportedAt = new Date(exported.exportedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-			showStatus(exported.earlier
-				? `${loaded} Inventor cannot export now, so this is the export from ${exportedAt}. The file did not change after it.`
-				: loaded);
+			showStatus(exported.reused ? `${loaded} No changes since the export from ${exportTime(exported.exportedAt)}.` : loaded);
 			app.updateModelContext({
 				content: [{
 					type: "text",
-					text: exported.earlier
-						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because Inventor could not export.`
+					text: exported.reused
+						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
 						: `The user loaded ${shown.document} in the viewer panel.`,
 				}],
 			}).catch(() => {

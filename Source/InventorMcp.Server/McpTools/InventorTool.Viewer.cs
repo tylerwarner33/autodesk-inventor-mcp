@@ -15,8 +15,8 @@ namespace InventorMcp.Server.McpTools;
 /// 	When the user clicks Load, the panel calls <c>inventor_view_export</c>, which exports the document to SVF with the
 /// 	SVF translator of Inventor (2025 and later), then calls <c>inventor_view_file</c> for each file that the viewer reads.
 /// 	The export writes only to the server's own folder, which deletes itself, like <c>Results</c>, so the three tools are
-/// 	read-only. When Inventor cannot export, the export tool sends the earlier export of the model if the file did not
-/// 	change after it. See <c>Docs/Tools.md</c>, "See a model in the viewer".
+/// 	read-only. The export tool sends the earlier export of the model when no file of the model changed after it and
+/// 	Inventor has no unsaved changes in the model. See <c>Docs/Tools.md</c>, "See a model in the viewer".
 /// </remarks>
 internal static partial class InventorTool
 {
@@ -31,8 +31,8 @@ internal static partial class InventorTool
 	private const long MaxViewerFileBytes = 64L * 1024 * 1024;
 
 	/// <summary>
-	/// 	The errors that mean that no Inventor can export now. Only these let the export tool send an earlier export: on
-	/// 	any other error Inventor runs, and the document can have changes that an earlier export does not show.
+	/// 	The errors that mean that no Inventor can export now. Only these let the export tool send an earlier export with
+	/// 	no check of Inventor: on any other error Inventor runs, and the model can have unsaved changes.
 	/// </summary>
 	private static readonly HashSet<string> _noInventorErrors =
 	[
@@ -121,9 +121,17 @@ internal static partial class InventorTool
 		ViewerExports.DeleteOld(time.GetUtcNow());
 		string exportId = ViewerExports.ExportIdFor(documentName);
 		string folder = ViewerExports.NewWorkFolder(exportId);
+		ViewerModel? earlier = ViewerExports.FindUnchanged(documentName);
 
+		// The snippet exports only when there is no earlier export of the unchanged files, or Inventor has unsaved changes
+		// in the model, because Inventor exports from memory and the files on disk do not show those changes.
 		object result = await SafeAsync(async () => await RunJsonSnippetAsync(bridge, ToolDocument + FindSvfTranslator + $$"""
 			Document document = ToolDocument();
+			List<Document> modelDocuments = [document, .. document.AllReferencedDocuments.Cast<Document>()];
+
+			if ({{(earlier is null ? "false" : "true")}} && modelDocuments.Any(static item => item.Dirty) is false)
+				return System.Text.Json.JsonSerializer.Serialize(new { reuse = true });
+
 			TranslatorAddIn translator = FindSvfTranslator();
 
 			if (translator.Activated is false)
@@ -146,7 +154,11 @@ internal static partial class InventorTool
 			System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
 			translator.SaveCopyAs(document, context, options, medium);
 
-			return System.Text.Json.JsonSerializer.Serialize(new { document = document.DisplayName, exportMilliseconds = watch.ElapsedMilliseconds });
+			return System.Text.Json.JsonSerializer.Serialize(new
+			{
+				exportMilliseconds = watch.ElapsedMilliseconds,
+				files = modelDocuments.Select(static item => item.FullFileName).Where(static file => file.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+			});
 			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
 
 		// SafeAsync gives a bridge failure as an object, and a snippet result as JSON, so the code is read from the JSON
@@ -158,17 +170,27 @@ internal static partial class InventorTool
 		{
 			ViewerExports.DeleteWorkFolder(folder);
 
-			if (error is not null && _noInventorErrors.Contains(error) && ViewerExports.FindCurrent(documentName) is { } earlier)
-				return ViewerReady(earlier, exportMilliseconds: 0, earlier: true);
+			if (error is not null && _noInventorErrors.Contains(error) && earlier is not null)
+				return ViewerReady(earlier, exportMilliseconds: 0, reused: true);
 
 			return new CallToolResult { Content = [Text(result)], IsError = true };
+		}
+
+		if (earlier is not null && export.TryGetProperty("reuse", out _))
+		{
+			ViewerExports.DeleteWorkFolder(folder);
+
+			return ViewerReady(earlier, exportMilliseconds: 0, reused: true);
 		}
 
 		ViewerModel? model;
 
 		try
 		{
-			model = ViewerExports.Replace(exportId, folder);
+			string[] files = export.TryGetProperty("files", out JsonElement list)
+				? [.. list.EnumerateArray().Select(static item => item.GetString() ?? "")]
+				: [];
+			model = ViewerExports.Replace(exportId, folder, files);
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
@@ -178,7 +200,7 @@ internal static partial class InventorTool
 		if (model is null)
 			return PanelFailure("export-not-found", "The SVF translator wrote no model. Inventor wrote nothing that the viewer can load.");
 
-		return ViewerReady(model, export.TryGetProperty("exportMilliseconds", out JsonElement milliseconds) ? milliseconds.GetInt64() : 0, earlier: false);
+		return ViewerReady(model, export.TryGetProperty("exportMilliseconds", out JsonElement milliseconds) ? milliseconds.GetInt64() : 0, reused: false);
 	}
 
 	/// <summary>
@@ -190,13 +212,13 @@ internal static partial class InventorTool
 	/// <param name="exportMilliseconds">
 	/// 	The time of the export, or 0 for an earlier export.
 	/// </param>
-	/// <param name="earlier">
-	/// 	True when Inventor could not export, and the panel gets the earlier export.
+	/// <param name="reused">
+	/// 	True when the model did not change after the earlier export, and the panel gets that export.
 	/// </param>
 	/// <returns>
 	/// 	The result for the panel.
 	/// </returns>
-	private static CallToolResult ViewerReady(ViewerModel model, long exportMilliseconds, bool earlier) => PanelText(new
+	private static CallToolResult ViewerReady(ViewerModel model, long exportMilliseconds, bool reused) => PanelText(new
 	{
 		exportId = model.ExportId,
 		entry = model.Entry,
@@ -204,7 +226,7 @@ internal static partial class InventorTool
 		bytes = model.Files.Sum(static file => file.Bytes),
 		exportMilliseconds,
 		exportedAt = model.ExportedAt,
-		earlier
+		reused
 	});
 
 	[McpServerTool(Name = ModelViewer.FileTool, Title = "Send a file to the viewer", ReadOnly = true, OpenWorld = false)]

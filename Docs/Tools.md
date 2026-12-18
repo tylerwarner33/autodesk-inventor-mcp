@@ -70,9 +70,11 @@ tool sends only the files of an export that the viewer reads, from the folder of
 The export folder keeps only the files that the viewer reads (ex. 13 KB of a 280 KB export). The server start and each
 export delete the exports that are older than one day, so the folder does not grow when you do not use the viewer.
 
-When Inventor cannot export (ex. it is not running), Load shows the earlier export of the model, if it is less than one
-day old and the file did not change after it. The panel tells you the time of that export. It does not show the unsaved
-changes in Inventor. With no such export, the panel tells you to start Inventor and click Load again.
+Load uses the earlier export of the model again, and does not export, when the export is less than one day old, no file
+of the model changed after it, and Inventor has no unsaved changes in the model. Each export lists the files of the
+model (the document and each file that it references), because an assembly file does not change when one of its parts
+changes. The panel shows the time of the export that it uses. When Inventor is not running, Load can still use such an
+export. With no such export, the panel tells you to start Inventor and click Load again.
 
 The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
 in the read-only tool set, and they do not ask for a confirmation.
