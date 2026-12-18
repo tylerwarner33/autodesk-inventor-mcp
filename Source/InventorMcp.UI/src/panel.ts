@@ -326,6 +326,38 @@ function showArguments(json: string): void {
 	page.arguments.replaceChildren(...boxes);
 }
 
+/**
+ * Sends a message to the chat that starts the next turn of the model, so the user does not have to tell Claude to
+ * continue. The message shows as the user's own, so it is fixed text from the panel, and never the result: a result
+ * can hold text from Inventor or a file, which must stay data and never become an instruction of the user. The
+ * result goes only to the model context.
+ *
+ * @returns True when the host took the message.
+ */
+async function continueChat(choice: Answer, failed: boolean, resultInContext: boolean): Promise<boolean> {
+	if (app.getHostCapabilities()?.message === undefined) {
+		return false;
+	}
+
+	const what = kind === "unsaved-changes" ? `the change of a document with my unsaved changes by ${toolName}` : toolName;
+	const outcome = choice === "deny"
+		? "Nothing changed. Do not try another way to make the same change."
+		: failed ? "The call did not run, or it failed." : "The call ran.";
+	const where = choice === "deny" ? "" : resultInContext ? " Its result is in your context." : " Check its result with a read tool.";
+
+	try {
+		const sent = await app.sendMessage({
+			role: "user",
+			content: [{ type: "text", text: `I answered ${choice} in the Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
+		});
+
+		return sent.isError !== true;
+	} catch {
+		// The host refused the message. The status still tells the user to tell Claude.
+		return false;
+	}
+}
+
 async function answer(choice: Answer): Promise<void> {
 	if (token === null) {
 		return;
@@ -352,7 +384,8 @@ async function answer(choice: Answer): Promise<void> {
 			return;
 		}
 
-		showStatus(doneText(choice, result.isError === true, result._meta ?? {}));
+		const failed = result.isError === true;
+		showStatus(doneText(choice, failed, result._meta ?? {}));
 
 		if (text !== "") {
 			page.result.hidden = false;
@@ -361,11 +394,16 @@ async function answer(choice: Answer): Promise<void> {
 		}
 
 		// The model does not see a panel. A host that supports it adds this to the context of the model.
-		app.updateModelContext({
+		const inContext = await app.updateModelContext({
 			content: [{ type: "text", text: `The user answered ${choice} in the confirmation panel. Result: ${text.slice(0, ModelContextLimit)}` }],
-		}).catch(() => {
-			// The host has no model context. The panel already shows the result.
-		});
+		}).then(() => true, () => false);
+
+		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
+		if (await continueChat(choice, failed, inContext)) {
+			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
+				/ Tell Claude( to continue)?\.$/,
+				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+		}
 	} catch (error) {
 		showStatus(`The answer could not be sent: ${errorText(error)}`);
 	}

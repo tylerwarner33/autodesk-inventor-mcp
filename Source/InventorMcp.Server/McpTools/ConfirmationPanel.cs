@@ -224,8 +224,9 @@ internal static class ConfirmationPanel
 						{
 							status = "waiting-for-user",
 							message = message +
-								"Tell the user to answer in the panel, and wait. The panel runs the call when the user clicks Allow, and shows the result. " +
-								"Do not call the tool again for the same change. When the user says it ran, check the result with a read tool (ex. inventor_health)."
+								"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks Allow, and shows the result. " +
+								"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
+								"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health)."
 						},
 						ToolPipeline.ResultSerializerOptions)
 				}

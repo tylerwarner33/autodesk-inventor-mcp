@@ -14,6 +14,8 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - `inventor_update` asks before it runs, like the other write tools, because a rebuild can change a document. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved changes are lost. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The panel shows each argument in its own box, under its name. A text value shows as the text itself, so a snippet shows with its line breaks. The result shows as indented JSON. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- After you answer the panel, Claude continues by itself: the panel sends a short message to the chat for you, in a client that takes messages from a panel (ex. Claude Desktop). The message is fixed text with your answer, and never the result, so text from Inventor or a file never reaches the model as your words. Before, you had to tell Claude to continue. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- When you click Load, the model viewer moves to the side pane of the chat and fills its height, in a client that has this mode (ex. Expand view in Claude Desktop). Before, the viewer moved up and out of view as the chat grew. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 - The server build needs Node.js 22.12 or later, and stops with a clear message when it is missing or older. The Setup guide lists it. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Fixed

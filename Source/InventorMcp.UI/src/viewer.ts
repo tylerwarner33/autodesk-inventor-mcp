@@ -208,6 +208,11 @@ function applyHostContext(context: McpUiHostContext | undefined): void {
 		applyHostFonts(context.styles.css.fonts);
 	}
 
+	// viewer.css makes the viewer fill the height of the larger mode.
+	if (context?.displayMode !== undefined) {
+		document.documentElement.dataset.displayMode = context.displayMode;
+	}
+
 	applyViewerTheme();
 }
 
@@ -304,7 +309,28 @@ async function load(): Promise<void> {
 	}
 }
 
-page.load.addEventListener("click", () => void load());
+/**
+ * Asks the host to show the viewer in its larger mode, so it stays in view while the chat goes on. Claude Desktop
+ * shows "fullscreen" as the pane beside the chat, the same as its Expand view button. It is asked on the click of
+ * Load, because a host grants a change of the mode only after an action of the user. A host that does not offer the
+ * mode keeps the viewer in the chat.
+ */
+function expandView(): void {
+	const context = app.getHostContext();
+
+	if (context?.displayMode === "fullscreen" || context?.availableDisplayModes?.includes("fullscreen") !== true) {
+		return;
+	}
+
+	app.requestDisplayMode({ mode: "fullscreen" }).catch(() => {
+		// The host refused the mode. The viewer stays in the chat.
+	});
+}
+
+page.load.addEventListener("click", () => {
+	expandView();
+	void load();
+});
 
 // Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
 page.cancel.addEventListener("click", () => {
