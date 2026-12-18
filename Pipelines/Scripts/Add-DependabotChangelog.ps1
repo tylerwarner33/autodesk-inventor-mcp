@@ -81,6 +81,14 @@ if ($dependencies.Count -eq 0) { throw 'The pull request has no updated dependen
 # For a grouped update, fetch-metadata gives no old versions. Read them from the removed lines of the MSBuild files
 # in the diff from the merge base (ex. '-<PackageVersion Include="xunit.v3" Version="4.0.2" />').
 $oldVersions = @{}
+if (@($dependencies | Where-Object { $_.packageEcosystem -eq 'npm_and_yarn' -and -not $_.prevVersion }).Count -gt 0) {
+	# npm: the removed lines of package.json (ex. '-		"vite": "8.4.3",').
+	$npmDiff = & git -C $SourcesDirectory diff -U0 "$BaseRef...HEAD" -- '*/package.json' 'package.json'
+	if ($LASTEXITCODE -ne 0) { throw "Cannot read the diff from '$BaseRef'." }
+	foreach ($line in $npmDiff) {
+		if ($line -match '^-\s*"([^"]+)":\s*"([^"]+)"' -and -not $oldVersions.ContainsKey($Matches[1])) { $oldVersions[$Matches[1]] = $Matches[2] }
+	}
+}
 if (@($dependencies | Where-Object { $_.packageEcosystem -eq 'nuget' -and -not $_.prevVersion }).Count -gt 0) {
 	$diff = & git -C $SourcesDirectory diff -U0 "$BaseRef...HEAD" -- '*.props' '*.targets' '*.csproj'
 	if ($LASTEXITCODE -ne 0) { throw "Cannot read the diff from '$BaseRef'." }
@@ -98,6 +106,7 @@ foreach ($dependency in $dependencies | Sort-Object dependencyName -Unique) {
 	$kind = switch ($dependency.packageEcosystem) {
 		'nuget'          { 'the NuGet package' }
 		'github_actions' { 'the workflow action' }
+		'npm_and_yarn'   { 'the npm package' }
 		default          { 'the dependency' }
 	}
 	$entry = "- Update $kind ``$($dependency.dependencyName)``"

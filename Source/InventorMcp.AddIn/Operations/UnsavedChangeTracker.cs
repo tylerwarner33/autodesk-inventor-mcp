@@ -13,7 +13,12 @@ namespace InventorMcp.AddIn.Operations;
 /// <remarks>
 /// 	A bridge call runs as work of <see cref="MainThreadDispatcher"/> on Inventor's main thread. While it runs, Inventor
 /// 	takes no input from a person, so a change event at that time comes from the call. A change event at another time
-/// 	comes from a person or another program. A save or a close forgets the changes of the document.
+/// 	comes from a person or another program. The exception is work that runs a message loop (ex. a dialog, a pick):
+/// 	<see cref="PersonActivityProbe"/> finds a modal window or input after the call started, and the change counts as a
+/// 	person's.
+/// 	A change event has a before and an after. The tracker reads <c>Dirty</c> at the before event. A bridge change to a
+/// 	document that was dirty already, with no record, counts as a person's: the record has a gap, and the guard stays on.
+/// 	A completed save or close forgets the changes of the document. A canceled or failed one keeps them.
 /// </remarks>
 /// <param name="inventor">
 /// 	The running Inventor application.
@@ -26,6 +31,13 @@ internal sealed class UnsavedChangeTracker(Application inventor, MainThreadDispa
 	private readonly Application _inventor = inventor;
 	private readonly MainThreadDispatcher _mainThread = mainThread;
 	private readonly UnsavedChangeLedger _ledger = new();
+
+	// The state of a document before a change, by key. Read at the before event, used at the after event.
+	private readonly Dictionary<string, bool> _dirtyBefore = new(StringComparer.OrdinalIgnoreCase);
+
+	// The key of a document before a save (by internal name) or before a close (by file name). Used at the after event.
+	private readonly Dictionary<string, string> _keyBeforeSave = [];
+	private readonly Dictionary<string, string> _keyBeforeClose = new(StringComparer.OrdinalIgnoreCase);
 
 	// These hold the connection points open. A local would be collected and the sinks would silently disconnect.
 	private ApplicationEvents? _applicationEvents;
@@ -67,26 +79,69 @@ internal sealed class UnsavedChangeTracker(Application inventor, MainThreadDispa
 
 	private static string KeyOf(Document document) => UnsavedChangeLedger.KeyOf(document.FullFileName, document.DisplayName);
 
-	private void Changed(_Document? document)
+	/// <summary>
+	/// 	Says if the change that happens now comes from a bridge call.
+	/// </summary>
+	/// <remarks>
+	/// 	It is true only while a work item runs and no person can have used Inventor since it started.
+	/// 	See <see cref="PersonActivityProbe"/>.
+	/// </remarks>
+	private bool InBridgeCall()
+	{
+		if (_mainThread.IsRunningWork is false)
+			return false;
+
+		try
+		{
+			return PersonActivityProbe.MayBeActive((IntPtr)_inventor.MainFrameHWND, _mainThread.WorkStartedTick) is false;
+		}
+		catch (Exception exception)
+		{
+			// A failed check keeps the guard on.
+			BridgeLog.Write($"Could not check for a person during a bridge call. {exception.Message}");
+
+			return false;
+		}
+	}
+
+	// A change event has a before and an after. The state before tells if the document held unsaved changes already.
+	// A missing value counts as dirty, because that keeps the guard on.
+	private void ReadDirtyBefore(_Document? document)
 	{
 		if (document is null)
 			return;
 
 		try
 		{
-			bool inBridgeCall = _mainThread.IsRunningWork;
-			_ledger.Changed(KeyOf(document), inBridgeCall);
+			_dirtyBefore[KeyOf(document)] = document.Dirty;
+		}
+		catch (Exception exception)
+		{
+			BridgeLog.Write($"Could not read the state of a document before a change. {exception.Message}");
+		}
+	}
+
+	private void Changed(_Document? document, bool wasDirtyWhenUnknown = true)
+	{
+		if (document is null)
+			return;
+
+		try
+		{
+			string key = KeyOf(document);
+			bool wasDirty = _dirtyBefore.Remove(key, out bool before) ? before : wasDirtyWhenUnknown;
+			bool inBridgeCall = InBridgeCall();
+
+			_ledger.Changed(key, inBridgeCall, wasDirty);
 
 			if (inBridgeCall)
 				return;
 
-			// A person who edits a part in place in an assembly changes the part too. Each referenced document with
-			// unsaved changes is marked, so the guard stays on for it.
-			foreach (Document referenced in document.AllReferencedDocuments)
-			{
-				if (referenced.Dirty)
-					_ledger.Changed(KeyOf(referenced), inBridgeCall: false);
-			}
+			// A person who edits a part in place in an assembly changes the part too. Only an assembly or a drawing holds
+			// references that change this way. Each referenced document with unsaved changes is marked, so the guard
+			// stays on for it. The walk runs for each change, because a later change can reach another part.
+			if (document.DocumentType is DocumentTypeEnum.kAssemblyDocumentObject or DocumentTypeEnum.kDrawingDocumentObject)
+				MarkDirtyReferences(document);
 		}
 		catch (Exception exception)
 		{
@@ -95,14 +150,20 @@ internal sealed class UnsavedChangeTracker(Application inventor, MainThreadDispa
 		}
 	}
 
-	private void Forget(_Document? document)
+	private void MarkDirtyReferences(_Document document)
 	{
-		if (document is null)
-			return;
+		foreach (Document referenced in document.AllReferencedDocuments)
+		{
+			if (referenced.Dirty)
+				_ledger.Changed(KeyOf(referenced), inBridgeCall: false, wasDirty: true);
+		}
+	}
 
+	private void Forget(string key)
+	{
 		try
 		{
-			_ledger.Forget(KeyOf(document));
+			_ledger.Forget(key);
 		}
 		catch (Exception exception)
 		{
@@ -114,7 +175,9 @@ internal sealed class UnsavedChangeTracker(Application inventor, MainThreadDispa
 	{
 		handlingCode = HandlingCodeEnum.kEventNotHandled;
 
-		if (beforeOrAfter is EventTimingEnum.kAfter)
+		if (beforeOrAfter is EventTimingEnum.kBefore)
+			ReadDirtyBefore(documentObject);
+		else if (beforeOrAfter is EventTimingEnum.kAfter)
 			Changed(documentObject);
 	}
 
@@ -124,42 +187,91 @@ internal sealed class UnsavedChangeTracker(Application inventor, MainThreadDispa
 
 		// A document that a bridge call made or opened holds no work of a person, also when the open marks it changed
 		// (ex. a migration, or the update of a generated drawing).
-		if (beforeOrAfter is EventTimingEnum.kAfter && _mainThread.IsRunningWork)
-			Changed(documentObject);
+		if (beforeOrAfter is EventTimingEnum.kAfter && InBridgeCall())
+			Changed(documentObject, wasDirtyWhenUnknown: false);
 	}
 
 	private void OnOpenDocument(_Document documentObject, string fullDocumentName, EventTimingEnum beforeOrAfter, NameValueMap context, out HandlingCodeEnum handlingCode)
 	{
 		handlingCode = HandlingCodeEnum.kEventNotHandled;
 
-		if (beforeOrAfter is EventTimingEnum.kAfter && _mainThread.IsRunningWork)
-			Changed(documentObject);
+		if (beforeOrAfter is EventTimingEnum.kAfter && InBridgeCall())
+			Changed(documentObject, wasDirtyWhenUnknown: false);
 	}
 
 	private void OnSaveDocument(_Document documentObject, EventTimingEnum beforeOrAfter, NameValueMap context, out HandlingCodeEnum handlingCode)
 	{
 		handlingCode = HandlingCodeEnum.kEventNotHandled;
 
-		// Before and after: a first save, or a save as, changes the key of the document.
-		if (beforeOrAfter is EventTimingEnum.kBefore or EventTimingEnum.kAfter)
-			Forget(documentObject);
+		try
+		{
+			// A first save, or a save as, changes the key of the document, so the key before is kept. Only a completed save
+			// forgets. A save that another add-in cancels, or that fails, leaves the document dirty and keeps the record.
+			if (beforeOrAfter is EventTimingEnum.kBefore)
+			{
+				_keyBeforeSave[documentObject.InternalName] = KeyOf(documentObject);
+			}
+			else if (beforeOrAfter is EventTimingEnum.kAfter)
+			{
+				bool hadKey = _keyBeforeSave.Remove(documentObject.InternalName, out string? keyBefore);
+
+				if (documentObject.Dirty)
+					return;
+
+				if (hadKey)
+					Forget(keyBefore!);
+
+				Forget(KeyOf(documentObject));
+			}
+		}
+		catch (Exception exception)
+		{
+			// No forget keeps the record, and the guard stays on.
+			BridgeLog.Write($"Could not read a document around a save. {exception.Message}");
+		}
 	}
 
 	private void OnCloseDocument(_Document documentObject, string fullDocumentName, EventTimingEnum beforeOrAfter, NameValueMap context, out HandlingCodeEnum handlingCode)
 	{
 		handlingCode = HandlingCodeEnum.kEventNotHandled;
 
-		// Before the close, because the document cannot be read afterwards.
-		if (beforeOrAfter is EventTimingEnum.kBefore)
-			Forget(documentObject);
+		try
+		{
+			// The document cannot be read after the close, so the key is read before it and used after it. Only a
+			// completed close forgets. A document that stays open and dirty with no record stays guarded.
+			if (beforeOrAfter is EventTimingEnum.kBefore)
+			{
+				_keyBeforeClose[fullDocumentName] = KeyOf(documentObject);
+			}
+			else if (beforeOrAfter is EventTimingEnum.kAfter && _keyBeforeClose.Remove(fullDocumentName, out string? keyBefore))
+			{
+				Forget(keyBefore);
+			}
+		}
+		catch (Exception exception)
+		{
+			BridgeLog.Write($"Could not read a document around a close. {exception.Message}");
+		}
 	}
 
 	private void OnUndoOrRedo(Transaction transactionObject, NameValueMap context, EventTimingEnum beforeOrAfter, out HandlingCodeEnum handlingCode)
 	{
 		handlingCode = HandlingCodeEnum.kEventNotHandled;
 
-		if (beforeOrAfter is EventTimingEnum.kAfter)
-			Changed(transactionObject.Document);
+		try
+		{
+			// The read can fail while Inventor tears the transaction down, and an exception must not reach Inventor.
+			_Document? document = transactionObject.Document;
+
+			if (beforeOrAfter is EventTimingEnum.kBefore)
+				ReadDirtyBefore(document);
+			else if (beforeOrAfter is EventTimingEnum.kAfter)
+				Changed(document);
+		}
+		catch (Exception exception)
+		{
+			BridgeLog.Write($"Could not read the document of an undo or a redo. {exception.Message}");
+		}
 	}
 
 	public void Dispose()

@@ -3,3 +3,6 @@
 
 /* The viewer fills its container, which must have a position and a height. */
 #viewer { position: relative; height: 480px; border-radius: 6px; overflow: hidden; }
+
+/* In the larger mode (Expand view), the viewer fills the height, less the header and the status line. */
+html[data-display-mode="fullscreen"] #viewer { height: calc(100vh - 90px); min-height: 320px; }

@@ -9,6 +9,7 @@ iProperties and feature health, watch an automation loop as it runs, and change 
 
 - Autodesk Inventor 2025, 2026 or 2027, to run. It is not needed to build.
 - .NET 10 SDK
+- Node.js 22.12 or later, to build. The server build runs `npm` for the panel and the model viewer. Get it from https://nodejs.org.
 
 ## Install
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -61,9 +62,10 @@ internal static class ToolPipeline
 	};
 
 	/// <summary>
-	/// 	The most characters of the arguments in the question of Claude Code. The panel shows more.
+	/// 	The most characters of the arguments that a question or a panel shows. A call with longer arguments is refused,
+	/// 	because the user must see all that runs.
 	/// </summary>
-	private const int QuestionArgumentsLimit = 2000;
+	internal const int ConfirmableArgumentsLimit = 32_000;
 
 	private const string AnswerField = "answer";
 
@@ -349,23 +351,66 @@ internal static class ToolPipeline
 		&& allow.ValueKind is JsonValueKind.True;
 
 	/// <summary>
-	/// 	Writes the arguments of a call as JSON on one line, cut to a length, for a question in plain text.
+	/// 	Writes the arguments of a call as JSON on one line, for a question in plain text.
 	/// </summary>
 	/// <remarks>
 	/// 	A line break or a quotation mark in an argument stays escaped, so text in an argument cannot look like a line of
-	/// 	the question.
+	/// 	the question. An invisible character also stays escaped (see <see cref="Visible"/>).
 	/// </remarks>
 	/// <param name="arguments">
 	/// 	The arguments, or null.
 	/// </param>
-	/// <param name="limit">
-	/// 	The most characters to keep.
-	/// </param>
-	internal static string ArgumentsLine(IDictionary<string, JsonElement>? arguments, int limit)
-	{
-		string line = JsonSerializer.Serialize(arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), ResultSerializerOptions);
+	internal static string ArgumentsLine(IDictionary<string, JsonElement>? arguments) =>
+		Visible(JsonSerializer.Serialize(arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), ResultSerializerOptions));
 
-		return line.Length > limit ? $"{line[..limit]}... ({line.Length - limit} more characters)" : line;
+	/// <summary>
+	/// 	Says if the arguments of a call are too long to show to the user in full.
+	/// </summary>
+	internal static bool TooLongToConfirm(IDictionary<string, JsonElement>? arguments) =>
+		ArgumentsLine(arguments).Length > ConfirmableArgumentsLimit;
+
+	/// <summary>
+	/// 	Escapes each character in JSON text that a person cannot see, or that changes the order of the text on screen, so
+	/// 	the text that the user reads is the text that runs.
+	/// </summary>
+	/// <remarks>
+	/// 	The characters are the format characters (ex. a right-to-left override or a zero-width space), the control
+	/// 	characters, and the line and paragraph separators. JSON text holds them only in a string, where <c>\uXXXX</c> is
+	/// 	the same value.
+	/// </remarks>
+	/// <param name="json">
+	/// 	JSON text.
+	/// </param>
+	/// <returns>
+	/// 	The same JSON value, with each such character as <c>\uXXXX</c>.
+	/// </returns>
+	internal static string Visible(string json)
+	{
+		StringBuilder? escaped = null;
+		int copied = 0;
+		int index = 0;
+		Span<char> units = stackalloc char[2];
+
+		foreach (Rune rune in json.EnumerateRunes())
+		{
+			if (Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+				&& rune.Value is not (0x0A or 0x0D or 0x09))
+			{
+				escaped ??= new StringBuilder(json.Length + 16);
+				_ = escaped.Append(json, copied, index - copied);
+
+				int count = rune.EncodeToUtf16(units);
+
+				for (int unit = 0; unit < count; unit++)
+					_ = escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)units[unit]:X4}");
+
+				copied = index + rune.Utf16SequenceLength;
+			}
+
+			index += rune.Utf16SequenceLength;
+		}
+
+		return escaped is null ? json : escaped.Append(json, copied, json.Length - copied).ToString();
 	}
 
 	/// <summary>
@@ -413,6 +458,20 @@ internal static class ToolPipeline
 		{
 			write = false;
 		}
+
+		// A call that cannot run gets no question.
+		if (write && MissingArguments(tool.ProtocolTool, context.Params!.Arguments) is { Count: > 0 } missing)
+		{
+			return Refusal(new
+			{
+				error = "invalid-arguments",
+				message = $"The call has no value for the required arguments {string.Join(", ", missing)}. Nothing was done. Call it again with all of the required arguments."
+			});
+		}
+
+		// A snippet that does not compile cannot run either. The model gets the errors at once, with no question.
+		if (write && await InventorTool.CompileFailureAsync(context, cancellationToken).ConfigureAwait(false) is { } compileFailure)
+			return compileFailure;
 
 		// A write call asks anyway, and its question shows the problem.
 		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } denied)
@@ -483,11 +542,14 @@ internal static class ToolPipeline
 		{
 			if (ConfirmationPanel.ClientShowsPanels(context.Server))
 			{
+				if (TooLongToConfirm(context.Params.Arguments))
+					return ArgumentsTooLong(name);
+
 				IServiceProvider services = context.Services!;
 				BridgeClient bridge = services.GetRequiredService<BridgeClient>();
 				ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
 
-				string token = services.GetRequiredService<PendingConfirmations>().Add(
+				PendingToken pending = services.GetRequiredService<PendingConfirmations>().Add(
 					name,
 					context.Params.Arguments,
 					bridge.ReleaseYear ?? selection.Chosen,
@@ -495,7 +557,7 @@ internal static class ToolPipeline
 
 				bool panelCanAlwaysAllow = services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
-				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, token, settings, panelCanAlwaysAllow);
+				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, pending, settings, panelCanAlwaysAllow);
 			}
 
 			return Refusal(new
@@ -506,6 +568,9 @@ internal static class ToolPipeline
 			});
 		}
 
+		if (TooLongToConfirm(context.Params.Arguments))
+			return ArgumentsTooLong(name);
+
 		string? choice;
 		AlwaysAllowList? alwaysAllow = context.Services?.GetService<AlwaysAllowList>();
 		bool canAlwaysAllow = alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
@@ -515,10 +580,12 @@ internal static class ToolPipeline
 			string problems = settings.Problems.Count == 0 ? "" : $" Settings problem: {string.Join(" ", settings.Problems)}";
 
 			// The arguments are JSON on one line after a fixed label, so text in an argument cannot look like the question.
-			string question = (IsWriteTool(tool.ProtocolTool)
+			string question = (DiscardsUnsavedChanges(name, context.Params.Arguments)
+				? $"The model wants to call {name} with {AllowUnsavedChangesArgument}. The unsaved changes of each document that it closes are lost, and cannot be recovered. Allow this call?"
+				: IsWriteTool(tool.ProtocolTool)
 				? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
 				: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?")
-				+ $" Arguments from the model (not checked by the server): {ArgumentsLine(context.Params.Arguments, QuestionArgumentsLimit)}";
+				+ $" Arguments from the model (not checked by the server): {ArgumentsLine(context.Params.Arguments)}";
 
 			choice = await AskAsync(context, question + problems, $"Yes, and don't ask again for {name}", canAlwaysAllow, cancellationToken).ConfigureAwait(false);
 		}
@@ -583,11 +650,17 @@ internal static class ToolPipeline
 			},
 			cancellationToken).ConfigureAwait(false);
 
-		string choice = answer.Content?.TryGetValue(AnswerField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String
-			? value.GetString() ?? AllowAnswer
-			: AllowAnswer;
+		if (answer.IsAccepted is false)
+			return null;
 
-		return answer.IsAccepted is false || choice == DenyAnswer ? null : choice;
+		// Accept with no answer selected is "Yes". An answer must be a known one.
+		if (answer.Content?.TryGetValue(AnswerField, out JsonElement value) is not true)
+			return AllowAnswer;
+
+		string? choice = value.ValueKind is JsonValueKind.String ? value.GetString() : null;
+
+		// Any other value is not an answer of the user, so the call does not run.
+		return choice is AllowAnswer || (choice is AlwaysAllowAnswer && canAlwaysAllow) ? choice : null;
 	}
 
 	/// <summary>
@@ -695,17 +768,20 @@ internal static class ToolPipeline
 
 		if (ConfirmationPanel.ClientShowsPanels(context.Server) && context.Services is { } services)
 		{
+			if (TooLongToConfirm(call.Arguments))
+				return ArgumentsTooLong(call.Name);
+
 			BridgeClient bridge = services.GetRequiredService<BridgeClient>();
 			ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
 
-			string token = services.GetRequiredService<PendingConfirmations>().Add(
+			PendingToken pending = services.GetRequiredService<PendingConfirmations>().Add(
 				call.Name,
 				call.Arguments,
 				bridge.ReleaseYear ?? selection.Chosen,
 				selection.ChosenProcessId,
 				PendingConfirmations.UnsavedChangesKind);
 
-			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, token, settings, canAlwaysAllow, document);
+			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, pending, settings, canAlwaysAllow, document);
 		}
 
 		return result;
@@ -788,6 +864,51 @@ internal static class ToolPipeline
 		};
 	}
 
+	/// <summary>
+	/// 	Says if a call throws away unsaved changes: <c>inventor_close_documents</c> with <c>allowUnsavedChanges</c>.
+	/// </summary>
+	internal static bool DiscardsUnsavedChanges(string tool, IDictionary<string, JsonElement>? arguments) =>
+		string.Equals(tool, AlwaysAllowList.DiscardsUnsavedChangesTool, StringComparison.Ordinal) && RemovesUnsavedGuard(arguments);
+
+	/// <summary>
+	/// 	Gets the required arguments of the tool schema that the call does not give.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The tool.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The arguments of the call.
+	/// </param>
+	/// <returns>
+	/// 	The names of the arguments that are missing, in the order of the schema.
+	/// </returns>
+	internal static List<string> MissingArguments(Tool tool, IDictionary<string, JsonElement>? arguments)
+	{
+		List<string> missing = [];
+
+		if (tool.InputSchema.ValueKind is not JsonValueKind.Object
+			|| tool.InputSchema.TryGetProperty("required", out JsonElement required) is false
+			|| required.ValueKind is not JsonValueKind.Array)
+		{
+			return missing;
+		}
+
+		foreach (JsonElement name in required.EnumerateArray())
+		{
+			if (name.GetString() is { } text && arguments?.ContainsKey(text) is not true)
+				missing.Add(text);
+		}
+
+		return missing;
+	}
+
+	private static CallToolResult ArgumentsTooLong(string tool) => Refusal(new
+	{
+		error = "arguments-too-long-to-confirm",
+		message = $"The arguments of {tool} are longer than {ConfirmableArgumentsLimit} characters, so the user cannot read all of them before the call runs. " +
+			"Nothing was done. Split the work into smaller calls."
+	});
+
 	private static CallToolResult DeniedByUser() => Refusal(new
 	{
 		error = "denied-by-user",
@@ -821,7 +942,7 @@ internal static class ToolPipeline
 	private static string SettingsEffect(SafetySettings settings) => settings.PolicyProblem
 		? "The server offers only the read-only tools and asks before each write. Only the IT department can fix a policy."
 		: settings.LocalFileProblem
-			? $"The server ignores the wrong values and asks before each write tool. Fix {SafetySettings.LocalFilePath}, then restart Claude."
+			? $"The server ignores the wrong values and asks before each write tool. Fix {SafetySettings.LocalFileDisplayPath}, then restart Claude."
 			: "The server ignores the wrong values and asks before each write tool. Fix the variable in the client entry, then restart Claude.";
 
 	private static CallToolResult Refusal(object payload) => new()

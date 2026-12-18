@@ -45,6 +45,18 @@ public sealed class DiagnosticHintsTests
 	}
 
 	[Fact]
+	public void PropertyWithArgumentsNamesItsAccessor()
+	{
+		ExecutionResult result = Result(false,
+			"(7,117): error CS1545: Property, indexer, or event 'UserParameter.Units' is not supported by the language; try directly calling accessor methods 'UserParameter.get_Units()' or 'UserParameter.set_Units(object)'",
+			"(9,5): error CS1545: Property, indexer, or event 'UserParameter.Units' is not supported by the language; try directly calling accessor methods 'UserParameter.get_Units()' or 'UserParameter.set_Units(object)'");
+
+		string hint = Assert.Single(DiagnosticHints.Improve(result, _apiReference, 2026).Diagnostics, diagnostic => diagnostic.StartsWith("HINT:", StringComparison.Ordinal));
+
+		Assert.Contains("x.get_Units() in place of x.Units", hint, StringComparison.Ordinal);
+	}
+
+	[Fact]
 	public void MissingMemberNamesWhereItExists()
 	{
 		// From the usage research: face.RangeBox, which is on the face's Evaluator.

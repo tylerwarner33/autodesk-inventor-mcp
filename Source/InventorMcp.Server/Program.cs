@@ -70,9 +70,13 @@ foreach (string problem in dialogSettings.Problems)
 SkillCatalog skillCatalog = new();
 _ = builder.Services.AddInventorServices(skillCatalog, () => dialogSettings);
 
-// Read one time, at start, so a model cannot change them. Only the "Always allow" list is read again. See SafetySettings.
+// Read one time, at start, so a model cannot change them. Only the "Always allow" list is read again, and a process
+// trusts only the entries from start and from an answer of the user. See SafetySettings and AlwaysAllowList.
 SafetySettings safety = SafetySettings.Load();
-_ = builder.Services.AddSingleton(new AlwaysAllowList(SafetySettings.LocalFilePath, safety));
+_ = builder.Services.AddSingleton(provider => new AlwaysAllowList(
+	SafetySettings.LocalFilePath,
+	safety,
+	provider.GetRequiredService<PendingConfirmations>()));
 
 Log.Information(
 	"Tools {Tools}. Confirmation of write tools {Confirmation}. Always allow {AlwaysAllow}. User file {UserFile} {UserFileState}.",

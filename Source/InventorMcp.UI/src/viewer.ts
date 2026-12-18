@@ -155,6 +155,13 @@ function exportTime(isoText: string): string {
 		: time.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** A name from a file is data, so it goes into text for the model quoted, on one line, and cut to a sane length. */
+function quoted(name: string): string {
+	const line = name.replace(/\s+/g, " ").trim();
+
+	return JSON.stringify(line.length > 200 ? `${line.slice(0, 200)}...` : line);
+}
+
 function sizeText(bytes: number): string {
 	return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -199,6 +206,11 @@ function applyHostContext(context: McpUiHostContext | undefined): void {
 
 	if (context?.styles?.css?.fonts !== undefined) {
 		applyHostFonts(context.styles.css.fonts);
+	}
+
+	// viewer.css makes the viewer fill the height of the larger mode.
+	if (context?.displayMode !== undefined) {
+		document.documentElement.dataset.displayMode = context.displayMode;
 	}
 
 	applyViewerTheme();
@@ -271,8 +283,8 @@ async function load(): Promise<void> {
 				content: [{
 					type: "text",
 					text: exported.reused
-						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
-						: `The user loaded ${shown.document} in the viewer panel.`,
+						? `The user loaded the document ${quoted(shown.document)} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
+						: `The user loaded the document ${quoted(shown.document)} in the viewer panel.`,
 				}],
 			}).catch(() => {
 				// The host has no model context. The panel shows the model.
@@ -280,7 +292,16 @@ async function load(): Promise<void> {
 		});
 
 		viewer.loadModel(modelUrl(exported.entry), {}, () => showStatus(`Loading ${shown.document}...`), (code, message) =>
-			showStatus(`The viewer could not load the model (${code}): ${message}`));
+			{
+				// The failed viewer goes away and the request is shown again, so the user can click Load again.
+				showStatus(`The viewer could not load the model (${code}): ${message}`);
+				viewer?.finish();
+				viewer = null;
+				page.viewer.hidden = true;
+				page.request.hidden = false;
+				page.load.disabled = false;
+				page.cancel.disabled = false;
+			});
 	} catch (error) {
 		showStatus(failureForUser(error));
 		page.load.disabled = viewer !== null;
@@ -288,7 +309,28 @@ async function load(): Promise<void> {
 	}
 }
 
-page.load.addEventListener("click", () => void load());
+/**
+ * Asks the host to show the viewer in its larger mode, so it stays in view while the chat goes on. Claude Desktop
+ * shows "fullscreen" as the pane beside the chat, the same as its Expand view button. It is asked on the click of
+ * Load, because a host grants a change of the mode only after an action of the user. A host that does not offer the
+ * mode keeps the viewer in the chat.
+ */
+function expandView(): void {
+	const context = app.getHostContext();
+
+	if (context?.displayMode === "fullscreen" || context?.availableDisplayModes?.includes("fullscreen") !== true) {
+		return;
+	}
+
+	app.requestDisplayMode({ mode: "fullscreen" }).catch(() => {
+		// The host refused the mode. The viewer stays in the chat.
+	});
+}
+
+page.load.addEventListener("click", () => {
+	expandView();
+	void load();
+});
 
 // Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
 page.cancel.addEventListener("click", () => {
@@ -296,7 +338,7 @@ page.cancel.addEventListener("click", () => {
 	page.cancel.disabled = true;
 	showStatus("Canceled. Nothing was exported or loaded.");
 	app.updateModelContext({
-		content: [{ type: "text", text: `The user canceled the viewer for ${request?.document ?? "the model"}. Nothing was exported.` }],
+		content: [{ type: "text", text: `The user canceled the viewer for the document ${request === null ? "\"the model\"" : quoted(request.document)}. Nothing was exported.` }],
 	}).catch(() => {
 		// The host has no model context. The panel shows that the user canceled.
 	});

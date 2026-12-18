@@ -31,12 +31,30 @@ internal sealed class UnsavedChangeLedger
 	/// <param name="inBridgeCall">
 	/// 	True when a bridge call made the change.
 	/// </param>
-	public void Changed(string document, bool inBridgeCall) =>
-		_documents[document] = OriginOf(document) | (inBridgeCall ? Origin.Bridge : Origin.Outside);
+	/// <param name="wasDirty">
+	/// 	True when the document had unsaved changes before this change.
+	/// </param>
+	/// <remarks>
+	/// 	A change of a bridge call to a document that already had unsaved changes, with no record, counts as a change from
+	/// 	outside. The record has a gap, so the work of a person can be in the document. Without this rule, the first bridge
+	/// 	change would turn "no record" into "bridge only" and open the guard.
+	/// </remarks>
+	public void Changed(string document, bool inBridgeCall, bool wasDirty)
+	{
+		Origin origin = OriginOf(document);
+
+		bool hiddenWork = inBridgeCall && wasDirty && origin is Origin.None;
+
+		_documents[document] = origin | (inBridgeCall && hiddenWork is false ? Origin.Bridge : Origin.Outside);
+	}
 
 	/// <summary>
 	/// 	Forgets the changes of a document that was saved or closed. The saved file holds them now, or they are gone.
 	/// </summary>
+	/// <remarks>
+	/// 	Call it only after the save or the close completed. A save or a close that is canceled or fails keeps the unsaved
+	/// 	changes, so it must keep the record. A document that is still dirty with no record stays guarded.
+	/// </remarks>
 	/// <param name="document">
 	/// 	The key of the document.
 	/// </param>

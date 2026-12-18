@@ -628,11 +628,17 @@ The guard asks only for the changes of a person. `UnsavedChangeTracker` in the a
 (`OnDocumentChange`, Undo and Redo) into `UnsavedChangeLedger`:
 
 - A change while a bridge call runs on the main thread (`MainThreadDispatcher.IsRunningWork`) comes from the call,
-	because Inventor takes no input from a person at that time. A change at another time comes from a person or another
-	program. It also marks each referenced document with unsaved changes, for an edit in place.
+	unless `PersonActivityProbe` finds that a person can have made it: a modal window of Inventor is open (ex. an iLogic
+	message box or form, also one with no owner), or a person gave input to Inventor, in front, after the call started (ex. a pick). Then the
+	change counts as a person's. A change at another time comes from a person or another program. It also marks each
+	referenced document with unsaved changes, for an edit in place. This walk runs only for an assembly or a drawing.
+- A bridge change to a document that had unsaved changes before it and no record counts as a person's, so a bridge
+	change does not fill a gap.
 - A document that a bridge call opened or made counts as changed by the call, also when the open marks it changed (ex.
 	a migration, or the update of a generated drawing).
-- A save or a close forgets the changes of the document.
+- A completed save or close forgets the changes of the document. The tracker reads the key at the before event and
+	forgets it at the after event, and only when the document has no unsaved changes then. A canceled or failed save or
+	close keeps the record.
 - The guard refuses a document with unsaved changes that did not all come from bridge calls. A document with unsaved
 	changes and no record (ex. a change that fired no event) is refused too, so a gap keeps the guard on.
 
@@ -762,20 +768,26 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 - `tools` set to `read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
 	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before a call
 	changes a document with unsaved changes of the user: through elicitation when the client can ask, or through an MCP App panel when the
-	client shows one (Claude Desktop chat). The question shows the tool name and fixed text only. The panel also shows
-	the arguments, as text. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
+	client shows one (Claude Desktop chat). The question and the panel show the tool name and all the arguments, with each
+	invisible character escaped. A call that is too long to show in full is refused. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
 	user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file
-	or a variable keeps the tools of the layer below and turns the confirmation on. All are read at start. They limit
-	the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
+	or a variable keeps the tools of the layer below and turns the confirmation on. A wrong value of `tools` selects
+	`read-only`. All are read at start. Only `alwaysAllowTools` and `alwaysAllowUnsavedChanges` are read again before each
+	write, and a process trusts only the entries from start and from an answer of the user (`AlwaysAllowList`). They
+	limit the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
 	calls. The panel is the TypeScript project `Source/InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
 	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
-	GUID in the result `_meta`, which the model does not see, and works one time. `inventor_confirm` and
+	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
+	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
+	"Always allow" answer leaves a grant with the token, which is how the model's process learns of it. The write tools
+	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm` and
 	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See
 	`Docs/Research/Tool-Settings-Checks.md`.
 - The model viewer is a second MCP App page of the same project (`viewer.html`), with its own resource and a policy that
-	lets it load only the Autodesk Viewer from the Autodesk CDN. The SVF translator of Inventor exports the model in a
+	lets it load only the Autodesk Viewer from the Autodesk CDN. The page checks the script and the style sheet against
+	pinned SHA-384 hashes. The SVF translator of Inventor exports the model in a
 	canned snippet, so the add-in did not change. The page gives the viewer each model file from the app-only tool
 	`inventor_view_file`, through the viewer's protocol port, so the server opens no port and the files stay on the
 	computer. The export folder name is the only state, because the two Desktop processes share no memory. The name

@@ -35,6 +35,16 @@ internal sealed class MainThreadDispatcher : IDisposable
 	/// </remarks>
 	public bool IsRunningWork => _runningWork > 0;
 
+	/// <summary>
+	/// 	The <see cref="Environment.TickCount"/> at the start of the work that runs now. Read it only from Inventor's main
+	/// 	thread, and only while <see cref="IsRunningWork"/> is true.
+	/// </summary>
+	/// <remarks>
+	/// 	<see cref="UnsavedChangeTracker"/> compares it with the last input of a person, because work that pumps messages
+	/// 	(ex. a dialog, a pick, <c>DoEvents</c>) lets a person edit Inventor while the call runs.
+	/// </remarks>
+	public uint WorkStartedTick { get; private set; }
+
 	public MainThreadDispatcher() => _wndProc = WindowProcedure;
 
 	/// <summary>
@@ -130,6 +140,9 @@ internal sealed class MainThreadDispatcher : IDisposable
 			// Drain fully: several posts can coalesce into fewer messages under load.
 			while (_work.TryDequeue(out Action? item))
 			{
+				if (_runningWork is 0)
+					WorkStartedTick = unchecked((uint)Environment.TickCount);
+
 				_runningWork++;
 
 				try

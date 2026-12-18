@@ -129,7 +129,9 @@ internal static partial class InventorTool
 			Document document = ToolDocument();
 			List<Document> modelDocuments = [document, .. document.AllReferencedDocuments.Cast<Document>()];
 
-			if ({{(earlier is null ? "false" : "true")}} && modelDocuments.Any(static item => item.Dirty) is false)
+			bool unsaved = modelDocuments.Any(static item => item.Dirty);
+
+			if ({{(earlier is null ? "false" : "true")}} && unsaved is false)
 				return System.Text.Json.JsonSerializer.Serialize(new { reuse = true });
 
 			TranslatorAddIn translator = FindSvfTranslator();
@@ -157,6 +159,7 @@ internal static partial class InventorTool
 			return System.Text.Json.JsonSerializer.Serialize(new
 			{
 				exportMilliseconds = watch.ElapsedMilliseconds,
+				unsaved,
 				files = modelDocuments.Select(static item => item.FullFileName).Where(static file => file.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
 			});
 			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
@@ -190,7 +193,7 @@ internal static partial class InventorTool
 			string[] files = export.TryGetProperty("files", out JsonElement list)
 				? [.. list.EnumerateArray().Select(static item => item.GetString() ?? "")]
 				: [];
-			model = ViewerExports.Replace(exportId, folder, files);
+			model = ViewerExports.Replace(exportId, folder, files, export.TryGetProperty("unsaved", out JsonElement unsaved) && unsaved.ValueKind is JsonValueKind.True);
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
@@ -242,11 +245,19 @@ internal static partial class InventorTool
 		if (ViewerExports.ResolveFile(model, path) is not { } file)
 			return PanelFailure("file-not-found", $"The export has no file '{path}' that the viewer can read.");
 
-		if (new FileInfo(file).Length > MaxViewerFileBytes)
-			return PanelFailure("file-too-large", $"'{path}' is larger than {MaxViewerFileBytes / (1024 * 1024)} MB.");
+		try
+		{
+			if (new FileInfo(file).Length > MaxViewerFileBytes)
+				return PanelFailure("file-too-large", $"'{path}' is larger than {MaxViewerFileBytes / (1024 * 1024)} MB.");
 
-		byte[] bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
+			byte[] bytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
 
-		return new CallToolResult { Content = [new TextContentBlock { Text = Convert.ToBase64String(bytes) }] };
+			return new CallToolResult { Content = [new TextContentBlock { Text = Convert.ToBase64String(bytes) }] };
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			// A new export of the model can replace the folder while this call reads it.
+			return PanelFailure("export-in-use", $"The file '{path}' is not readable now, because a new export of the model replaced it. Click Load again.");
+		}
 	}
 }

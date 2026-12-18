@@ -91,7 +91,6 @@ public sealed class SafetySettingsTests
 	}
 
 	[Theory]
-	[InlineData("""{ "tools": "readonly" }""", "line 1")]
 	[InlineData("""{ "confirmWriteTools": "false" }""", "confirmWriteTools")]
 	[InlineData("""{ "tool": "all" }""", "is not a setting")]
 	[InlineData("""{ "tools": "all" """, "not valid JSON")]
@@ -107,14 +106,46 @@ public sealed class SafetySettingsTests
 	}
 
 	[Fact]
+	public void UnknownToolsValueInTheLocalFileOffersOnlyTheReadOnlyTools()
+	{
+		SafetySettings settings = Create(local: """{ "tools": "readonly" }""");
+
+		Assert.True(settings.ReadOnlyTools);
+		Assert.True(settings.ConfirmWriteTools);
+		Assert.True(settings.LocalFileProblem);
+		Assert.Contains(settings.Problems, static problem => problem.Contains("line 1", StringComparison.Ordinal));
+	}
+
+	[Fact]
 	public void ProblemInTheLocalFileNamesTheLineOfTheKey()
 	{
 		SafetySettings settings = Create(local: "{\n\t\"confirmWriteTools\": false,\n\t\"tools\": \"readonly\"\n}");
 
 		Assert.Contains(settings.Problems, static problem => problem.Contains("line 3", StringComparison.Ordinal));
-		// The wrong value is ignored, and the problem turns the confirmation on although the file says false.
-		Assert.False(settings.ReadOnlyTools);
+		// The wrong value selects the read-only tools, and the problem turns the confirmation on although the file says false.
+		Assert.True(settings.ReadOnlyTools);
 		Assert.True(settings.ConfirmWriteTools);
+	}
+
+	[Fact]
+	public void ProblemNamesTheFileWithAVariableAndNotTheUserFolder()
+	{
+		SafetySettings settings = Create(local: """{ "tool": "all" }""");
+
+		Assert.Contains(settings.Problems, static problem => problem.Contains(SafetySettings.LocalFileDisplayPath, StringComparison.Ordinal));
+		Assert.DoesNotContain(settings.Problems, static problem => problem.Contains(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), StringComparison.OrdinalIgnoreCase));
+	}
+
+	[Fact]
+	public void ReadErrorHasNoUserFolder()
+	{
+		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InventorMcp", "ToolSettings.json");
+
+		SafetySettings settings = Create(readError: $"Access to the path '{path}' is denied.");
+
+		string problem = Assert.Single(settings.Problems);
+		Assert.Contains("%LOCALAPPDATA%", problem, StringComparison.Ordinal);
+		Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), problem, StringComparison.OrdinalIgnoreCase);
 	}
 
 	[Fact]
@@ -126,12 +157,21 @@ public sealed class SafetySettingsTests
 		Assert.True(settings.LocalFileProblem);
 	}
 
-	[Theory]
-	[InlineData("readonly", null)]
-	[InlineData(null, "yes")]
-	public void ProblemInAVariableKeepsTheToolsAndAsksBeforeEachWrite(string? tools, string? confirm)
+	[Fact]
+	public void UnknownToolsVariableOffersOnlyTheReadOnlyTools()
 	{
-		SafetySettings settings = Create(local: """{ "confirmWriteTools": false }""", tools: tools, confirm: confirm);
+		SafetySettings settings = Create(local: """{ "confirmWriteTools": false }""", tools: "readonly");
+
+		Assert.True(settings.ReadOnlyTools);
+		Assert.True(settings.ConfirmWriteTools);
+		Assert.False(settings.LocalFileProblem);
+		_ = Assert.Single(settings.Problems);
+	}
+
+	[Fact]
+	public void UnknownConfirmVariableKeepsTheToolsAndAsksBeforeEachWrite()
+	{
+		SafetySettings settings = Create(local: """{ "confirmWriteTools": false }""", confirm: "yes");
 
 		Assert.False(settings.ReadOnlyTools);
 		Assert.True(settings.ConfirmWriteTools);
@@ -140,7 +180,7 @@ public sealed class SafetySettingsTests
 	}
 
 	[Fact]
-	public void OldVariableNameHasNoEffect()
+	public void OldVariableNameHasNoEffectOnTheValuesButIsAProblem()
 	{
 		SafetySettings settings = SafetySettings.Create(
 			Default,
@@ -150,7 +190,22 @@ public sealed class SafetySettingsTests
 			SafetyPolicy.None);
 
 		Assert.True(settings.ConfirmWriteTools);
-		Assert.Empty(settings.Problems);
+		Assert.False(settings.ReadOnlyTools);
+		string problem = Assert.Single(settings.Problems);
+		Assert.Contains("INVENTORMCP_CONFIRM_RISKY_CALLS was removed in version 3.0.0 and has no effect now", problem, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("INVENTORMCP_CONFIRM_RISKY_CALLS")]
+	[InlineData("INVENTORMCP_AUTOCLOSE_DIALOGS")]
+	[InlineData("INVENTORMCP_ACCEPT_MIGRATION_DIALOG")]
+	[InlineData("INVENTOR_MCP_RELEASES")]
+	public void EachRemovedVariableThatIsStillSetIsAProblem(string removed)
+	{
+		SafetySettings settings = SafetySettings.Create(Default, null, null, name => name == removed ? "1" : null, SafetyPolicy.None);
+
+		string problem = Assert.Single(settings.Problems);
+		Assert.StartsWith(removed, problem, StringComparison.Ordinal);
 	}
 
 	[Fact]

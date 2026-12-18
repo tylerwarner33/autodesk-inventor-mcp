@@ -28,6 +28,16 @@ updates:
       # names its versions by hand in InventorMcp.Server.csproj.
       - dependency-name: TylerWarner.Inventor.Api.Interop
 
+  # The npm packages of the panel and the model viewer (Source/InventorMcp.UI). The server build embeds the pages.
+  # The versions in package.json are exact, so Dependabot changes package.json and package-lock.json together.
+  - package-ecosystem: npm
+    directory: /Source/InventorMcp.UI
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
   # Keeps the commit of each action in the workflows up to date. The actions are pinned to a commit, not to a tag,
   # because a tag can move to other code.
   - package-ecosystem: github-actions

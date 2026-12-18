@@ -17,11 +17,11 @@ public sealed class AlwaysAllowListTests : IDisposable
 
 	public void Dispose() => Directory.Delete(Path.GetDirectoryName(_file)!, recursive: true);
 
-	private AlwaysAllowList List(SafetySettings? settings = null)
+	private AlwaysAllowList List(SafetySettings? settings = null, PendingConfirmations? confirmations = null)
 	{
 		_ = Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
 
-		return new AlwaysAllowList(_file, settings ?? _filesDecide);
+		return new AlwaysAllowList(_file, settings ?? _filesDecide, confirmations);
 	}
 
 	[Fact]
@@ -110,22 +110,119 @@ public sealed class AlwaysAllowListTests : IDisposable
 	[Fact]
 	public void ListIsReadAgainForEachCheck()
 	{
-		AlwaysAllowList list = List();
-
-		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
-
-		// Another server process (ex. the process of the panel in Claude Desktop) changes the file.
+		AlwaysAllowList list = List(_filesDecide with { AlwaysAllowTools = ["inventor_stop"] });
 		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+
 		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		// The user removes the name while the server runs. It takes effect at once.
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [] }");
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
 
 		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"");
 		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
 	}
 
 	[Fact]
+	public void EntryThatAHandEditAddsWhileRunningIsNotTrusted()
+	{
+		AlwaysAllowList list = List();
+
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		// A snippet that the user allowed runs as the user, so it can write the file.
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+	}
+
+	[Fact]
+	public void UnsavedChangesKeyThatAHandEditSetsWhileRunningIsNotTrusted()
+	{
+		AlwaysAllowList list = List();
+		File.WriteAllText(_file, "{ \"alwaysAllowUnsavedChanges\": true }");
+
+		Assert.False(list.AllowsUnsavedChanges());
+	}
+
+	[Fact]
+	public void EntryThatAddAddsIsTrusted()
+	{
+		AlwaysAllowList list = List();
+
+		Assert.Null(list.Add("inventor_stop"));
+
+		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
+	}
+
+	[Fact]
+	public void EntryThatTheUserRemovedAndAHandEditAddedAgainIsNotTrusted()
+	{
+		AlwaysAllowList list = List(_filesDecide with { AlwaysAllowTools = ["inventor_stop"] });
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [] }");
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+	}
+
+	[Fact]
+	public void GrantOfThePanelProcessMakesTheModelProcessTrustTheEntry()
+	{
+		string folder = Path.Combine(Path.GetDirectoryName(_file)!, "Confirmations");
+		PendingConfirmations modelProcess = new(folder, TimeProvider.System);
+		PendingConfirmations panelProcess = new(folder, TimeProvider.System);
+		AlwaysAllowList list = List(confirmations: modelProcess);
+
+		PendingToken pending = modelProcess.Add("inventor_stop", arguments: null, releaseYear: null, processId: null);
+
+		// The panel process writes the entry. The model process did not see the answer.
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		panelProcess.Grant(pending.Token);
+
+		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
+
+		// The entry is trusted for good, and the grant is used up.
+		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
+	}
+
+	[Fact]
+	public void GrantForAnotherToolDoesNotMakeTheModelProcessTrustTheEntry()
+	{
+		string folder = Path.Combine(Path.GetDirectoryName(_file)!, "Confirmations");
+		PendingConfirmations modelProcess = new(folder, TimeProvider.System);
+		AlwaysAllowList list = List(confirmations: modelProcess);
+
+		PendingToken pending = modelProcess.Add("inventor_stop", arguments: null, releaseYear: null, processId: null);
+		new PendingConfirmations(folder, TimeProvider.System).Grant(pending.Token);
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_eval_csharp\"] }");
+
+		Assert.False(list.Allows("inventor_eval_csharp", removesUnsavedGuard: false));
+	}
+
+	[Fact]
+	public void GrantWithAnUnknownTokenIsNotTrusted()
+	{
+		string folder = Path.Combine(Path.GetDirectoryName(_file)!, "Confirmations");
+		PendingConfirmations modelProcess = new(folder, TimeProvider.System);
+		AlwaysAllowList list = List(confirmations: modelProcess);
+
+		_ = modelProcess.Add("inventor_stop", arguments: null, releaseYear: null, processId: null);
+		new PendingConfirmations(folder, TimeProvider.System).Grant(Guid.NewGuid().ToString("D"));
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+
+		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));
+	}
+
+	[Fact]
 	public void DefaultListAppliesWhenTheFileHasNoList()
 	{
-		AlwaysAllowList list = List(_filesDecide with { DefaultAlwaysAllowTools = ["inventor_stop"] });
+		AlwaysAllowList list = List(_filesDecide with { DefaultAlwaysAllowTools = ["inventor_stop"], AlwaysAllowTools = ["inventor_stop"] });
 
 		Assert.True(list.Allows("inventor_stop", removesUnsavedGuard: false));
 
@@ -136,7 +233,7 @@ public sealed class AlwaysAllowListTests : IDisposable
 	[Fact]
 	public void ToolInTheListCoversItsCallsWithUnsavedChanges()
 	{
-		AlwaysAllowList list = List();
+		AlwaysAllowList list = List(_filesDecide with { AlwaysAllowTools = ["inventor_eval_csharp", "inventor_set_parameters"] });
 		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_eval_csharp\", \"inventor_set_parameters\"] }");
 
 		Assert.True(list.Allows("inventor_eval_csharp", removesUnsavedGuard: true));
@@ -182,7 +279,7 @@ public sealed class AlwaysAllowListTests : IDisposable
 	[Fact]
 	public void CloseThatThrowsAwayUnsavedChangesIsNeverAllowed()
 	{
-		AlwaysAllowList list = List();
+		AlwaysAllowList list = List(_filesDecide with { AlwaysAllowTools = ["inventor_close_documents"] });
 		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_close_documents\"] }");
 
 		Assert.True(list.Allows("inventor_close_documents", removesUnsavedGuard: false));

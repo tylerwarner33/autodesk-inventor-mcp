@@ -70,8 +70,9 @@ Rules, to match `DialogSettings.json` and `SafetySettings.cs`:
 	keeps the write tools, and each write asks first. The server tells the user (see "Notice of a settings problem").
 	The dialog file makes every dialog `Ask` in the same case.
 - A settings problem in the policy (layer 4) selects the strictest values (`read-only` and `true`).
-- A model cannot change the file. The server reads it at start, and reads only `alwaysAllowTools` again before each
-	write. Only the user's answer (Always Allow) writes that key. See "Always Allow".
+- The server reads the file at start, and reads only `alwaysAllowTools` and `alwaysAllowUnsavedChanges` again before
+	each write. A snippet that the user allowed can write the file, so a process trusts only the entries from start and
+	from an answer of the user. See "Always Allow".
 - A key that is missing in the local file keeps the value of the layer below it.
 
 ## Names

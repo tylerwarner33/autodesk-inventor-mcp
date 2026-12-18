@@ -5,13 +5,21 @@ using InventorMcp.Contracts;
 using InventorMcp.Server.Bridge;
 using InventorMcp.Server.Services;
 
+using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace InventorMcp.Server.McpTools;
 
 internal static partial class InventorTool
 {
-	[McpServerTool(Name = "inventor_eval_csharp", Title = "Run a C# snippet in Inventor", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]
+	/// <summary>
+	/// 	The name of the snippet tool.
+	/// </summary>
+	internal const string EvalCSharpTool = "inventor_eval_csharp";
+
+	[McpServerTool(Name = EvalCSharpTool, Title = "Run a C# snippet in Inventor", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]
 	[Description("""
 		Runs a C# snippet inside the Inventor process against the live API. This is the general purpose tool: it reaches
 		every member of the Inventor API, so use it for anything the other tools do not cover, such as creating sketches,
@@ -51,7 +59,9 @@ internal static partial class InventorTool
 
 		Confirm with inventor_api_lookup that a member exists and what it takes before you use it in a snippet. A
 		compile error for a member that does not exist carries a HINT with the near members of that type. Some members
-		are typed as object and need a cast, ex. (double)parameter.Value. Calls from all clients run one at a time, so a
+		are typed as object and need a cast, ex. (double)parameter.Value. Some properties take arguments in the
+		interop, so C# must call their accessor method: write parameter.get_Units(), not parameter.Units (CS1545).
+		Calls from all clients run one at a time, so a
 		slow call can be waiting behind other work.
 
 		Helpers you can call:
@@ -87,6 +97,55 @@ internal static partial class InventorTool
 				documentName,
 				cancellationToken).ConfigureAwait(false),
 			cancellationToken));
+
+	/// <summary>
+	/// 	Compiles the snippet of an <c>inventor_eval_csharp</c> call with no run, before the user is asked to allow it.
+	/// </summary>
+	/// <remarks>
+	/// 	In Claude Desktop the model does not see the result of a call that the panel ran, so a snippet that does not
+	/// 	compile cost the user a click and a message, and the model learned nothing. The add-in keeps the compiled
+	/// 	snippet, so the run after the answer does not compile again. When the add-in cannot compile (ex. it is older
+	/// 	than <see cref="BridgeOperations.CompileCSharp"/>, or Inventor is not running), the call is asked as before.
+	/// </remarks>
+	/// <returns>
+	/// 	The compile errors as the result of the call, or null when the call can go on to the question.
+	/// </returns>
+	internal static async Task<CallToolResult?> CompileFailureAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
+	{
+		if (string.Equals(context.Params?.Name, EvalCSharpTool, StringComparison.Ordinal) is false
+			|| context.Params!.Arguments?.TryGetValue("code", out JsonElement code) is not true
+			|| code.ValueKind is not JsonValueKind.String
+			|| context.Services?.GetService<BridgeClient>() is not { } bridge)
+		{
+			return null;
+		}
+
+		Contracts.Models.ExecutionResult result;
+
+		try
+		{
+			result = await bridge.InvokeAsync<Contracts.Models.ExecutionResult>(
+				BridgeOperations.CompileCSharp,
+				new ExecuteRequest(ScriptPrelude.Apply(code.GetString()!), null, false),
+				cancellationToken).ConfigureAwait(false);
+		}
+		catch (InventorBridgeException)
+		{
+			return null;
+		}
+
+		if (result.Succeeded)
+			return null;
+
+		if (context.Services.GetService<ApiReferenceService>() is { } apiReference)
+			result = DiagnosticHints.Improve(result, apiReference, bridge.EffectiveReleaseYear);
+
+		return new CallToolResult
+		{
+			Content = [new TextContentBlock { Text = JsonSerializer.Serialize(result, ToolPipeline.ResultSerializerOptions) }],
+			IsError = true
+		};
+	}
 
 	/// <summary>
 	/// 	Adds the state of the target document and the project to a result that failed with only E_FAIL.

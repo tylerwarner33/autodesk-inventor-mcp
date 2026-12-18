@@ -30,12 +30,14 @@ limits that the project keeps:
 	tells the changes of a tool call from the changes of a person by Inventor's events.
 - **Each write asks first by default.** The client asks the user before each tool that writes, and before a call
 	changes a document with unsaved changes of the user: a question in Claude Code, a panel in Claude Desktop chat. A settings
-	problem keeps the confirmation on. Always Allow skips the question for one tool, and only the user's answer adds a
-	tool to that list. A close that throws away unsaved changes always asks. An IT department that wants a question
+	problem keeps the confirmation on. The user sees all of the arguments, and a call that is too long to show does not
+	run. Always Allow skips the question for one tool. While the server runs, only the user's answer adds a trusted tool
+	to that list: an entry that a snippet or another program writes waits for the next start. A close that throws away unsaved changes always asks. An IT department that wants a question
 	before each write sets the confirmation with the policy, which turns Always Allow off.
 - **A user or an IT department can limit the tools.** `tools` set to `read-only` removes each tool that changes a
-	document. An IT department can lock the settings with a policy registry key, which only makes them stricter. See
-	`Docs/Tools.md`, "Limit what a model can do".
+	document. An IT department can lock the settings with a policy registry key in `HKLM`, which only makes them
+	stricter. The server enforces these settings, not the add-in: a program of the same user can still send a request to
+	the add-in's named pipe. See `Docs/Tools.md`, "Limit what a model can do".
 - **Telemetry is off by default**, and sends only values from a fixed list. See `Docs/Telemetry.md`.
 
 ## What is not a vulnerability

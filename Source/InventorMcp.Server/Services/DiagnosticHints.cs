@@ -46,6 +46,20 @@ internal static partial class DiagnosticHints
 
 		foreach (string diagnostic in result.Diagnostics)
 		{
+			// The compiler names the accessor, but a model that reads only the error code tries the property again.
+			if (AccessorOnly().Match(diagnostic) is { Success: true } accessor)
+			{
+				string property = accessor.Groups["property"].Value;
+
+				if (seen.Add($"accessor {property}"))
+				{
+					string member = property[(property.LastIndexOf('.') + 1)..];
+					hints.Add($"HINT: C# cannot read '{property}' as a property, because it takes arguments in the interop. Call its accessor method: write x.get_{member}() in place of x.{member}, and x.set_{member}(value) to set it.");
+				}
+
+				continue;
+			}
+
 			Match match = MissingMember().Match(diagnostic);
 
 			if (match.Success is false)
@@ -136,4 +150,11 @@ internal static partial class DiagnosticHints
 	/// </summary>
 	[GeneratedRegex(@"error CS(?:1061|0117): '(?<type>[\w.]+)' does not contain a definition for '(?<member>\w+)'", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex MissingMember();
+
+	/// <summary>
+	/// 	CS1545, a property that takes arguments in the interop, ex.
+	/// 	<c>error CS1545: Property, indexer, or event 'UserParameter.Units' is not supported by the language</c>.
+	/// </summary>
+	[GeneratedRegex(@"error CS1545: Property, indexer, or event '(?<property>[\w.]+)' is not supported by the language", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+	private static partial Regex AccessorOnly();
 }

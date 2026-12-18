@@ -30,7 +30,10 @@ See `Docs/Architecture.md`.
 viewer. The target `BuildPanel` in `InventorMcp.Server.csproj` runs
 `npm ci` when `package-lock.json` changes, then `npm run build` (`tsc --noEmit` and `vite build`) when a source file
 changes, and embeds `dist/panel.html` and `dist/viewer.html`. The single-file build takes one input, so `npm run build`
-runs Vite once for each page. A type error fails the server build. The build needs Node.js 22.12 or later.
+runs Vite once for each page. A type error fails the server build. The build needs Node.js 22.12 or later: the target
+`CheckNodeVersion` fails the build with a message when Node.js is missing or older, and `engines` in `package.json`
+names the same minimum. Keep the 2 equal. `npm ci` runs with `--ignore-scripts`, so no package runs an install script
+during the build (the only package with one is `fsevents`, for macOS, which the build does not need).
 
 - Change the panel in `src/`. Do not edit `dist/`, which the build writes and git ignores.
 - `npm run typecheck` in that folder checks the types with no build.

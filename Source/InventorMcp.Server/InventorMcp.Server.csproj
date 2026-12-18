@@ -86,9 +86,28 @@
 		<EmbeddedResource Include="$(ViewerOutput)" LogicalName="InventorMcp.Server.Panels.Viewer.html" Link="Panels\viewer.html" />
 	</ItemGroup>
 
-	<!-- npm writes node_modules\.package-lock.json at each install, so the install runs again only when the lock file changes. -->
-	<Target Name="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="$(PanelProjectDirectory)package-lock.json" Outputs="$(PanelProjectDirectory)node_modules\.package-lock.json">
-		<Exec Command="npm ci --no-fund --no-audit" WorkingDirectory="$(PanelProjectDirectory)" />
+	<!-- Fails the build with a clear message when Node.js is missing or older than the minimum. Keep it equal to "engines" in package.json. -->
+	<Target Name="CheckNodeVersion" Condition="'$(DesignTimeBuild)' != 'true'">
+		<PropertyGroup>
+			<PanelNodeMinimum>22.12.0</PanelNodeMinimum>
+		</PropertyGroup>
+		<Exec Command="node --version" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+			<Output TaskParameter="ExitCode" PropertyName="PanelNodeExitCode" />
+			<Output TaskParameter="ConsoleOutput" PropertyName="PanelNodeOutput" />
+		</Exec>
+		<PropertyGroup>
+			<PanelNodeVersion Condition="'$(PanelNodeExitCode)' == '0'">$([System.Text.RegularExpressions.Regex]::Replace('$(PanelNodeOutput)', '^v?(\d+\.\d+\.\d+).*$', '$1'))</PanelNodeVersion>
+		</PropertyGroup>
+		<Error Condition="'$(PanelNodeExitCode)' != '0' or '$(PanelNodeVersion)' == '' or $([MSBuild]::VersionLessThan('$(PanelNodeVersion)', '$(PanelNodeMinimum)'))"
+			Text="Node.js $(PanelNodeMinimum) or later is needed for the panel build, and it was not found or is too old (found: '$(PanelNodeOutput)'). Install it from https://nodejs.org and run the build again." />
+	</Target>
+
+	<!--
+		npm writes node_modules\.package-lock.json at each install, so the install runs again only when the lock file changes.
+		The ignore-scripts option stops each install script of a package during the build. The panel build needs none.
+	-->
+	<Target Name="InstallPanelPackages" DependsOnTargets="CheckNodeVersion" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="$(PanelProjectDirectory)package-lock.json" Outputs="$(PanelProjectDirectory)node_modules\.package-lock.json">
+		<Exec Command="npm ci --ignore-scripts --no-fund --no-audit" WorkingDirectory="$(PanelProjectDirectory)" />
 	</Target>
 
 	<Target Name="BuildPanel" BeforeTargets="BeforeBuild" DependsOnTargets="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(PanelSource)" Outputs="$(PanelOutput);$(ViewerOutput)">

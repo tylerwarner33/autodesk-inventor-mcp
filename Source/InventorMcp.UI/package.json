@@ -4,6 +4,9 @@
 	"private": true,
 	"description": "The MCP App pages of the Inventor MCP server: the panel and the model viewer. The server project builds them and embeds dist/panel.html and dist/viewer.html.",
 	"type": "module",
+	"engines": {
+		"node": ">=22.12"
+	},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
 		"build": "tsc --noEmit && vite build && vite build --mode viewer"
