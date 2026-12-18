@@ -132,7 +132,7 @@ supports:
 
 | Client | Channel |
 | --- | --- |
-| Claude Code | MCP elicitation, with the arguments as JSON on one line after a fixed label, and the answers of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", "No". |
+| Claude Code | MCP elicitation, with the arguments as JSON on one line after a fixed label, and the answers of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", "No". Claude Code adds its own Accept and Decline to each form, so when Always Allow is not possible the form has no field, and one click answers. |
 | Claude Desktop chat | An MCP App confirmation panel under the tool call, with the buttons Allow, Always Allow and Deny. Desktop chat does not support elicitation for a local server. |
 | A client with neither | The call is refused with `confirmation-not-supported`, as today. |
 

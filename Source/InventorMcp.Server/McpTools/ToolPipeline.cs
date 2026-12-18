@@ -525,13 +525,18 @@ internal static class ToolPipeline
 	/// <summary>
 	/// 	The answers of the question in Claude Code, with the words of the Claude Code permission prompt.
 	/// </summary>
+	/// <remarks>
+	/// 	The client adds its own Accept and Decline buttons to each form. When "don't ask again" is not possible, the form
+	/// 	has no field, so one click answers. A field with only "Yes" and "No" asks the same thing two times.
+	/// </remarks>
 	private static ElicitRequestParams.RequestSchema AnswerSchema(string tool, bool canAlwaysAllow)
 	{
+		if (canAlwaysAllow is false)
+			return new ElicitRequestParams.RequestSchema { Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal) };
+
 		List<ElicitRequestParams.EnumSchemaOption> options = [new() { Const = AllowAnswer, Title = "Yes" }];
 
-		if (canAlwaysAllow)
-			options.Add(new() { Const = AlwaysAllowAnswer, Title = $"Yes, and don't ask again for {tool}" });
-
+		options.Add(new() { Const = AlwaysAllowAnswer, Title = $"Yes, and don't ask again for {tool}" });
 		options.Add(new() { Const = DenyAnswer, Title = "No" });
 
 		return new ElicitRequestParams.RequestSchema

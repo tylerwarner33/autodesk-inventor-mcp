@@ -409,7 +409,7 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
-	public async Task ToolThatAlwaysAsksOffersNoAlwaysAllow()
+	public async Task ToolThatAlwaysAsksSendsAFormWithNoField()
 	{
 		ElicitRequestParams? question = null;
 
@@ -427,8 +427,8 @@ public sealed class ToolPipelineTests
 			new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = "return 1;" },
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		ElicitRequestParams.TitledSingleSelectEnumSchema answers = Assert.IsType<ElicitRequestParams.TitledSingleSelectEnumSchema>(question?.RequestedSchema?.Properties["answer"]);
-		Assert.Equal(["Yes", "No"], answers.OneOf.Select(static option => option.Title));
+		// Only the Accept and Decline buttons of the client: a form with no field.
+		Assert.Empty(question?.RequestedSchema?.Properties ?? throw new InvalidOperationException("No question."));
 	}
 
 	[Fact]
