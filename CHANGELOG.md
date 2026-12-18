@@ -9,28 +9,28 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [3.0.1] - 2026-12-18
 
 ### Changed
-- A wrong value of `tools` in your own `ToolSettings.json` or in `INVENTORMCP_TOOLS` (ex. `readonly`) selects the read-only tools, as before version 3.0.0. In 3.0.0 it kept all the tools.
-- A variable that version 3.0.0 removed (`INVENTORMCP_CONFIRM_RISKY_CALLS`, `INVENTORMCP_AUTOCLOSE_DIALOGS`, `INVENTORMCP_ACCEPT_MIGRATION_DIALOG`, `INVENTOR_MCP_RELEASES`) and that is still set is now a settings problem, with the name that replaces it. Before, it had no effect and no notice.
-- `inventor_update` asks before it runs, like the other write tools, because a rebuild can change a document.
-- The question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved changes are lost.
-- The server build needs Node.js 22.12 or later, and stops with a clear message when it is missing or older. The Setup guide lists it.
+- A wrong value of `tools` in your own `ToolSettings.json` or in `INVENTORMCP_TOOLS` (ex. `readonly`) selects the read-only tools, as before version 3.0.0. In 3.0.0 it kept all the tools. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- A variable that version 3.0.0 removed (`INVENTORMCP_CONFIRM_RISKY_CALLS`, `INVENTORMCP_AUTOCLOSE_DIALOGS`, `INVENTORMCP_ACCEPT_MIGRATION_DIALOG`, `INVENTOR_MCP_RELEASES`) and that is still set is now a settings problem, with the name that replaces it. Before, it had no effect and no notice. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- `inventor_update` asks before it runs, like the other write tools, because a rebuild can change a document. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved changes are lost. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The server build needs Node.js 22.12 or later, and stops with a clear message when it is missing or older. The Setup guide lists it. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Fixed
-- `inventor_start` with no release starts only a release that `INVENTORMCP_RELEASE` lists. Before, it could start another deployed release.
-- The guard for your unsaved changes:
+- `inventor_start` with no release starts only a release that `INVENTORMCP_RELEASE` lists. Before, it could start another deployed release. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The guard for your unsaved changes: ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 	- A tool call to a document with your unsaved changes and no record of them no longer removes the guard.
 	- A save or a close that is canceled or fails keeps the record of your changes.
 	- Your edit while a call waits for an iLogic dialog, a form or a pick counts as your change, not as the call's.
-- The model viewer: a Load no longer shows an earlier export of changes that you discarded, two Loads of one model at the same time both work, and a failed Load can be tried again.
+- The model viewer: a Load no longer shows an earlier export of changes that you discarded, two Loads of one model at the same time both work, and a failed Load can be tried again. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Security
-- The question and the panel show all the arguments of a call. Before, they cut them at 2,000 or 4,000 characters, and the rest ran unseen. A call with more than 32,000 characters of arguments does not run.
-- The arguments show each invisible character, and each character that changes the order of text on the screen, as `\uXXXX`.
-- An entry in `alwaysAllowTools` or `alwaysAllowUnsavedChanges` that a snippet or another program writes while the server runs has an effect only after the next start. Only your answer adds a trusted entry at once.
-- The panel binds your answer to the call that it showed, and a pending call file no longer has the token in its name.
-- A panel can no longer call a write tool. The model viewer checks the Autodesk viewer script and style sheet with Subresource Integrity.
-- The settings problems that go to the model name `%LOCALAPPDATA%` in place of the folder with your user name.
-- The panel build runs `npm ci` with no install scripts. Dependabot updates the npm packages of the panel.
+- The question and the panel show all the arguments of a call. Before, they cut them at 2,000 or 4,000 characters, and the rest ran unseen. A call with more than 32,000 characters of arguments does not run. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The arguments show each invisible character, and each character that changes the order of text on the screen, as `\uXXXX`. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- An entry in `alwaysAllowTools` or `alwaysAllowUnsavedChanges` that a snippet or another program writes while the server runs has an effect only after the next start. Only your answer adds a trusted entry at once. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The panel binds your answer to the call that it showed, and a pending call file no longer has the token in its name. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- A panel can no longer call a write tool. The model viewer checks the Autodesk viewer script and style sheet with Subresource Integrity. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The settings problems that go to the model name `%LOCALAPPDATA%` in place of the folder with your user name. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
+- The panel build runs `npm ci` with no install scripts. Dependabot updates the npm packages of the panel. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ## [3.0.0] - 2026-12-17
 
