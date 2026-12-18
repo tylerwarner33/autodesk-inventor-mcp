@@ -25,7 +25,8 @@ limits that the project keeps:
 	a request.
 - **Each snippet is recorded.** The add-in writes each snippet to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log`
 	before it runs, with the client that sent it.
-- **Unsaved work is guarded.** A snippet does not run on a document with unsaved changes, unless the call says so.
+- **Unsaved work is guarded.** A snippet does not run on a document with unsaved changes that a person made, unless
+	the call says so. The add-in tells the changes of a tool call from the changes of a person by Inventor's events.
 - **Each write asks first by default.** The client asks the user before each tool that writes, and before each call
 	that removes the guard for unsaved changes: a question in Claude Code, a panel in Claude Desktop chat. A settings
 	problem keeps the confirmation on. Always Allow skips the question for one tool, and only the user's answer adds a

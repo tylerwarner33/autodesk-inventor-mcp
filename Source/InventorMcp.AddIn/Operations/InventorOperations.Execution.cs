@@ -204,11 +204,13 @@ internal sealed partial class InventorOperations
 	}
 
 	/// <summary>
-	/// 	Refuses to run code against a document holding unsaved changes.
+	/// 	Refuses to run code against a document holding unsaved changes that a person made.
 	/// </summary>
 	/// <remarks>
 	/// 	Executed code can change a model in ways no undo step describes.
 	/// 	Work that has never been saved cannot be recovered, so the caller must say explicitly that it accepts that.
+	/// 	Unsaved changes that all came from bridge calls hold no work of a person, so they need no consent. Without that,
+	/// 	each call after the first change needed <c>allowUnsavedChanges</c>, and the flag protected nothing.
 	/// </remarks>
 	/// <param name="document">
 	/// 	The target document.
@@ -216,14 +218,15 @@ internal sealed partial class InventorOperations
 	/// <param name="allowUnsavedChanges">
 	/// 	True when the caller has accepted the risk.
 	/// </param>
-	private static void GuardUnsavedChanges(Document document, bool allowUnsavedChanges)
+	private void GuardUnsavedChanges(Document document, bool allowUnsavedChanges)
 	{
-		if (allowUnsavedChanges || document.Dirty is false)
+		if (allowUnsavedChanges || _unsavedChanges.NeedsConsent(document) is false)
 			return;
 
 		throw new BridgeFailureException(
 			BridgeErrorCodes.UnsavedChanges,
-			$"'{document.DisplayName}' has unsaved changes. Save it first, or pass allowUnsavedChanges to accept that the changes cannot be recovered.");
+			$"'{document.DisplayName}' has unsaved changes that no tool call made, ex. the user's own edits in Inventor. " +
+			"Ask the user to save it. Pass allowUnsavedChanges only after the user agrees, because those changes cannot be recovered if the call damages them.");
 	}
 
 	/// <summary>

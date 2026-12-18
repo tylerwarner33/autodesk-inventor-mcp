@@ -29,6 +29,7 @@
 		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\DocumentNameMatch.cs" Link="AddIn\DocumentNameMatch.cs" />
 		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\ReturnValueText.cs" Link="AddIn\ReturnValueText.cs" />
 		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\SnippetAudit.cs" Link="AddIn\SnippetAudit.cs" />
+		<Compile Include="..\..\Source\InventorMcp.AddIn\Operations\UnsavedChangeLedger.cs" Link="AddIn\UnsavedChangeLedger.cs" />
 		<Compile Include="..\..\Source\InventorMcp.AddIn\RollingFile.cs" Link="AddIn\RollingFile.cs" />
 	</ItemGroup>
 

@@ -24,7 +24,16 @@ internal sealed class MainThreadDispatcher : IDisposable
 
 	private IntPtr _windowHandle;
 	private int _mainThreadId;
+	private int _runningWork;
 	private bool _disposed;
+
+	/// <summary>
+	/// 	True while work of a bridge call runs on Inventor's main thread. Read it only from that thread.
+	/// </summary>
+	/// <remarks>
+	/// 	<see cref="UnsavedChangeTracker"/> reads it to tell a change of a bridge call from a change of a person.
+	/// </remarks>
+	public bool IsRunningWork => _runningWork > 0;
 
 	public MainThreadDispatcher() => _wndProc = WindowProcedure;
 
@@ -121,6 +130,8 @@ internal sealed class MainThreadDispatcher : IDisposable
 			// Drain fully: several posts can coalesce into fewer messages under load.
 			while (_work.TryDequeue(out Action? item))
 			{
+				_runningWork++;
+
 				try
 				{
 					item();
@@ -129,6 +140,10 @@ internal sealed class MainThreadDispatcher : IDisposable
 				{
 					// The work item already reported the failure through its completion source.
 					// Letting an exception escape a WndProc would tear down Inventor.
+				}
+				finally
+				{
+					_runningWork--;
 				}
 			}
 

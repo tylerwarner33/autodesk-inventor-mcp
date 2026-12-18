@@ -20,10 +20,12 @@ namespace InventorMcp.AddIn.Operations;
 /// </remarks>
 internal sealed partial class InventorOperations(
 	Application inventor,
-	MainThreadDispatcher mainThread)
+	MainThreadDispatcher mainThread,
+	UnsavedChangeTracker unsavedChanges)
 {
 	private readonly Application _inventor = inventor;
 	private readonly MainThreadDispatcher _mainThread = mainThread;
+	private readonly UnsavedChangeTracker _unsavedChanges = unsavedChanges;
 
 	/// <summary>
 	/// 	Registers every handler on the dispatcher.
@@ -40,13 +42,17 @@ internal sealed partial class InventorOperations(
 	/// <param name="activity">
 	/// 	The recorder holding the event ring buffer.
 	/// </param>
+	/// <param name="unsavedChanges">
+	/// 	Tells the guard for unsaved changes who made the changes of a document.
+	/// </param>
 	public static void Register(
 		OperationDispatcher dispatcher,
 		Application inventor,
 		MainThreadDispatcher mainThread,
-		ActivityRecorder activity)
+		ActivityRecorder activity,
+		UnsavedChangeTracker unsavedChanges)
 	{
-		InventorOperations operations = new(inventor, mainThread);
+		InventorOperations operations = new(inventor, mainThread, unsavedChanges);
 
 		RegisterWithoutMainThread(dispatcher, activity);
 

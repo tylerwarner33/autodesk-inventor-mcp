@@ -28,6 +28,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - When `INVENTORMCP_RELEASE` names a release that does not run and another release runs, a tool returns `release-required`, and Claude asks you. Before, it returned `inventor-not-running`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 - A wrong value of `INVENTORMCP_TOOLS` no longer selects the read-only tools. The server ignores it, keeps the tools of the layer below, and asks before each write. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 - A call that you deny returns `denied-by-user`. Before, it returned `declined-by-user`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
+- The guard for unsaved changes stops a call only for changes that a person made, ex. your own edits in Inventor. Unsaved changes from earlier tool calls no longer need `allowUnsavedChanges`. Before, each call after the first change needed it, so a model passed it every time. The add-in tells the two apart by Inventor's events, and a save or a close clears the record. Deploy the add-in again to get it. `inventor_run_ilogic` with `ruleName` and `inventor_set_parameters` use the same guard as `inventor_eval_csharp`. ([PR #65](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/65))
 
 ## [2.6.0] - 2026-12-15
 

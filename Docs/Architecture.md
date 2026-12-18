@@ -609,6 +609,33 @@ with a line that opens it with the rules off. A write does not open a file, beca
 call opens is lost when it closes. `OpenOrReuseDocument` and `FindOpenDocument` of the prelude use the same rules.
 `inventor_orientation` always reads the camera of the active view.
 
+### The guard for unsaved changes protects the work of a person
+
+`inventor_eval_csharp`, `inventor_run_ilogic` and `inventor_set_parameters` do not change a document with unsaved
+changes, unless the call passes `allowUnsavedChanges`. The saved file is the only safe restore point: when a call
+damages a document that has unsaved changes, a close with no save also loses those changes.
+
+The guard asks only for the changes of a person. `UnsavedChangeTracker` in the add-in reads Inventor's events
+(`OnDocumentChange`, Undo and Redo) into `UnsavedChangeLedger`:
+
+- A change while a bridge call runs on the main thread (`MainThreadDispatcher.IsRunningWork`) comes from the call,
+	because Inventor takes no input from a person at that time. A change at another time comes from a person or another
+	program. It also marks each referenced document with unsaved changes, for an edit in place.
+- A document that a bridge call opened or made counts as changed by the call, also when the open marks it changed (ex.
+	a migration, or the update of a generated drawing).
+- A save or a close forgets the changes of the document.
+- The guard refuses a document with unsaved changes that did not all come from bridge calls. A document with unsaved
+	changes and no record (ex. a change that fired no event) is refused too, so a gap keeps the guard on.
+
+Before, the guard read only `Document.Dirty`. After the first change of a call, each later call had to pass the flag,
+so a model passed it every time, and the flag protected nothing. Now a model needs it only when a person has unsaved
+work in the document, and the error tells it to ask the user first.
+
+The two composed snippets pass the flag of the call to the add-in, in place of a check of `Document.Dirty` of their
+own, so one rule applies to each tool. An add-in of before this change keeps its check of `Document.Dirty`, which is
+stricter. `inventor_set_parameter` has no guard, and `inventor_close_documents` and `inventor_stop` refuse each
+document with unsaved changes, because they throw the changes away.
+
 ## Behaviors worth knowing
 
 ### The activity feed is a pull, not a push
@@ -710,7 +737,8 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 - Each snippet goes to an audit log before it runs, with a timestamp, the document, the client and the SHA-256 of the
 	code. The add-in writes the code in full the first time in each file, and decides this from the code that it runs,
 	so a caller cannot hide code from the log. The log and `addin.log` roll at 10 MB and keep 5 files.
-- Execution is refused on a document with unsaved changes unless explicitly overridden.
+- Execution is refused on a document with unsaved changes that a person made, unless explicitly overridden. See "The
+	guard for unsaved changes protects the work of a person".
 - Roslyn loads on first use only.
 - Each tool has a title and `readOnlyHint`, `destructiveHint` and `openWorldHint`. Without a hint, the MCP
 	specification reads a tool as destructive and open world. `ToolPipelineTests` compares the tool list with a

@@ -64,7 +64,9 @@ plugin under development with no Inventor restart (`Docs/Plugin-Development-Loop
 
 - Each snippet goes to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
 	document, the client and the SHA-256 of the code. The code is written in full only the first time.
-- A snippet does not run on a document with unsaved changes, unless `allowUnsavedChanges` is passed.
+- A snippet does not run on a document with unsaved changes that a person made (ex. your own edits in Inventor),
+	unless `allowUnsavedChanges` is passed. Changes from earlier tool calls need no flag. Save, or tell Claude that it
+	may continue.
 - Roslyn loads on first use. A snippet compiles on the bridge thread, not on Inventor's main thread, and the add-in
 	keeps the 64 most recent compiled snippets.
 - A snippet runs inside a `SilentOperationScope`, so a dialog cannot stall the dispatcher.
@@ -144,9 +146,9 @@ Always Allow is not offered, and the list has no effect:
 - When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
 	exists. Then each write asks.
 
-Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). After
-the first change to a document, most calls pass `allowUnsavedChanges`, so a tool in the list also covers those calls.
-The add-in still refuses a call on a document with unsaved changes when the call does not pass it.
+Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). A tool in
+the list also covers its calls with `allowUnsavedChanges`. A model passes it only when you have unsaved edits of your
+own in the document, and the description of the tool tells the model to ask you first.
 
 Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
 call writes the file.

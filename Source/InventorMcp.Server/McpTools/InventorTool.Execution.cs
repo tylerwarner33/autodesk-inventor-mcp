@@ -44,10 +44,10 @@ internal static partial class InventorTool
 		returnValueTruncated or outputTruncated. Return less, or filter, in place of a second run.
 
 		This executes arbitrary code in the user's CAD session. Every snippet is written to an audit log. Execution is
-		refused when the document has unsaved changes unless allowUnsavedChanges is set, because the work cannot be
-		recovered. Opening or updating a generated drawing marks it as changed, so a later call on it can be refused:
-		pass allowUnsavedChanges when the only changes are from that open. Prefer inventor_set_parameter for a change
-		a parameter can express.
+		refused when the document has unsaved changes that no tool call made (ex. the user's own edits in Inventor),
+		unless allowUnsavedChanges is set, because that work cannot be recovered. Changes from earlier tool calls, and a
+		document that a tool call opened, need no flag. Pass allowUnsavedChanges only after the user agrees. Prefer
+		inventor_set_parameter for a change a parameter can express.
 
 		Confirm with inventor_api_lookup that a member exists and what it takes before you use it in a snippet. A
 		compile error for a member that does not exist carries a HINT with the near members of that type. Some members
@@ -69,7 +69,7 @@ internal static partial class InventorTool
 		ApiReferenceService apiReference,
 		[Description("The C# snippet to run.")] string code,
 		[Description("A display name, a full path, or a full document name (the path with the model state) of the open document. Omit for the active document: during an edit in place, that is the document in edit.")] string? documentName = null,
-		[Description("Set true to run against a document with unsaved changes. Those changes cannot be recovered if the snippet damages them.")] bool allowUnsavedChanges = false,
+		[Description("Set true to run against a document with unsaved changes that no tool call made, ex. the user's own edits. Only after the user agrees: those changes cannot be recovered if the snippet damages them.")] bool allowUnsavedChanges = false,
 		[Description("Turn iLogic rules off while the snippet runs, so a parameter change does not run them. They are turned back on after it, also after a failure. RulesEnabled is a setting of the whole session.")] bool suppressRules = false,
 		CancellationToken cancellationToken = default) =>
 		SafeAsync(() => WithRulesSuppressedAsync(
@@ -250,7 +250,7 @@ internal static partial class InventorTool
 		BridgeClient bridge,
 		[Description("The iLogic rule body, in VB.NET. Omit when ruleName is given.")] string? code = null,
 		[Description("A display name, a full path, or a full document name (the path with the model state) of an open document. Omit for the active document: during an edit in place, that is the document in edit.")] string? documentName = null,
-		[Description("Set true to run against a document with unsaved changes. Those changes cannot be recovered if the rule damages them.")] bool allowUnsavedChanges = false,
+		[Description("Set true to run against a document with unsaved changes that no tool call made, ex. the user's own edits. Only after the user agrees: those changes cannot be recovered if the rule damages them.")] bool allowUnsavedChanges = false,
 		[Description("The name of a rule in the document to run, in place of code.")] string? ruleName = null,
 		CancellationToken cancellationToken = default)
 	{
@@ -268,14 +268,12 @@ internal static partial class InventorTool
 		return SafeAsync(async () => await RunJsonSnippetAsync(bridge, ToolDocument + $$"""
 			Document document = ToolDocument();
 			string ruleName = {{CSharpLiteral.String(ruleName)}};
-			if (!{{(allowUnsavedChanges ? "true" : "false")}} && document.Dirty)
-				throw new InvalidOperationException($"'{document.DisplayName}' has unsaved changes. Save it, or pass allowUnsavedChanges.");
 			if (ILogicRuleText(document, ruleName) is null)
 				throw new ArgumentException($"'{document.DisplayName}' has no rule named '{ruleName}'. Call inventor_ilogic_rules for the names.");
 			System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
 			RunILogicRule(document, ruleName);
 			return System.Text.Json.JsonSerializer.Serialize(new { document = document.DisplayName, rule = ruleName, ruleMilliseconds = stopwatch.ElapsedMilliseconds, dirty = document.Dirty });
-			""", cancellationToken, documentName, allowOpen: false).ConfigureAwait(false));
+			""", cancellationToken, documentName, allowOpen: false, allowUnsavedChanges).ConfigureAwait(false));
 	}
 
 	[McpServerTool(Name = "inventor_api_lookup", Title = "Search the Inventor API reference", ReadOnly = true, OpenWorld = false)]
