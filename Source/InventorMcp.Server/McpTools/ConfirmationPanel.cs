@@ -258,7 +258,8 @@ internal static class ConfirmationPanel
 		: new JsonObject
 		{
 			["problems"] = new JsonArray([.. settings.Problems.Select(static problem => (JsonNode?)JsonValue.Create(problem))]),
-			["file"] = SafetySettings.LocalFilePath,
+			// The panel shows the file. Open File asks the server, which knows the full path.
+			["file"] = SafetySettings.LocalFileDisplayPath,
 			["canOpenFile"] = settings.LocalFileProblem && settings.PolicyProblem is false,
 			["policy"] = settings.PolicyProblem
 		};

@@ -20,7 +20,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - The guard for your unsaved changes: ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 	- A tool call to a document with your unsaved changes and no record of them no longer removes the guard.
 	- A save or a close that is canceled or fails keeps the record of your changes.
-	- Your edit while a call waits for an iLogic dialog, a form or a pick counts as your change, not as the call's.
+	- Your edit while a call waits for an iLogic dialog, a form or a pick counts as your change, not as the call's. This includes a dialog with no owner.
 - The model viewer: a Load no longer shows an earlier export of changes that you discarded, two Loads of one model at the same time both work, and a failed Load can be tried again. ([PR #66](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/66))
 
 ### Security

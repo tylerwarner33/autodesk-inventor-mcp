@@ -68,6 +68,8 @@ The release of a session comes from, in order:
 		start a listed release or to use the one that runs. The session never uses a release that is not listed unasked.
 	- A listed release with no add-in is dropped. When no listed release has the add-in, a tool returns
 		`addin-not-deployed`.
+	- `inventor_start` with no `version` starts only a listed release. A `version` that you name is a choice, so it can
+		start a release that is not listed.
 3. The one release that runs. When more than one runs, a tool returns `release-required`, and Claude asks you.
 
 A chosen release never falls back to another one. If its Inventor is closed, the result names the release.

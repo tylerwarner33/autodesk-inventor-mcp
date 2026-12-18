@@ -629,7 +629,7 @@ The guard asks only for the changes of a person. `UnsavedChangeTracker` in the a
 
 - A change while a bridge call runs on the main thread (`MainThreadDispatcher.IsRunningWork`) comes from the call,
 	unless `PersonActivityProbe` finds that a person can have made it: a modal window of Inventor is open (ex. an iLogic
-	message box or form), or a person gave input to Inventor, in front, after the call started (ex. a pick). Then the
+	message box or form, also one with no owner), or a person gave input to Inventor, in front, after the call started (ex. a pick). Then the
 	change counts as a person's. A change at another time comes from a person or another program. It also marks each
 	referenced document with unsaved changes, for an edit in place. This walk runs only for an assembly or a drawing.
 - A bridge change to a document that had unsaved changes before it and no record counts as a person's, so a bridge

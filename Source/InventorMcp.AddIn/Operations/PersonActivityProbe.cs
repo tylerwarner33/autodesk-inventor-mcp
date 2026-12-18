@@ -7,8 +7,9 @@ namespace InventorMcp.AddIn.Operations;
 /// </summary>
 /// <remarks>
 /// 	Work of a bridge call blocks Inventor's input, unless it runs a message loop (ex. an iLogic message box, a form, a
-/// 	pick, <c>DoEvents</c>). Two cheap checks find that case. A modal dialog or form disables the main window of
-/// 	Inventor. Any other loop shows as input of a person after the call started while a window of Inventor is in front.
+/// 	pick, <c>DoEvents</c>). Cheap checks find that case. A modal dialog or form with an owner disables the main window of
+/// 	Inventor. A dialog with no owner (ex. a message box that a rule shows while Inventor is not in front) leaves the main
+/// 	window enabled, so a visible top-level window of the main thread that has no owner counts too. Any other loop shows as input of a person after the call started while a window of Inventor is in front.
 /// 	Input in another program (ex. the client of the model) does not count, because it cannot change a document.
 /// 	Both checks can refuse by mistake (ex. a person who moves the mouse over Inventor), and that only asks for consent.
 /// </remarks>
@@ -31,6 +32,9 @@ internal static class PersonActivityProbe
 		if (mainWindow != IntPtr.Zero && IsWindowEnabled(mainWindow) is false)
 			return true;
 
+		if (HasOwnerlessWindow(mainWindow))
+			return true;
+
 		LastInputInfo info = new() { cbSize = (uint)Marshal.SizeOf<LastInputInfo>() };
 
 		// A failed check keeps the guard on.
@@ -46,6 +50,46 @@ internal static class PersonActivityProbe
 			|| GetWindowThreadProcessId(foreground, out uint processId) == 0
 			|| processId == (uint)Environment.ProcessId;
 	}
+
+	/// <summary>
+	/// 	Says if the calling thread, the main thread of Inventor, shows a top-level window with no owner other than the main
+	/// 	window.
+	/// </summary>
+	private static bool HasOwnerlessWindow(IntPtr mainWindow)
+	{
+		bool found = false;
+
+		_ = EnumThreadWindows(GetCurrentThreadId(), (window, _) =>
+		{
+			if (window != mainWindow && IsWindowVisible(window) && GetWindow(window, GwOwner) == IntPtr.Zero)
+			{
+				found = true;
+				return false;
+			}
+
+			return true;
+		}, IntPtr.Zero);
+
+		return found;
+	}
+
+	private const uint GwOwner = 4;
+
+	private delegate bool EnumThreadWindowsCallback(IntPtr window, IntPtr parameter);
+
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool EnumThreadWindows(uint threadId, EnumThreadWindowsCallback callback, IntPtr parameter);
+
+	[DllImport("kernel32.dll")]
+	private static extern uint GetCurrentThreadId();
+
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool IsWindowVisible(IntPtr window);
+
+	[DllImport("user32.dll")]
+	private static extern IntPtr GetWindow(IntPtr window, uint command);
 
 	[StructLayout(LayoutKind.Sequential)]
 	private struct LastInputInfo
