@@ -1,6 +1,6 @@
 # Setup and Usage Guide
 
-How to install the Inventor MCP server and use it from Claude.
+How to install the TylerWarner Inventor MCP server and use it from Claude.
 
 The server lets Claude see and drive a running Inventor session, 2025 through 2027: read documents, parameters,
 iProperties and feature health, watch an automation loop as it runs, and change or create geometry.
@@ -24,13 +24,13 @@ release you use, with that `AutodeskVersion`.
 Restart Inventor, then check the log of that release:
 
 ```
-type %LOCALAPPDATA%\InventorMcp\2027\addin.log
+type %LOCALAPPDATA%\TylerWarner\InventorMcp\2027\addin.log
 ```
 
-`Bridge started on pipe 'InventorMcp.Bridge.v3.2027.<id>' in process <id>` means it works. If the line is missing,
-open **Tools > Add-Ins** in Inventor, and make sure **Inventor MCP Bridge** is loaded with **Load Automatically** on.
+`Bridge started on pipe 'TylerWarner.InventorMcp.Bridge.v3.2027.<id>' in process <id>` means it works. If the line is missing,
+open **Tools > Add-Ins** in Inventor, and make sure **TylerWarner Inventor MCP Bridge** is loaded with **Load Automatically** on.
 
-The Debug build of the server also fills `%LOCALAPPDATA%\InventorMcp\Feed`, which the development setup of each
+The Debug build of the server also fills `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, which the development setup of each
 client starts the server from. Build before you connect a client.
 
 ### Release style install
@@ -121,7 +121,7 @@ To limit a model to read-only tools, or to turn off the confirmation of each wri
 
 ## Logs
 
-| Path, under `%LOCALAPPDATA%\InventorMcp\` | Contents |
+| Path, under `%LOCALAPPDATA%\TylerWarner\InventorMcp\` | Contents |
 | --- | --- |
 | `<year>\addin.log` | Add-in start, stop and failures of that release |
 | `<year>\addin-startup.log` | Loader failures on 2025 and 2026, before `addin.log` exists |
@@ -130,7 +130,7 @@ To limit a model to read-only tools, or to turn off the confirmation of each wri
 | `Results\<date>-<id>.txt` | The full text of an `inventor_eval_csharp` result that was cut to fit |
 | `addin.log`, `executed-code.log` | Lines written before the release was known |
 
-A Claude Desktop server that did not start logs to `%APPDATA%\Claude\logs\mcp-server-autodesk-inventor.log`.
+A Claude Desktop server that did not start logs to `%APPDATA%\Claude\logs\mcp-server-tylerwarner-inventor-mcp.log`.
 
 `addin.log` and `executed-code.log` roll at 10 MB and keep 5 old files. The server deletes its own logs and results
 after 14 days. Telemetry (`Docs/Telemetry.md`) does not change the logs, but adds the trace ID to each line of a

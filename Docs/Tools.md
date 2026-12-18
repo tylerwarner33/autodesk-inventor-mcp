@@ -59,7 +59,7 @@ panels (ex. Claude Desktop). A client that shows no panel does not list the tool
 1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
 	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
 2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
-	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
+	document to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
 	comes from the document name, so a new export of a model replaces the earlier one. An export of a document with
 	unsaved changes is never used again, because those changes can be gone at the next Load.
 3. The panel loads the viewer from the Autodesk CDN, and checks the script and the style sheet against pinned SHA-384
@@ -102,7 +102,7 @@ plugin under development with no Inventor restart (`Docs/Plugin-Development-Loop
 <details>
 <summary><b>Safeguards</b> (arbitrary execution inside a CAD process is bounded)</summary>
 
-- Each snippet goes to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
+- Each snippet goes to `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
 	document, the client and the SHA-256 of the code. The code is written in full only the first time.
 - A snippet does not run on a document with unsaved changes that a person made (ex. your own edits in Inventor) until
 	you allow it. The server asks you, and runs the call again when you allow it. See "Your unsaved changes". Changes from
@@ -137,9 +137,9 @@ wins, so a user can make a locked install stricter, never less strict.
 | Layer | Where | Who changes it |
 | --- | --- | --- |
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
-| 2. Your own file | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
+| 2. Your own file | `%LOCALAPPDATA%\TylerWarner\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
 | 3. Variables | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` in the `env` of the MCP entry | You, for one client entry |
-| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\InventorMcp` or `HKCU\SOFTWARE\Policies\InventorMcp` | An IT department. Only `HKLM` is a lock: a standard user cannot write it. A user can delete a value in `HKCU` until Group Policy writes it again. A value in either key can only make the settings stricter. |
+| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\TylerWarner\InventorMcp` or `HKCU\SOFTWARE\Policies\TylerWarner\InventorMcp` | An IT department. Only `HKLM` is a lock: a standard user cannot write it. A user can delete a value in `HKCU` until Group Policy writes it again. A value in either key can only make the settings stricter. |
 
 Your own file has the same keys as the shared default, and comments are allowed:
 
@@ -238,7 +238,7 @@ Allow"), and its change waits for the next start. Check the list after a session
 
 The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
 two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
-the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`. Its token works
+the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`. Its token works
 one time and expires after 10 minutes.
 
 ### Limits

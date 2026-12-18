@@ -1,10 +1,27 @@
 # Changelog
 
-The changes to the Autodesk Inventor MCP Server that users see.
+The changes to the TylerWarner Inventor MCP Server that users see.
 Each pull request adds one section with a new version, so many versions can have the same date.
 The version is also `<Version>` in `Directory.Build.props`, which the README version badge reads.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
+
+## [4.0.0] - 2026-12-18
+
+### Breaking
+- The server is now `TylerWarner.InventorMcp`. To move a 3.x install, follow `Docs/Migrating-To-4.0.md`. No 4.0 code reads a 3.x name. The tools and the `INVENTORMCP_*` variables keep their names.
+	- The package is `TylerWarner.InventorMcp.Server`. Change `InventorMcp.Server` in each client entry.
+	- The add-in is `TylerWarner.InventorMcp.AddIn`, "TylerWarner Inventor MCP Bridge". Remove the 3.x add-in, and deploy the add-in again.
+	- The settings, the logs and the local feed are in `%LOCALAPPDATA%\TylerWarner\InventorMcp`. Move your own `ToolSettings.json` and `DialogSettings.json` there.
+	- The policy key is `SOFTWARE\Policies\TylerWarner\InventorMcp`.
+	- The telemetry service name is `TylerWarner.InventorMcp.Server`.
+
+### Added
+- The server identifies itself to the client as `tylerwarner-inventor-mcp`, with the title "TylerWarner Inventor MCP", a website, and the TW icon.
+
+### Changed
+- The panel and the model viewer show the TW icon in place of the yellow "I" tile, and the title "TylerWarner Inventor MCP".
+- The docs use `tylerwarner-inventor-mcp` as the key of the client entry, in place of `autodesk-inventor-mcp-server`.
 
 ## [3.0.2] - 2026-12-18
 

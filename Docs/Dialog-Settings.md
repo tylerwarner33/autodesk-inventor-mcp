@@ -36,7 +36,7 @@ a build. The value of each entry is the button to click, `"Wait"` to wait until 
 <details>
 <summary><b>Your own settings, with no build</b></summary>
 
-Put a `DialogSettings.json` in `%LOCALAPPDATA%\InventorMcp\`, ex.
+Put a `DialogSettings.json` in `%LOCALAPPDATA%\TylerWarner\InventorMcp\`, ex.
 `{ "iLogicSecurityAlert": "Run the rule", "iLogicSecurityAdvisor": "OK" }`. Each entry in it replaces the default of
 the same name, and the other entries keep their defaults. The server reads the file only at start, so restart the
 server in the client after a change. A file that the server cannot read makes every dialog `"Ask"`, and

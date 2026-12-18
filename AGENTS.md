@@ -1,4 +1,4 @@
-# Autodesk Inventor MCP Server
+# TylerWarner Inventor MCP Server
 
 An MCP server that exposes a live Autodesk Inventor session, 2025 through 2027.
 See `README.md` for the quick start, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work.
@@ -44,7 +44,7 @@ Do not write:
 - Client data: the name of a client or a client project, and the names of its files, folders, rules, parameters,
 	products or jobs. Write a neutral name (ex. `Test Drawing.idw`, `Drawing_Test`, "a client project").
 - Machine and user data: machine names, user names, email addresses (other than the commit author), and absolute
-	user paths. Write a variable (ex. `%LOCALAPPDATA%\InventorMcp`, `%USERPROFILE%`).
+	user paths. Write a variable (ex. `%LOCALAPPDATA%\TylerWarner\InventorMcp`, `%USERPROFILE%`).
 - Text copied from a log, a transcript or a dialog without a check for the data above. Logs on this machine hold
 	real file paths and client names.
 

@@ -13,7 +13,7 @@ flowchart LR
     inventor["<b>Inventor.exe</b><br/>2025, 2026, 2027"]
 
     client -- stdio --> server
-    server -- "named pipe<br/>InventorMcp.Bridge.v3.#lt;year#gt;.#lt;process#gt;" --> addin
+    server -- "named pipe<br/>TylerWarner.InventorMcp.Bridge.v3.#lt;year#gt;.#lt;process#gt;" --> addin
     addin -- "COM, main thread" --> inventor
 ```
 
@@ -45,7 +45,7 @@ connection alive while Inventor closes and opens, so Claude gets "Inventor is no
 The endpoint can run any code inside the CAD process. A pipe needs no port, and `PipeSecurity` limits it to the
 account that started Inventor. A loopback TCP port is open to each process and each logged on user.
 
-The pipe name is `InventorMcp.Bridge.v<protocol>.<year>.<process id>`, ex. `InventorMcp.Bridge.v3.2026.12345`. The
+The pipe name is `TylerWarner.InventorMcp.Bridge.v<protocol>.<year>.<process id>`, ex. `TylerWarner.InventorMcp.Bridge.v3.2026.12345`. The
 server learns the protocol, the release and the process from the pipe list, with no connect. A first message is not
 possible, because a dialog at the start of Inventor can block it. The add-in reads the release from
 `Application.SoftwareVersion`, not from a build constant, so the name always matches the process.
@@ -106,7 +106,7 @@ Each Claude session has its own server process, so one session cannot change the
 not a parameter of each tool, because about 50 tools would carry it. Not selected: a broker process (a third process
 and a new failure point). Only the pipes in the Windows session of the server count.
 
-A pipe of protocol 2 or 1 (`InventorMcp.Bridge.<year>` or `InventorMcp.Bridge`) gives `bridge-outdated`, and a higher
+A pipe of protocol 2 or 1 (`TylerWarner.InventorMcp.Bridge.<year>` or `TylerWarner.InventorMcp.Bridge`) gives `bridge-outdated`, and a higher
 version gives `version-mismatch`, which tells the user to restart the MCP client. A session that started before an
 update keeps its old server, which finds no pipe and reports `inventor-not-running` until the client restarts.
 
@@ -164,7 +164,7 @@ its whole session. So nothing runs from `bin\Debug`:
 
 ```
 Source\TylerWarner.InventorMcp.Server\bin\Debug\            the build writes here; nothing runs here
-%LOCALAPPDATA%\InventorMcp\Feed\                the build adds a package here; nothing runs here
+%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed\                the build adds a package here; nothing runs here
 %USERPROFILE%\.nuget\packages\tylerwarner.inventormcp.server\<version>\   NuGet extracts here; the server runs here
 ```
 
@@ -499,7 +499,7 @@ checks are in `Docs/Research/OpenTelemetry-Findings.md`.
 5. **Serilog stays.** With telemetry on, each log line ends with its trace ID.
 6. **Nothing on stdout.** No console exporter.
 7. **The repository holds config, not data.** The programs and the data are in
-	`%LOCALAPPDATA%\InventorMcp\Telemetry` or in container volumes.
+	`%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry` or in container volumes.
 8. **Two guards for privacy.** `AllowlistProcessor` removes each span tag that is not in `TelemetryTags.Allowed`, and
 	the span status text. A metric view keeps only the allowed tags. The Collector applies the same lists, and a test
 	fails when they differ. A value from outside the server is sent only when it is a known value, and the library's
@@ -676,7 +676,7 @@ into a wait and then every 2 s, finds the dialogs with Win32, reads them with UI
 - waits on a progress dialog set to `"Wait"` (up to `ProgressDialogWaitLimit`, 10 min), or
 - stops the wait with `blocked-by-dialog`.
 
-The settings are a file, so each user chooses the answers, and a user file in `%LOCALAPPDATA%\InventorMcp\` changes
+The settings are a file, so each user chooses the answers, and a user file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\` changes
 them with no build. The server reads both files only at start, so a looser setting that an agent writes has no effect
 until a person restarts the server.
 
@@ -714,7 +714,7 @@ Live tests on Inventor 2025, 2026 and 2027 found each rule. See `Research/Blocki
 Before a click, the server reads the dialog again, and clicks only when it is still open, has the same title, and has
 exactly one visible, enabled button of that name. The server gets the Inventor process id from the pipe
 (`GetNamedPipeServerProcessId`), because a bridge call would wait on the dialog. Only the server that holds the named
-mutex `Local\InventorMcp.Dialogs.<processId>` clicks. The others report that the dialog was closed elsewhere.
+mutex `Local\TylerWarner.InventorMcp.Dialogs.<processId>` clicks. The others report that the dialog was closed elsewhere.
 
 Limits:
 
@@ -777,7 +777,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	limit the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
 	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
-	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
+	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
 	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
@@ -799,7 +799,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
 	limit counts the characters after JSON escaping, and the tools use the relaxed encoder
 	(`ToolPipeline.ResultSerializerOptions`). A cut result has `outputTruncated`, `returnValueTruncated` and
-	`fullTextFile`, because cut JSON does not parse. The full text goes to `%LOCALAPPDATA%\InventorMcp\Results` first,
+	`fullTextFile`, because cut JSON does not parse. The full text goes to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Results` first,
 	because a second run would repeat a write, and is deleted after 14 days. `inventor_assembly_tree` uses the same limit.
 - `inventor_test_copy` sends its script to Windows PowerShell through standard input, so no script file exists that
 	another process can change.

@@ -7,7 +7,7 @@ How the server is built, and how to work on it.
 | Hop | Transport | Notes |
 | --- | --- | --- |
 | Client to server | stdio | The client starts the server with `dotnet tool exec`. |
-| Server to add-in | Named pipe `InventorMcp.Bridge.v3.<year>.<process id>`, one for each Inventor process | Only the current Windows user on this computer can connect. |
+| Server to add-in | Named pipe `TylerWarner.InventorMcp.Bridge.v3.<year>.<process id>`, one for each Inventor process | Only the current Windows user on this computer can connect. |
 | Add-in to Inventor | In-process COM | Each call runs on Inventor's main thread. |
 
 The server targets `net10.0` and holds every MCP tool. The add-in builds for `net8.0-windows` and `net10.0-windows`

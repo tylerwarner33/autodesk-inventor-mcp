@@ -84,7 +84,7 @@ runner, only when a file that can break the telemetry stack changes. See `Docs/T
 change is intended, copy `ToolList.actual.txt` from the test output folder over
 `Tests/TylerWarner.InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt`. Give each new tool a `Title`, and `ReadOnly`,
 `Destructive` and `OpenWorld` values: `ReadOnly = true` only when the tool changes no document and writes no file.
-A file in the server's own folder under `%LOCALAPPDATA%\InventorMcp` that the server deletes itself (ex. `Results`,
+A file in the server's own folder under `%LOCALAPPDATA%\TylerWarner\InventorMcp` that the server deletes itself (ex. `Results`,
 `Viewer`) does not count.
 
 ```
@@ -117,7 +117,7 @@ their dialogs, and only the innermost one is enabled.
 
 ## The server runs from a local feed, never from bin
 
-The Debug build of `TylerWarner.InventorMcp.Server` adds a tool package to `%LOCALAPPDATA%\InventorMcp\Feed` with a new
+The Debug build of `TylerWarner.InventorMcp.Server` adds a tool package to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed` with a new
 version, `<version>-dev.<UTC yyyyMMddHHmmss>`, where the version is `<Version>` in `Directory.Build.props` (ex.
 `1.0.0-dev.20261119181710`). Every client starts `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease
 --source <feed> --yes`, which runs the newest version from its own NuGet cache folder. So a client never locks
@@ -148,12 +148,12 @@ because Inventor's assembly load context is not collectible, so the build still 
 
 | Path | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\InventorMcp\<year>\addin.log` | Add-in lifecycle and handler failures of that release |
-| `%LOCALAPPDATA%\InventorMcp\<year>\addin-startup.log` | Loader failures on 2025 and 2026, before `addin.log` exists |
-| `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` | Every snippet run through the execution tools, and each dialog the server clicked. An entry has the SHA-256 of its code, and the code in full only the first time in the file. `addin.log` and this log start a new file at 10 MB (`executed-code.1.log` is the newest full file). |
-| `%LOCALAPPDATA%\InventorMcp\server-<date>.log` | MCP server activity, one file for each server process. Each tool call has a line with the release it used, and if the result was an error. |
-| `%LOCALAPPDATA%\InventorMcp\addin.log`, `executed-code.log` | From before the folder for each release, or written before the release was known |
-| `%APPDATA%\Claude\logs\mcp-server-autodesk-inventor.log` | Claude Desktop: a server that failed to start |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\addin.log` | Add-in lifecycle and handler failures of that release |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\addin-startup.log` | Loader failures on 2025 and 2026, before `addin.log` exists |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\executed-code.log` | Every snippet run through the execution tools, and each dialog the server clicked. An entry has the SHA-256 of its code, and the code in full only the first time in the file. `addin.log` and this log start a new file at 10 MB (`executed-code.1.log` is the newest full file). |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\server-<date>.log` | MCP server activity, one file for each server process. Each tool call has a line with the release it used, and if the result was an error. |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\addin.log`, `executed-code.log` | From before the folder for each release, or written before the release was known |
+| `%APPDATA%\Claude\logs\mcp-server-tylerwarner-inventor-mcp.log` | Claude Desktop: a server that failed to start |
 
 ## Driving the server by hand
 

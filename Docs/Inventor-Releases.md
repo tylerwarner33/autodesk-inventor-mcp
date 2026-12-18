@@ -9,7 +9,7 @@ Inventor closed, the server still starts and lists its tools, and each tool retu
 
 ```
 No Inventor session is hosting the MCP bridge. Ask the user whether to start Inventor, then call inventor_start.
-If Inventor is already open, make sure the Inventor MCP Bridge add-in is loaded.
+If Inventor is already open, make sure the TylerWarner Inventor MCP Bridge add-in is loaded.
 ```
 
 <details>

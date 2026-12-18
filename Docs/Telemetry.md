@@ -14,7 +14,7 @@ measurements in `Docs/Research/OpenTelemetry-Findings.md`.
 | --- | --- | --- |
 | None | Nothing | No |
 | An OTLP viewer, ex. the Aspire dashboard | A live look at traces and metrics | Often in memory only |
-| The stack in `Tools/Telemetry` (Collector, Prometheus, Tempo, Grafana) | The "Inventor MCP" dashboard, and a trace for each call | 90 days, on disk |
+| The stack in `Tools/Telemetry` (Collector, Prometheus, Tempo, Grafana) | The "TylerWarner Inventor MCP" dashboard, and a trace for each call | 90 days, on disk |
 
 ```mermaid
 graph LR
@@ -97,7 +97,7 @@ The server sends only to the endpoint that you set. Each program of the stack li
 ## Install the programs
 
 Step A runs the programs by hand. Download each one into its own folder under
-`%LOCALAPPDATA%\InventorMcp\Telemetry\programs`, and compare each file with the published checksum. Extract a
+`%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry\programs`, and compare each file with the published checksum. Extract a
 `.tar.gz` with `tar -xzf <file> -C <folder>`. No program needs administrator rights or runs as a service.
 
 | Program | Version tested | Download | Executable |
@@ -127,7 +127,7 @@ Then set `OTEL_EXPORTER_OTLP_ENDPOINT` to `http://127.0.0.1:4317` in the client 
 To change a port, change it in `powershell/otel-collector.yaml`, `powershell/tempo.yaml` or `Start-TelemetryStack.ps1`,
 and in the files that send to it.
 
-| Data | Folder, under `%LOCALAPPDATA%\InventorMcp\Telemetry\` | Kept |
+| Data | Folder, under `%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry\` | Kept |
 | --- | --- | --- |
 | Prometheus | `prometheus` | 90 days |
 | Tempo | `tempo` | 90 days |
@@ -185,8 +185,11 @@ Stop the stack, then delete the folders in the table of Step A. For Step B, run 
 
 ## Read the dashboard
 
-Grafana loads "Inventor MCP" from `Tools/Telemetry/grafana/dashboards/inventor-mcp.json`. The time range at the top
+Grafana loads "TylerWarner Inventor MCP" from `Tools/Telemetry/grafana/dashboards/inventor-mcp.json`. The time range at the top
 sets the range of each count.
+
+The service name is `TylerWarner.InventorMcp.Server` from version 4.0.0. Data from an earlier version has the service
+name `InventorMcp.Server`, and the dashboard does not show it.
 
 | Row | Panel | How to read it |
 | --- | --- | --- |

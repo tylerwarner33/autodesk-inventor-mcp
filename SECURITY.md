@@ -23,7 +23,7 @@ limits that the project keeps:
 - **Only the same Windows user can connect.** The named pipe of the add-in admits only the user that runs Inventor.
 	The server checks the session, the executable path and the owner of the process that hosts the pipe before it sends
 	a request.
-- **Each snippet is recorded.** The add-in writes each snippet to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log`
+- **Each snippet is recorded.** The add-in writes each snippet to `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\executed-code.log`
 	before it runs, with the client that sent it.
 - **Unsaved work is guarded.** A snippet does not run on a document with unsaved changes that a person made, until
 	the user allows it in a separate question. The model cannot skip that question while the client can ask. The add-in
