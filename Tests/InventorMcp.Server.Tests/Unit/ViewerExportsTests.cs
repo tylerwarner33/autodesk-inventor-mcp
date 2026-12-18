@@ -128,6 +128,64 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	[Fact]
+	public void AnExportFromAModelWithUnsavedChangesIsNeverUnchanged()
+	{
+		string assembly = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.iam");
+		string exportId = WriteExport(assembly, files: [assembly], fromUnsavedModel: true);
+
+		Assert.NotNull(ViewerExports.FindModel(exportId));
+		Assert.Null(ViewerExports.FindUnchanged(assembly));
+		Assert.DoesNotContain("unsaved.txt", ViewerExports.FindModel(exportId)!.Files.Select(static file => file.Path));
+
+		// A later export from a saved model is reused again.
+		_ = WriteExport(assembly, files: [assembly]);
+		Assert.NotNull(ViewerExports.FindUnchanged(assembly));
+	}
+
+	[Fact]
+	public void EachExportOfTheSameModelGetsItsOwnWorkFolder()
+	{
+		string exportId = ViewerExports.ExportIdFor(@"C:\Models\Grid.iam");
+		string first = ViewerExports.NewWorkFolder(exportId);
+		string second = ViewerExports.NewWorkFolder(exportId);
+		_ = Directory.CreateDirectory(Path.Combine(first, "output", "1"));
+
+		Assert.NotEqual(first, second);
+		Assert.False(Directory.Exists(second));
+		Assert.Null(ViewerExports.Replace(exportId, second, []));
+		Assert.True(Directory.Exists(first));
+	}
+
+	[Fact]
+	public void TwoExportsOfTheSameModelAtTheSameTimeBothFinish()
+	{
+		const string documentName = @"C:\Models\Grid.iam";
+		string exportId = ViewerExports.ExportIdFor(documentName);
+		string first = WriteWorkFolder(exportId, [1, 2, 3]);
+		string second = WriteWorkFolder(exportId, [4, 5, 6, 7]);
+
+		Assert.NotNull(ViewerExports.Replace(exportId, first, []));
+		Assert.NotNull(ViewerExports.Replace(exportId, second, []));
+		Assert.Equal(4, ViewerExports.FindModel(exportId)!.Files.Single(static file => file.Path == "0.pf").Bytes);
+		Assert.Equal([exportId], Directory.EnumerateDirectories(_root).Select(Path.GetFileName));
+	}
+
+	[Fact]
+	public void AnEarlierExportThatIsInUseStaysAndTheReplaceFailsWithAnIoException()
+	{
+		string exportId = WriteExport(@"C:\Models\Grid.iam");
+		string workFolder = WriteWorkFolder(exportId, [9, 9]);
+
+		using (new FileStream(Path.Combine(_root, exportId, "0.pf"), FileMode.Open, FileAccess.Read, FileShare.Read))
+		{
+			_ = Assert.ThrowsAny<IOException>(() => ViewerExports.Replace(exportId, workFolder, []));
+		}
+
+		Assert.Equal(3, ViewerExports.FindModel(exportId)!.Files.Single(static file => file.Path == "0.pf").Bytes);
+		Assert.False(Directory.Exists(workFolder));
+	}
+
+	[Fact]
 	public async Task TheFileToolRefusesTheListOfFiles()
 	{
 		string exportId = WriteExport(files: [@"C:\Models\Grid.iam"]);
@@ -146,6 +204,8 @@ public sealed class ViewerExportsTests : IDisposable
 		Directory.SetLastWriteTimeUtc(Path.Combine(_root, oldExport), old);
 		string work = Directory.CreateDirectory(Path.Combine(_root, ViewerExports.ExportIdFor("stopped") + ".new")).FullName;
 		Directory.SetLastWriteTimeUtc(work, old);
+		string uniqueWork = Directory.CreateDirectory(ViewerExports.NewWorkFolder(ViewerExports.ExportIdFor("stopped"))).FullName;
+		Directory.SetLastWriteTimeUtc(uniqueWork, old);
 		string other = Directory.CreateDirectory(Path.Combine(_root, "not-an-export")).FullName;
 		Directory.SetLastWriteTimeUtc(other, old);
 
@@ -153,6 +213,7 @@ public sealed class ViewerExportsTests : IDisposable
 
 		Assert.False(Directory.Exists(Path.Combine(_root, oldExport)));
 		Assert.False(Directory.Exists(work));
+		Assert.False(Directory.Exists(uniqueWork));
 		Assert.True(Directory.Exists(Path.Combine(_root, recent)));
 		Assert.True(Directory.Exists(other));
 	}
@@ -209,12 +270,23 @@ public sealed class ViewerExportsTests : IDisposable
 	}
 
 	/// <summary>
-	/// 	Writes an export as the export tool does: the layout of the SVF translator in a work folder (the model in
-	/// 	<c>output\1</c>, and files that the viewer does not read), then <see cref="ViewerExports.Replace"/>.
+	/// 	Writes an export as the export tool does: a work folder, then <see cref="ViewerExports.Replace"/>.
 	/// </summary>
-	private static string WriteExport(string? documentName = null, byte[]? pf = null, string[]? files = null)
+	private static string WriteExport(string? documentName = null, byte[]? pf = null, string[]? files = null, bool fromUnsavedModel = false)
 	{
 		string exportId = ViewerExports.ExportIdFor(documentName ?? Guid.NewGuid().ToString("N"));
+		string folder = WriteWorkFolder(exportId, pf);
+		Assert.NotNull(ViewerExports.Replace(exportId, folder, files ?? [], fromUnsavedModel));
+
+		return exportId;
+	}
+
+	/// <summary>
+	/// 	Writes the layout of the SVF translator in a new work folder: the model in <c>output\1</c>, and files that the
+	/// 	viewer does not read.
+	/// </summary>
+	private static string WriteWorkFolder(string exportId, byte[]? pf)
+	{
 		string folder = ViewerExports.NewWorkFolder(exportId);
 		string model = Directory.CreateDirectory(Path.Combine(folder, "output", "1")).FullName;
 
@@ -225,8 +297,7 @@ public sealed class ViewerExportsTests : IDisposable
 		File.WriteAllText(Path.Combine(model, "objects_ids.json.gz"), "ids");
 		File.WriteAllText(Path.Combine(model, "properties.db"), "db");
 		File.WriteAllText(Path.Combine(model, "lmv.log"), "");
-		Assert.NotNull(ViewerExports.Replace(exportId, folder, files ?? []));
 
-		return exportId;
+		return folder;
 	}
 }

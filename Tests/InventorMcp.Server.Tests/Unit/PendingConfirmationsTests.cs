@@ -33,25 +33,25 @@ public sealed class PendingConfirmationsTests : IDisposable
 	{
 		PendingConfirmations confirmations = new(_folder, _time);
 
-		string token = confirmations.Add("inventor_close_documents", _arguments, releaseYear: 2027, processId: 4242);
+		PendingToken pending = confirmations.Add("inventor_close_documents", _arguments, releaseYear: 2027, processId: 4242);
 
-		PendingCall call = Assert.IsType<PendingCall>(confirmations.Take(token));
+		PendingCall call = Assert.IsType<PendingCall>(confirmations.Take(pending.Token, pending.Digest));
 
 		Assert.Equal("inventor_close_documents", call.Tool);
 		Assert.Equal(@"C:\Work", call.Arguments["under"].GetString());
 		Assert.True(call.Arguments["allowUnsavedChanges"].GetBoolean());
 		Assert.Equal(2027, call.ReleaseYear);
 		Assert.Equal(4242, call.ProcessId);
-		Assert.Null(confirmations.Take(token));
+		Assert.Null(confirmations.Take(pending.Token, pending.Digest));
 	}
 
 	[Fact]
 	public void AnotherProcessSeesTheToken()
 	{
 		// Claude Desktop sends the write call to one server process and the answer of the panel to another.
-		string token = new PendingConfirmations(_folder, _time).Add("inventor_stop", null, releaseYear: null, processId: null);
+		PendingToken pending = new PendingConfirmations(_folder, _time).Add("inventor_stop", null, releaseYear: null, processId: null);
 
-		PendingCall call = Assert.IsType<PendingCall>(new PendingConfirmations(_folder, _time).Take(token));
+		PendingCall call = Assert.IsType<PendingCall>(new PendingConfirmations(_folder, _time).Take(pending.Token, pending.Digest));
 
 		Assert.Equal("inventor_stop", call.Tool);
 		Assert.Empty(call.Arguments);
@@ -63,10 +63,10 @@ public sealed class PendingConfirmationsTests : IDisposable
 	{
 		PendingConfirmations confirmations = new(_folder, _time);
 
-		string token = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
+		PendingToken pending = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
 		_time.Advance(PendingConfirmations.Lifetime + TimeSpan.FromSeconds(1));
 
-		Assert.Null(confirmations.Take(token));
+		Assert.Null(confirmations.Take(pending.Token, pending.Digest));
 		Assert.Empty(Directory.EnumerateFiles(_folder));
 	}
 
@@ -79,9 +79,78 @@ public sealed class PendingConfirmationsTests : IDisposable
 	public void TokenThatIsNotAPendingCallIsRefused(string? token)
 	{
 		PendingConfirmations confirmations = new(_folder, _time);
-		_ = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
+		PendingToken pending = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
 
-		Assert.Null(confirmations.Take(token));
+		Assert.Null(confirmations.Take(token, pending.Digest));
 		_ = Assert.Single(Directory.EnumerateFiles(_folder));
+	}
+
+	[Fact]
+	public void FileNameDoesNotHoldTheToken()
+	{
+		// A program that lists the folder must not learn a token, so it cannot answer for the user.
+		PendingToken pending = new PendingConfirmations(_folder, _time).Add("inventor_stop", null, releaseYear: null, processId: null);
+
+		string file = Assert.Single(Directory.EnumerateFiles(_folder));
+
+		Assert.DoesNotContain(pending.Token, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase);
+		Assert.DoesNotContain(pending.Token, File.ReadAllText(file), StringComparison.OrdinalIgnoreCase);
+	}
+
+	[Fact]
+	public void CallThatChangedOnDiskDoesNotRun()
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		PendingToken pending = confirmations.Add("inventor_set_parameter", _arguments, releaseYear: null, processId: null);
+		string file = Assert.Single(Directory.EnumerateFiles(_folder));
+
+		// Another program puts a different tool in the file after the panel showed the call.
+		File.WriteAllText(file, File.ReadAllText(file).Replace("inventor_set_parameter", "inventor_eval_csharp", StringComparison.Ordinal));
+
+		Assert.Null(confirmations.Take(pending.Token, pending.Digest));
+		Assert.Empty(Directory.EnumerateFiles(_folder));
+	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData("")]
+	[InlineData("0000000000000000000000000000000000000000000000000000000000000000")]
+	public void WrongDigestIsRefusedAndUsesTheToken(string? digest)
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		PendingToken pending = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
+
+		Assert.Null(confirmations.Take(pending.Token, digest));
+		Assert.Null(confirmations.Take(pending.Token, pending.Digest));
+	}
+
+	[Fact]
+	public void GrantOfTheOtherProcessCounts()
+	{
+		// The process of the model stores the call. The process of the panel gets "Always allow".
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = model.Add("inventor_set_parameter", null, releaseYear: null, processId: null);
+
+		Assert.NotNull(panel.Take(pending.Token, pending.Digest));
+		panel.Grant(pending.Token);
+
+		Assert.False(model.HasGrant("inventor_eval_csharp", PendingConfirmations.WriteKind));
+		Assert.True(model.HasGrant("inventor_set_parameter", PendingConfirmations.WriteKind));
+		Assert.False(model.HasGrant("inventor_set_parameter", PendingConfirmations.WriteKind));
+	}
+
+	[Fact]
+	public void GrantWithoutTheTokenDoesNotCount()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		_ = model.Add("inventor_set_parameter", null, releaseYear: null, processId: null);
+		string pending = Path.GetFileNameWithoutExtension(Assert.Single(Directory.EnumerateFiles(_folder)));
+
+		// A program that writes files as the user knows the file name, but not the token.
+		File.WriteAllText(Path.Combine(_folder, pending + ".grant"), pending);
+		new PendingConfirmations(_folder, _time).Grant(Guid.NewGuid().ToString("D"));
+
+		Assert.False(model.HasGrant("inventor_set_parameter", PendingConfirmations.WriteKind));
 	}
 }

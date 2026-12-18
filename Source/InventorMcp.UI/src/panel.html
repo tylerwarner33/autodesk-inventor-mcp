@@ -22,6 +22,7 @@
 	<div id="confirm" hidden>
 		<div class="question" id="question-write">The model wants to call <code id="tool"></code><span id="tool-title"></span>. Allow this call?</div>
 		<div class="question" id="question-unsaved" hidden><strong id="document"></strong> has unsaved changes that you made in Inventor, not the model. If <code id="unsaved-tool"></code> damages them, they cannot be recovered. Save the document to keep them safe. Allow the call to change it anyway?</div>
+		<div class="warning" id="discards-unsaved" hidden><div class="warning-text"><strong>Unsaved changes are lost.</strong> This call closes documents with <code>allowUnsavedChanges</code>. The unsaved changes of each document that it closes cannot be recovered.</div></div>
 		<div class="label">Arguments from the model</div>
 		<pre id="arguments"></pre>
 		<button id="allow" class="primary" type="button" disabled>Allow</button><button id="always-allow" type="button" disabled hidden>Always Allow</button><button id="deny" type="button" disabled>Deny</button>

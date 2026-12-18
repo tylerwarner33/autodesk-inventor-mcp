@@ -80,6 +80,49 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		FileName);
 
 	/// <summary>
+	/// 	The path of the user's own settings file with a variable for the user's folder, for a text that the model or a log
+	/// 	can see. The full path holds the user name.
+	/// </summary>
+	public static string LocalFileDisplayPath => Path.Combine("%LOCALAPPDATA%", "InventorMcp", FileName);
+
+	/// <summary>
+	/// 	The variables that version 3.0.0 removed, and what replaces each one.
+	/// </summary>
+	private static readonly (string Name, string Replacement)[] _removedVariables =
+	[
+		("INVENTORMCP_CONFIRM_RISKY_CALLS", $"{ConfirmVariable} or \"confirmWriteTools\" in {FileName}"),
+		("INVENTORMCP_AUTOCLOSE_DIALOGS", "the dialog rules in DialogSettings.json (see Docs/Dialog-Settings.md)"),
+		("INVENTORMCP_ACCEPT_MIGRATION_DIALOG", "the dialog rules in DialogSettings.json (see Docs/Dialog-Settings.md)"),
+		("INVENTOR_MCP_RELEASES", "INVENTORMCP_RELEASE")
+	];
+
+	/// <summary>
+	/// 	Puts variables in place of the user's folders in a text, so the text holds no user name.
+	/// </summary>
+	/// <param name="text">
+	/// 	The text, ex. the message of an exception.
+	/// </param>
+	/// <returns>
+	/// 	The text with <c>%LOCALAPPDATA%</c> and <c>%USERPROFILE%</c>.
+	/// </returns>
+	public static string WithoutUserPath(string text)
+	{
+		foreach ((Environment.SpecialFolder folder, string variable) in new[]
+		{
+			(Environment.SpecialFolder.LocalApplicationData, "%LOCALAPPDATA%"),
+			(Environment.SpecialFolder.UserProfile, "%USERPROFILE%")
+		})
+		{
+			string path = Environment.GetFolderPath(folder);
+
+			if (path.Length > 0)
+				text = text.Replace(path, variable, StringComparison.OrdinalIgnoreCase);
+		}
+
+		return text;
+	}
+
+	/// <summary>
 	/// 	The settings problems that the user must fix, one sentence each. Empty when all is correct.
 	/// </summary>
 	/// <remarks>
@@ -185,9 +228,9 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		bool defaultAlwaysAllowUnsavedChanges = values.AlwaysAllowUnsavedChanges;
 
 		if (localReadError is not null)
-			problems.Add($"{LocalFilePath} could not be read: {localReadError}");
+			problems.Add($"{LocalFileDisplayPath} could not be read: {WithoutUserPath(localReadError)}");
 		else if (localText is not null)
-			_ = ApplyFile(localText, LocalFilePath, values, problems);
+			_ = ApplyFile(localText, LocalFileDisplayPath, values, problems);
 
 		bool localFileProblem = problems.Count > 0;
 
@@ -346,9 +389,22 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		if (string.IsNullOrEmpty(tools) is false)
 		{
 			if (IsAllTools(tools) || IsReadOnly(tools))
+			{
 				values.ToolsAreReadOnly = IsReadOnly(tools);
+			}
 			else
-				problems.Add($"{ToolsVariable} is '{tools}'. The values are \"{AllTools}\" and \"{ReadOnly}\".");
+			{
+				// The user meant to set the tools and the server cannot know which, so it offers the smaller set.
+				values.ToolsAreReadOnly = true;
+				problems.Add($"{ToolsVariable} is '{tools}'. The values are \"{AllTools}\" and \"{ReadOnly}\". The server offers only the read-only tools until you fix it.");
+			}
+		}
+
+		// A removed variable that is still set did something before, and now does nothing. The user must know.
+		foreach ((string name, string replacement) in _removedVariables)
+		{
+			if (string.IsNullOrWhiteSpace(variable(name)) is false)
+				problems.Add($"{name} was removed in version 3.0.0 and has no effect now. Use {replacement}, and remove {name} from the client entry.");
 		}
 
 		string? confirm = variable(ConfirmVariable)?.Trim();
@@ -410,7 +466,9 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 				values.ToolsAreReadOnly = IsReadOnly(entry.Value.GetString());
 				break;
 			case ToolsKey:
-				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{ToolsKey}\". The values are \"{AllTools}\" and \"{ReadOnly}\".");
+				// The user meant to set the tools and the server cannot know which, so it offers the smaller set.
+				values.ToolsAreReadOnly = true;
+				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{ToolsKey}\". The values are \"{AllTools}\" and \"{ReadOnly}\". The server offers only the read-only tools until you fix it.");
 				break;
 			case ConfirmKey when entry.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
 				values.Asks = entry.Value.GetBoolean();

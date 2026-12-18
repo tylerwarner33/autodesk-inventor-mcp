@@ -60,8 +60,11 @@ panels (ex. Claude Desktop). A client that shows no panel does not list the tool
 	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
 2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
 	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
-	comes from the document name, so a new export of a model replaces the earlier one.
-3. The panel loads the viewer from the Autodesk CDN, and reads each model file that the viewer asks for with
+	comes from the document name, so a new export of a model replaces the earlier one. An export of a document with
+	unsaved changes is never used again, because those changes can be gone at the next Load.
+3. The panel loads the viewer from the Autodesk CDN, and checks the script and the style sheet against pinned SHA-384
+	hashes (Subresource Integrity) in `src/aps.ts`. A new viewer version needs new hashes. The check does not cover
+	`lmvworker.min.js`, which the viewer script loads from the same CDN. The panel then reads each model file that the viewer asks for with
 	`inventor_view_file`. The model files do not go to Autodesk or to the model, and the server opens no port.
 
 `inventor_view_export` and `inventor_view_file` are tools that only the panel can call, like `inventor_confirm`. The file
@@ -136,7 +139,7 @@ wins, so a user can make a locked install stricter, never less strict.
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
 | 2. Your own file | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
 | 3. Variables | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` in the `env` of the MCP entry | You, for one client entry |
-| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\InventorMcp` or `HKCU\SOFTWARE\Policies\InventorMcp` | An IT department. A standard user cannot write these keys. |
+| 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\InventorMcp` or `HKCU\SOFTWARE\Policies\InventorMcp` | An IT department. Only `HKLM` is a lock: a standard user cannot write it. A user can delete a value in `HKCU` until Group Policy writes it again. A value in either key can only make the settings stricter. |
 
 Your own file has the same keys as the shared default, and comments are allowed:
 
@@ -152,8 +155,11 @@ A change of a file or a variable has an effect after you restart the server (in 
 ### A settings problem
 
 A wrong value in your file or in a variable (a value that is not known, a key that is not a setting, a file that is not
-valid JSON) does not give a model more tools. The server ignores the wrong value, keeps `tools` from the layer below, and
-asks before each write until you fix it. The server tells you:
+valid JSON) does not give a model more tools. The server ignores the wrong value and asks before each write until you
+fix it. A wrong value of `tools` (ex. `readonly`) selects `read-only`, because the server cannot know which set you
+meant. Each other wrong value keeps `tools` from the layer below. A variable that version 3.0.0 removed (ex.
+`INVENTORMCP_AUTOCLOSE_DIALOGS`) and that is still set is a settings problem too, because it now has no effect. The
+server tells you:
 
 - In Claude Desktop chat, each panel shows a banner with the problem, the file and the line. An **Open File** button
   opens your `ToolSettings.json`. While a problem exists, the read tools show the banner too.
@@ -167,16 +173,30 @@ A wrong policy value selects `read-only` and asks before each write. Only the IT
 
 | Client | How |
 | --- | --- |
-| Claude Code | A question in the terminal, with the tool, and the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". When Always Allow is possible, the form has the field "Allow this call?" with the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". Select one, then Accept. When it is not possible, the form has no field: Accept allows the call, and Decline denies it. |
-| Claude Desktop chat | A panel under the tool call, with the tool, its arguments, and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. Tell Claude to continue after it ran. |
+| Claude Code | A question in the terminal, with the tool, and all the arguments from the model as JSON on one line after the label "Arguments from the model (not checked by the server)". When Always Allow is possible, the form has the field "Allow this call?" with the words of the Claude Code permission prompt: "Yes", "Yes, and don't ask again for <tool>", and "No". Select one, then Accept. When it is not possible, the form has no field: Accept allows the call, and Decline denies it. |
+| Claude Desktop chat | A panel under the tool call, with the tool, all its arguments, and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. Tell Claude to continue after it ran. |
 | A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
+
+You see all of the arguments that run. A call with arguments longer than 32,000 characters does not run, with
+`arguments-too-long-to-confirm`, because you could not read them all. The arguments show each invisible character, and
+each character that changes the order of text on the screen (ex. a right-to-left override), as `\uXXXX`, so the text
+that you read is the text that runs. The panel sends back a digest of the call that it showed, and the server runs the
+call only when it is the same. A question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved
+changes are lost.
 
 ### Always Allow
 
 Always Allow in the panel, or "Yes, and don't ask again for <tool>" in Claude Code, allows this call and adds the tool to
 `alwaysAllowTools` in your own `ToolSettings.json`. The server makes the file when it does not exist, and keeps your
 comments and other keys. After that, the tool runs with no question, in each client. To be asked again, remove the name
-from the list. The change has an effect at the next call, with no restart.
+from the list. A removal has an effect at the next call, with no restart.
+
+A snippet that you allowed runs as you, so it can also write your file. So the server trusts only the entries that the
+file had when the server started, and the entries that your answer added while it runs. An entry that another program
+adds (ex. a snippet, a script of the model, or an editor) has an effect only after you restart the client, which keeps a
+person in the loop. Until then, the tool asks, and you can answer Always Allow. In Claude Desktop, the process of the
+panel leaves a grant with the token of the call, which only the server and the panel know, so the process of the model
+trusts your answer.
 
 Always Allow is not offered, and the list has no effect:
 
@@ -207,8 +227,9 @@ sends to these three tools. A client that can neither ask nor show a panel gets 
 model may pass `allowUnsavedChanges` after you agree in the chat. With `confirmWriteTools` set to `false`, nothing asks,
 and the flag of the model applies.
 
-Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
-call writes the file.
+Only your answer adds a trusted entry while the server runs. `inventor_confirm` is a tool that only the panel can call,
+and no tool of the server writes the file for a model. A snippet that you allowed can still write it (see "Always
+Allow"), and its change waits for the next start. Check the list after a session that ran code you did not read.
 
 The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
 two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for

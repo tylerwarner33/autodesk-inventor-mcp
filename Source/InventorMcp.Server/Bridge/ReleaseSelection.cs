@@ -81,6 +81,7 @@ internal sealed class ReleaseSelection
 	private readonly Func<int, bool> _isAddInDeployed;
 	private int? _chosen;
 	private int? _chosenProcess;
+	private List<int>? _lastListed;
 
 	/// <summary>
 	/// 	Creates the selection.
@@ -185,7 +186,18 @@ internal sealed class ReleaseSelection
 	/// <returns>
 	/// 	The releases, in the order of the variable.
 	/// </returns>
-	private List<int> ListedReleases() => [.. (EnvironmentReleases ?? []).Where(_isAddInDeployed)];
+	private List<int> ListedReleases()
+	{
+		List<int> listed = [.. (EnvironmentReleases ?? []).Where(_isAddInDeployed)];
+
+		// An add-in that is deployed or removed while the server runs can change Chosen, so a connection becomes stale.
+		if (_lastListed is not null && listed.SequenceEqual(_lastListed) is false)
+			Generation++;
+
+		_lastListed = listed;
+
+		return listed;
+	}
 
 	/// <summary>
 	/// 	Sets the release of this session, or clears it. A change also clears the chosen process.

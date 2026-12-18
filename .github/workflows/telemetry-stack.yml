@@ -10,6 +10,8 @@ on:
       - Tools/Telemetry/**
       - Source/InventorMcp.Server/Telemetry/**
       - Source/InventorMcp.Server/Program.cs
+      - Source/InventorMcp.Server/InventorMcp.Server.csproj
+      - Source/InventorMcp.UI/**
       - Directory.Packages.props
       - global.json
       - .github/workflows/telemetry-stack.yml

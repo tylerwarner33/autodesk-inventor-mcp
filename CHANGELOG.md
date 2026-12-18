@@ -6,6 +6,32 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [3.0.1] - 2026-12-18
+
+### Changed
+- A wrong value of `tools` in your own `ToolSettings.json` or in `INVENTORMCP_TOOLS` (ex. `readonly`) selects the read-only tools, as before version 3.0.0. In 3.0.0 it kept all the tools.
+- A variable that version 3.0.0 removed (`INVENTORMCP_CONFIRM_RISKY_CALLS`, `INVENTORMCP_AUTOCLOSE_DIALOGS`, `INVENTORMCP_ACCEPT_MIGRATION_DIALOG`, `INVENTOR_MCP_RELEASES`) and that is still set is now a settings problem, with the name that replaces it. Before, it had no effect and no notice.
+- `inventor_update` asks before it runs, like the other write tools, because a rebuild can change a document.
+- The question for `inventor_close_documents` with `allowUnsavedChanges` says that the unsaved changes are lost.
+- The server build needs Node.js 22.12 or later, and stops with a clear message when it is missing or older. The Setup guide lists it.
+
+### Fixed
+- `inventor_start` with no release starts only a release that `INVENTORMCP_RELEASE` lists. Before, it could start another deployed release.
+- The guard for your unsaved changes:
+	- A tool call to a document with your unsaved changes and no record of them no longer removes the guard.
+	- A save or a close that is canceled or fails keeps the record of your changes.
+	- Your edit while a call waits for an iLogic dialog, a form or a pick counts as your change, not as the call's.
+- The model viewer: a Load no longer shows an earlier export of changes that you discarded, two Loads of one model at the same time both work, and a failed Load can be tried again.
+
+### Security
+- The question and the panel show all the arguments of a call. Before, they cut them at 2,000 or 4,000 characters, and the rest ran unseen. A call with more than 32,000 characters of arguments does not run.
+- The arguments show each invisible character, and each character that changes the order of text on the screen, as `\uXXXX`.
+- An entry in `alwaysAllowTools` or `alwaysAllowUnsavedChanges` that a snippet or another program writes while the server runs has an effect only after the next start. Only your answer adds a trusted entry at once.
+- The panel binds your answer to the call that it showed, and a pending call file no longer has the token in its name.
+- A panel can no longer call a write tool. The model viewer checks the Autodesk viewer script and style sheet with Subresource Integrity.
+- The settings problems that go to the model name `%LOCALAPPDATA%` in place of the folder with your user name.
+- The panel build runs `npm ci` with no install scripts. Dependabot updates the npm packages of the panel.
+
 ## [3.0.0] - 2026-12-17
 
 ### Breaking

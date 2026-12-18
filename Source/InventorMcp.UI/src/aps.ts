@@ -11,6 +11,12 @@ export const ViewerVersion = "7.133.0";
 
 const ViewerBase = `https://developer.api.autodesk.com/modelderivative/v2/viewers/${ViewerVersion}/`;
 
+// Subresource Integrity (SRI) hashes of the decoded bytes of the two files of ViewerVersion. A change of ViewerVersion
+// needs new hashes, or the browser refuses both files. The viewer script loads its worker script (lmvworker.min.js)
+// from the same CDN, and SRI does not cover that script.
+const ScriptIntegrity = "sha384-sjoT5PclAJ3tSC+f44sQxDW5cy9L77x0uzBUA3HCVf1J3LdyB7ixEHc2+xrqJG/U";
+const StyleIntegrity = "sha384-6ms5MIc7NsuCG+eEWK9u5ENIOQkGO6ldxxiAUps8obrC7Fl99MN6rVCUT8AFWoli";
+
 /** The protocol of the model URLs. */
 const Protocol = "inventor";
 
@@ -26,6 +32,7 @@ interface ViewingService {
 /** The members of a viewer that the page uses. */
 export interface GuiViewer {
 	start(): number;
+	finish(): void;
 	loadModel(url: string, options: object, onSuccess: () => void, onError: (code: number, message: string) => void): void;
 	addEventListener(type: string, listener: () => void): void;
 	setTheme(theme: string): void;
@@ -57,10 +64,14 @@ export function loadViewer(): Promise<Viewing> {
 		const style = document.createElement("link");
 		style.rel = "stylesheet";
 		style.href = `${ViewerBase}style-v8.min.css`;
+		style.integrity = StyleIntegrity;
+		style.crossOrigin = "anonymous";
 		document.head.appendChild(style);
 
 		const script = document.createElement("script");
 		script.src = `${ViewerBase}viewer3D-v8.min.js`;
+		script.integrity = ScriptIntegrity;
+		script.crossOrigin = "anonymous";
 		script.onload = () => {
 			const viewing = window.Autodesk?.Viewing;
 
@@ -82,18 +93,30 @@ export function modelUrl(entry: string): string {
 	return ModelBase + entry;
 }
 
+/** The state of the connection, which lives as long as the page: the port and the Worker wrapper are made once. */
+let reader: ReadFile | null = null;
+let files = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+let connected = false;
+
 /**
  * Gives the viewer its files through readFile: the viewer sends each request for an inventor:// URL to a MessagePort,
- * and the page answers with the bytes. Call it once, before the viewer starts.
+ * and the page answers with the bytes. Call it before the viewer starts. A second call (ex. after a failed start)
+ * only replaces readFile, so the page registers one port and wraps Worker once.
  */
 export function connectFiles(viewing: Viewing, readFile: ReadFile): void {
+	reader = readFile;
+	files = new Map();
+
+	if (connected) {
+		return;
+	}
+
 	const service = viewing.Private?.ViewingService;
 
 	if (typeof service?.registerProtocolPort !== "function" || typeof service.forwardProtocolHandlerToWorker !== "function") {
 		throw new Error(`Autodesk Viewer ${ViewerVersion} has no protocol port, so it cannot read files from the server.`);
 	}
 
-	const files = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 	const channel = new MessageChannel();
 
 	channel.port1.onmessage = (event: MessageEvent<{ url?: unknown }>) => {
@@ -102,11 +125,16 @@ export function connectFiles(viewing: Viewing, readFile: ReadFile): void {
 
 		// Two workers can ask for the same file (ex. the geometry and the properties both read 0.pf), so each file is
 		// read once. Each answer transfers its own copy, because a transfer empties the buffer.
-		let file = files.get(path);
+		const cache = files;
+		let file = cache.get(path);
 
 		if (file === undefined) {
-			file = path === "" ? Promise.reject(new Error(`The viewer asked for '${url}', which is not a model file.`)) : readFile(path).then(inflate(path));
-			files.set(path, file);
+			const read = reader;
+			file = path === "" || read === null ? Promise.reject(new Error(`The viewer asked for '${url}', which is not a model file.`)) : read(path).then(inflate(path));
+			cache.set(path, file);
+
+			// A failed read is not kept, so the next request for the file tries again.
+			file.catch(() => cache.delete(path));
 		}
 
 		file.then(
@@ -120,12 +148,13 @@ export function connectFiles(viewing: Viewing, readFile: ReadFile): void {
 
 	service.registerProtocolPort(`${Protocol}:`, channel.port2);
 	forwardPortToEveryWorker(service as ViewingService);
+	connected = true;
 }
 
 /**
  * The viewer gives the protocol port only to the workers that it makes for properties and 2D, not to the pool workers
  * that read the 3D geometry. So each worker that the page makes gets the port, through the viewer's own function,
- * which calls worker.doOperation.
+ * which calls worker.doOperation. Call it once: each call wraps Worker again.
  */
 function forwardPortToEveryWorker(service: ViewingService): void {
 	const NativeWorker = window.Worker;

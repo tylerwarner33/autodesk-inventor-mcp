@@ -31,9 +31,15 @@ internal static partial class ViewerExports
 	private const string FileList = "files.txt";
 
 	/// <summary>
+	/// 	The file of an export that marks it as made from a document with unsaved changes. Inventor exports from memory,
+	/// 	so the files on disk do not show those changes, and a later change check cannot trust such an export.
+	/// </summary>
+	private const string UnsavedMarker = "unsaved.txt";
+
+	/// <summary>
 	/// 	The files of an export that the viewer does not read, so the file tool does not send them.
 	/// </summary>
-	private static readonly HashSet<string> _notForViewer = new(["properties.db", "lmv.log", "bubble.json", FileList], StringComparer.OrdinalIgnoreCase);
+	private static readonly HashSet<string> _notForViewer = new(["properties.db", "lmv.log", "bubble.json", FileList, UnsavedMarker], StringComparer.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// 	The folder of all exports. Tests set another folder.
@@ -57,7 +63,8 @@ internal static partial class ViewerExports
 
 	/// <summary>
 	/// 	Finds the folder that the translator writes to. The export moves the model from it to the export folder only
-	/// 	when the translator succeeds, so a failed export keeps the earlier one.
+	/// 	when the translator succeeds, so a failed export keeps the earlier one. Each call gives a folder of its own, so
+	/// 	two exports of the same model at the same time do not share a folder.
 	/// </summary>
 	/// <param name="exportId">
 	/// 	The export ID from <see cref="ExportIdFor"/>.
@@ -65,15 +72,7 @@ internal static partial class ViewerExports
 	/// <returns>
 	/// 	The folder, which does not exist.
 	/// </returns>
-	public static string NewWorkFolder(string exportId)
-	{
-		string folder = Path.Combine(Root, exportId + ".new");
-
-		if (Directory.Exists(folder))
-			Directory.Delete(folder, recursive: true);
-
-		return folder;
-	}
+	public static string NewWorkFolder(string exportId) => Path.Combine(Root, $"{exportId}.{Guid.NewGuid():N}.new");
 
 	/// <summary>
 	/// 	Replaces the export of a model with the model in a work folder, keeps only the files that the viewer reads, and
@@ -88,10 +87,17 @@ internal static partial class ViewerExports
 	/// <param name="modelFiles">
 	/// 	The full paths of the document and of each file that it references.
 	/// </param>
+	/// <param name="fromUnsavedModel">
+	/// 	True when the document or a file that it references had unsaved changes at the export. A later export is never
+	/// 	reused from such an export.
+	/// </param>
 	/// <returns>
 	/// 	The model, or null when the translator wrote no SVF file.
 	/// </returns>
-	public static ViewerModel? Replace(string exportId, string workFolder, IReadOnlyList<string> modelFiles)
+	/// <exception cref="IOException">
+	/// 	The earlier export is in use, so it could not be replaced, also after a second try. The earlier export stays.
+	/// </exception>
+	public static ViewerModel? Replace(string exportId, string workFolder, IReadOnlyList<string> modelFiles, bool fromUnsavedModel = false)
 	{
 		try
 		{
@@ -105,10 +111,23 @@ internal static partial class ViewerExports
 
 			string folder = Path.Combine(Root, exportId);
 
-			if (Directory.Exists(folder))
-				Directory.Delete(folder, recursive: true);
+			try
+			{
+				MoveIntoPlace(Path.GetDirectoryName(svf)!, folder);
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				Thread.Sleep(200);
 
-			Directory.Move(Path.GetDirectoryName(svf)!, folder);
+				try
+				{
+					MoveIntoPlace(Path.GetDirectoryName(svf)!, folder);
+				}
+				catch (UnauthorizedAccessException second)
+				{
+					throw new IOException("The earlier export of the model is in use, so a new export cannot replace it.", second);
+				}
+			}
 
 			foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Where(static file => _notForViewer.Contains(Path.GetFileName(file))))
 				File.Delete(file);
@@ -117,7 +136,12 @@ internal static partial class ViewerExports
 
 			// The list is written after the SVF file, so its time is not the time of the export.
 			if (model is not null)
+			{
 				File.WriteAllLines(Path.Combine(folder, FileList), modelFiles);
+
+				if (fromUnsavedModel)
+					File.WriteAllText(Path.Combine(folder, UnsavedMarker), "The document had unsaved changes at the export.");
+			}
 
 			return model;
 		}
@@ -128,15 +152,53 @@ internal static partial class ViewerExports
 	}
 
 	/// <summary>
-	/// 	Deletes a work folder, after a failed export or after <see cref="Replace"/> moved the model out of it.
+	/// 	Deletes a work folder, after a failed export or after <see cref="Replace"/> moved the model out of it. A folder
+	/// 	that is in use stays, and <see cref="DeleteOld"/> deletes it later.
 	/// </summary>
 	/// <param name="workFolder">
 	/// 	The folder from <see cref="NewWorkFolder"/>.
 	/// </param>
 	public static void DeleteWorkFolder(string workFolder)
 	{
-		if (Directory.Exists(workFolder))
-			Directory.Delete(workFolder, recursive: true);
+		try
+		{
+			if (Directory.Exists(workFolder))
+				Directory.Delete(workFolder, recursive: true);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			// A later cleanup deletes the folder.
+		}
+	}
+
+	/// <summary>
+	/// 	Puts a model folder in the place of the earlier export. The earlier export moves to a folder that
+	/// 	<see cref="DeleteOld"/> cleans, and it moves back when the new model cannot move, so a failure keeps it.
+	/// </summary>
+	private static void MoveIntoPlace(string modelFolder, string folder)
+	{
+		string? displaced = null;
+
+		if (Directory.Exists(folder))
+		{
+			displaced = Path.Combine(Root, $"{Path.GetFileName(folder)}.{Guid.NewGuid():N}.new");
+			Directory.Move(folder, displaced);
+		}
+
+		try
+		{
+			Directory.Move(modelFolder, folder);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			if (displaced is not null && Directory.Exists(folder) is false)
+				Directory.Move(displaced, folder);
+
+			throw;
+		}
+
+		if (displaced is not null)
+			DeleteWorkFolder(displaced);
 	}
 
 	/// <summary>
@@ -147,7 +209,8 @@ internal static partial class ViewerExports
 	/// 	The full document name of the model.
 	/// </param>
 	/// <returns>
-	/// 	The model, or null when there is no export, it has no list of files, or a file changed or does not exist.
+	/// 	The model, or null when there is no export, it has no list of files, it came from a document with unsaved
+	/// 	changes, or a file changed or does not exist.
 	/// </returns>
 	public static ViewerModel? FindUnchanged(string documentName)
 	{
@@ -156,7 +219,7 @@ internal static partial class ViewerExports
 
 		string list = Path.Combine(model.Folder, FileList);
 
-		if (File.Exists(list) is false)
+		if (File.Exists(list) is false || File.Exists(Path.Combine(model.Folder, UnsavedMarker)))
 			return null;
 
 		string[] files = File.ReadAllLines(list);
@@ -265,7 +328,7 @@ internal static partial class ViewerExports
 	[GeneratedRegex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex ExportIdPattern();
 
-	[GeneratedRegex(@"^[0-9a-f]{32}(?:\.new)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+	[GeneratedRegex(@"^[0-9a-f]{32}(?:(?:\.[0-9a-f]{32})?\.new)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex FolderPattern();
 }
 

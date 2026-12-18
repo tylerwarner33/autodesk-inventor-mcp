@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO.Pipelines;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -199,10 +200,10 @@ public sealed class ToolPipelineTests
 	[InlineData("inventor_set_parameter", """{"name":"d0","expression":"10 mm"}""", true)]
 	[InlineData("inventor_eval_csharp", """{"code":"return 1;"}""", true)]
 	[InlineData("inventor_update", """{"allowUnsavedChanges":true}""", true)]
-	[InlineData("inventor_update", "{}", false)]
+	[InlineData("inventor_update", "{}", true)]
 	[InlineData("inventor_start", "{}", false)]
 	[InlineData("inventor_session", "{}", false)]
-	[InlineData("inventor_confirm", """{"token":"x","answer":"allow"}""", false)]
+	[InlineData("inventor_confirm", """{"token":"x","answer":"allow","digest":"y"}""", false)]
 	public async Task WriteCallsAreTheDestructiveToolsAndTheGuardRemoval(string tool, string arguments, bool write)
 	{
 		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
@@ -352,7 +353,7 @@ public sealed class ToolPipelineTests
 
 		CallToolResult result = await server.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = Guid.NewGuid().ToString(), ["answer"] = "allow" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = Guid.NewGuid().ToString(), ["answer"] = "allow", ["digest"] = "x" },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(result.IsError);
@@ -369,7 +370,8 @@ public sealed class ToolPipelineTests
 		McpClientTool onTool = (await on.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_close_documents");
 
 		Assert.Null(Visibility(offTool));
-		Assert.Equal("model,app", Visibility(onTool));
+		// Only the model calls a write tool. The panel calls inventor_confirm, never the write tool itself.
+		Assert.Equal("model", Visibility(onTool));
 	}
 
 	[Fact]
@@ -399,16 +401,23 @@ public sealed class ToolPipelineTests
 
 		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
 		string token = confirmation["token"]!.GetValue<string>();
+		string digest = confirmation["digest"]!.GetValue<string>();
 
-		// The model reads only the text, so the token must not be in it.
+		// The model reads only the text, so the token and the digest must not be in it.
 		Assert.DoesNotContain(token, Text(waiting), StringComparison.Ordinal);
+		Assert.DoesNotContain(digest, Text(waiting), StringComparison.Ordinal);
 		Assert.Equal("inventor_close_documents", confirmation["tool"]!.GetValue<string>());
+		Assert.False(confirmation["discardsUnsavedChanges"]!.GetValue<bool>());
 		Assert.Contains("C:\\\\Work", confirmation["arguments"]!.GetValue<string>(), StringComparison.Ordinal);
-		_ = Assert.Single(Directory.EnumerateFiles(server.ConfirmationFolder));
+
+		// The file name is the hash of the token, so a program that lists the folder does not learn a token.
+		string file = Assert.Single(Directory.EnumerateFiles(server.ConfirmationFolder));
+		Assert.DoesNotContain(token, Path.GetFileName(file), StringComparison.Ordinal);
+		Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token))), Path.GetFileName(file), StringComparison.Ordinal);
 
 		CallToolResult denied = await server.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "deny" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "deny", ["digest"] = digest },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.NotEqual(true, denied.IsError);
@@ -417,7 +426,7 @@ public sealed class ToolPipelineTests
 
 		CallToolResult again = await server.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "allow" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token, ["answer"] = "allow", ["digest"] = digest },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(again.IsError);
@@ -547,8 +556,9 @@ public sealed class ToolPipelineTests
 	{
 		int questions = 0;
 
+		// The entry is in the file at start, so this process trusts it.
 		await using ToolServer server = await ToolServer.StartAsync(
-			AlwaysAllowSettings,
+			AlwaysAllowSettings with { AlwaysAllowTools = ["inventor_close_documents"] },
 			(_, _) =>
 			{
 				questions++;
@@ -577,23 +587,73 @@ public sealed class ToolPipelineTests
 	[Fact]
 	public async Task AlwaysAllowInThePanelSavesTheToolForTheModelProcess()
 	{
-		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true);
+		// Two server processes of Claude Desktop: the one of the model, and the one of the panel. They share the folder of
+		// the pending calls and the settings file, and nothing else.
+		await using ToolServer model = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true);
+		await using ToolServer panel = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true, confirmationFolder: model.ConfirmationFolder, settingsFile: model.SettingsFile);
 		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["under"] = "C:\\Work" };
 
-		CallToolResult waiting = await server.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult waiting = await model.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
 		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
 		Assert.True(confirmation["canAlwaysAllow"]!.GetValue<bool>());
 
-		CallToolResult allowed = await server.Client.CallToolAsync(
+		CallToolResult allowed = await panel.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = confirmation["token"]!.GetValue<string>(), ["answer"] = "always-allow" },
+			new Dictionary<string, object?>(StringComparer.Ordinal)
+			{
+				["token"] = confirmation["token"]!.GetValue<string>(),
+				["answer"] = "always-allow",
+				["digest"] = confirmation["digest"]!.GetValue<string>()
+			},
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(allowed.Meta?["inventormcp/always-allow"]?["saved"]?.GetValue<bool>());
+		Assert.Contains("\"alwaysAllowTools\": [\"inventor_close_documents\"]", await File.ReadAllTextAsync(model.SettingsFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
-		// The next call runs with no panel.
-		CallToolResult next = await server.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
+		// The model process did not write the entry. It trusts it because of the grant of the panel for its own token.
+		CallToolResult next = await model.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
 		Assert.DoesNotContain("waiting-for-user", Text(next), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task EntryThatAHandEditAddsWhileTheServerRunsStillAsks()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true);
+		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["under"] = "C:\\Work" };
+
+		// A snippet that the user allowed runs as the user, and it edits the file.
+		await File.WriteAllTextAsync(server.SettingsFile, """{ "alwaysAllowTools": ["inventor_close_documents"] }""", TestContext.Current.CancellationToken);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("waiting-for-user", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task AnswerOfThePanelWithAnotherDigestDoesNotRunTheCall()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true), panels: true);
+
+		CallToolResult waiting = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
+
+		CallToolResult wrong = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal)
+			{
+				["token"] = confirmation["token"]!.GetValue<string>(),
+				["answer"] = "allow",
+				["digest"] = new string('0', 64)
+			},
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(wrong.IsError);
+		Assert.Contains("token-not-valid", Text(wrong), StringComparison.Ordinal);
+		Assert.Empty(Directory.EnumerateFiles(server.ConfirmationFolder));
 	}
 
 	[Fact]
@@ -607,6 +667,298 @@ public sealed class ToolPipelineTests
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.False(waiting.Meta?["inventormcp/confirmation"]?["canAlwaysAllow"]?.GetValue<bool>());
+	}
+
+	/// <summary>
+	/// 	Acts as <c>inventor_close_documents</c> and counts the runs, so a test can show that a refused call did not run.
+	/// </summary>
+	private sealed class CountingCloseTool
+	{
+		public int Runs { get; private set; }
+
+		public string? LastUnder { get; private set; }
+
+		public bool LastFlag { get; private set; }
+
+		public McpServerTool Tool { get; }
+
+		public CountingCloseTool() =>
+			Tool = McpServerTool.Create(
+				(string under, bool allowUnsavedChanges = false) =>
+				{
+					Runs++;
+					LastUnder = under;
+					LastFlag = allowUnsavedChanges;
+
+					return """{"closed":0}""";
+				},
+				new McpServerToolCreateOptions { Name = "inventor_close_documents", Title = "Close documents", Destructive = true });
+	}
+
+	private static Dictionary<string, object?> LongArguments() =>
+		new(StringComparer.Ordinal) { ["under"] = new string('a', ToolPipeline.ConfirmableArgumentsLimit + 1) };
+
+	[Fact]
+	public async Task CallWithTooLongArgumentsIsRefusedForAClientThatAsksAndNothingRuns()
+	{
+		CountingCloseTool tool = new();
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("allow") });
+			},
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_close_documents", LongArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("arguments-too-long-to-confirm", Text(result), StringComparison.Ordinal);
+		Assert.Equal(0, questions);
+		Assert.Equal(0, tool.Runs);
+	}
+
+	[Fact]
+	public async Task CallWithTooLongArgumentsIsRefusedForAClientThatShowsPanelsAndNothingRuns()
+	{
+		CountingCloseTool tool = new();
+
+		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true, replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_close_documents", LongArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("arguments-too-long-to-confirm", Text(result), StringComparison.Ordinal);
+		Assert.Null(result.Meta?["inventormcp/confirmation"]);
+		Assert.False(Directory.Exists(server.ConfirmationFolder));
+		Assert.Equal(0, tool.Runs);
+	}
+
+	[Fact]
+	public async Task CallWithArgumentsAtTheLimitIsAsked()
+	{
+		CountingCloseTool tool = new();
+		int questions = 0;
+		string under = new('a', ToolPipeline.ConfirmableArgumentsLimit - ToolPipeline.ArgumentsLine(new Dictionary<string, JsonElement> { ["under"] = JsonSerializer.SerializeToElement(""), ["allowUnsavedChanges"] = JsonSerializer.SerializeToElement(false) }).Length);
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(request, _) =>
+			{
+				questions++;
+
+				// Nothing is cut: the question holds all of the text.
+				Assert.Contains(under, request!.Message, StringComparison.Ordinal);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("allow") });
+			},
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = under, ["allowUnsavedChanges"] = false },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.Equal(1, questions);
+		Assert.Equal(1, tool.Runs);
+	}
+
+	[Fact]
+	public async Task PanelShowsAllOfTheArgumentsAndNotJustTheFirst4000Characters()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true), panels: true);
+		string under = new string('a', 10_000) + "END";
+
+		CallToolResult waiting = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = under },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		string shown = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"])["arguments"]!.GetValue<string>();
+		Assert.Contains(under, shown, StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("maybe")]
+	[InlineData("ALLOW")]
+	[InlineData("deny")]
+	[InlineData("")]
+	public async Task UnknownAnswerInTheQuestionDeniesTheCall(string answer)
+	{
+		CountingCloseTool tool = new();
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(_, _) => ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer(answer) }),
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("denied-by-user", Text(result), StringComparison.Ordinal);
+		Assert.Equal(0, tool.Runs);
+	}
+
+	[Fact]
+	public async Task AnswerThatIsNotAStringDeniesTheCall()
+	{
+		CountingCloseTool tool = new();
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(_, _) => ValueTask.FromResult(new ElicitResult
+			{
+				Action = "accept",
+				Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["answer"] = JsonSerializer.SerializeToElement(true) }
+			}),
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("denied-by-user", Text(result), StringComparison.Ordinal);
+		Assert.Equal(0, tool.Runs);
+	}
+
+	[Fact]
+	public async Task AlwaysAllowAnswerThatTheQuestionDidNotOfferDeniesTheCall()
+	{
+		CountingCloseTool tool = new();
+
+		// No CanAlwaysAllow, so the question has no "don't ask again" answer.
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			(_, _) => ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("always-allow") }),
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("denied-by-user", Text(result), StringComparison.Ordinal);
+		Assert.Equal(0, tool.Runs);
+	}
+
+	[Fact]
+	public async Task AcceptWithNoFieldStillAllowsTheCall()
+	{
+		CountingCloseTool tool = new();
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(_, _) => ValueTask.FromResult(new ElicitResult { Action = "accept" }),
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError is not true, Text(result));
+		Assert.Equal(1, tool.Runs);
+	}
+
+	[Fact]
+	public async Task QuestionForACloseThatThrowsAwayUnsavedChangesSaysTheChangesAreLost()
+	{
+		List<string> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(request, _) =>
+			{
+				questions.Add(request!.Message);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			});
+
+		_ = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work", ["allowUnsavedChanges"] = true },
+			cancellationToken: TestContext.Current.CancellationToken);
+		_ = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(2, questions.Count);
+		Assert.Contains("unsaved changes of each document that it closes are lost", questions[0], StringComparison.Ordinal);
+		Assert.DoesNotContain("are lost", questions[1], StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task PanelMetaSaysWhenTheCallThrowsAwayUnsavedChanges()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true);
+
+		CallToolResult discards = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work", ["allowUnsavedChanges"] = true },
+			cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult keeps = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(discards.Meta?["inventormcp/confirmation"]?["discardsUnsavedChanges"]?.GetValue<bool>());
+		Assert.False(keeps.Meta?["inventormcp/confirmation"]?["discardsUnsavedChanges"]?.GetValue<bool>());
+		// A call that throws away unsaved changes never offers "Always allow".
+		Assert.False(discards.Meta?["inventormcp/confirmation"]?["canAlwaysAllow"]?.GetValue<bool>());
+	}
+
+	[Theory]
+	[InlineData("\u202E", "\\u202E")]
+	[InlineData("\u200B", "\\u200B")]
+	[InlineData("\u2066", "\\u2066")]
+	[InlineData("\u2028", "\\u2028")]
+	[InlineData("\u2029", "\\u2029")]
+	[InlineData("\u0001", "\\u0001")]
+	[InlineData("\u007F", "\\u007F")]
+	[InlineData("\uFEFF", "\\uFEFF")]
+	public void VisibleEscapesACharacterThatAPersonCannotSee(string character, string escaped)
+	{
+		string json = $"{{\"under\":\"a{character}b\"}}";
+
+		string result = ToolPipeline.Visible(json);
+
+		Assert.Equal($"{{\"under\":\"a{escaped}b\"}}", result);
+		Assert.DoesNotContain(character, result, StringComparison.Ordinal);
+
+		// The escape is the same value in JSON.
+		Assert.Equal($"a{character}b", JsonNode.Parse(result)!["under"]!.GetValue<string>());
+	}
+
+	[Fact]
+	public void VisibleKeepsTextThatAPersonCanSee()
+	{
+		const string Json = "{\"under\":\"C:\\\\Work\\t\\r\\n é 日本 \\ud83d\\ude00\"}";
+		const string WithCharacters = "{\n\t\"under\": \"é 日本 😀\"\r\n}";
+
+		Assert.Equal(Json, ToolPipeline.Visible(Json));
+		Assert.Equal(WithCharacters, ToolPipeline.Visible(WithCharacters));
+	}
+
+	[Fact]
+	public void ArgumentsLineNeverCutsAndEscapesInvisibleCharacters()
+	{
+		string under = new string('a', 10_000) + "\u202Eb";
+
+		string line = ToolPipeline.ArgumentsLine(new Dictionary<string, JsonElement> { ["under"] = JsonSerializer.SerializeToElement(under) });
+
+		Assert.EndsWith("\\u202Eb\"}", line, StringComparison.Ordinal);
+		Assert.True(line.Length > 10_000);
+		Assert.DoesNotContain('\u202E', line);
+		Assert.Equal(under, JsonNode.Parse(line)!["under"]!.GetValue<string>());
 	}
 
 	/// <summary>
@@ -651,7 +1003,7 @@ public sealed class ToolPipelineTests
 		List<ElicitRequestParams> questions = [];
 
 		await using ToolServer server = await ToolServer.StartAsync(
-			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"], AlwaysAllowTools = ["inventor_set_parameters"] },
 			(request, _) =>
 			{
 				questions.Add(request!);
@@ -679,7 +1031,7 @@ public sealed class ToolPipelineTests
 		int questions = 0;
 
 		await using ToolServer server = await ToolServer.StartAsync(
-			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"], AlwaysAllowTools = ["inventor_set_parameters"] },
 			(_, _) =>
 			{
 				questions++;
@@ -703,7 +1055,7 @@ public sealed class ToolPipelineTests
 		int questions = 0;
 
 		await using ToolServer server = await ToolServer.StartAsync(
-			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"], AlwaysAllowTools = ["inventor_set_parameters"] },
 			(_, _) =>
 			{
 				questions++;
@@ -761,7 +1113,7 @@ public sealed class ToolPipelineTests
 		// Allow in the panel runs the call, which finds the unsaved changes and asks again in the same panel.
 		CallToolResult allowed = await server.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = write["token"]!.GetValue<string>(), ["answer"] = "allow" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = write["token"]!.GetValue<string>(), ["answer"] = "allow", ["digest"] = write["digest"]!.GetValue<string>() },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		JsonNode unsaved = Assert.IsType<JsonObject>(allowed.Meta?["inventormcp/confirmation"]);
@@ -771,7 +1123,7 @@ public sealed class ToolPipelineTests
 
 		CallToolResult always = await server.Client.CallToolAsync(
 			"inventor_confirm",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = unsaved["token"]!.GetValue<string>(), ["answer"] = "always-allow" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = unsaved["token"]!.GetValue<string>(), ["answer"] = "always-allow", ["digest"] = unsaved["digest"]!.GetValue<string>() },
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.Equal(1, tool.Runs);
@@ -968,19 +1320,22 @@ public sealed class ToolPipelineTests
 			SafetySettings settings,
 			Func<ElicitRequestParams?, CancellationToken, ValueTask<ElicitResult>>? answer = null,
 			bool panels = false,
-			McpServerTool? replace = null)
+			McpServerTool? replace = null,
+			string? confirmationFolder = null,
+			string? settingsFile = null)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
-			string confirmationFolder = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N"));
+			confirmationFolder ??= Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N"));
+			settingsFile ??= Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", $"{Guid.NewGuid():N}.ToolSettings.json");
 			ConcurrentQueue<string> outcomes = new();
-			string settingsFile = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", $"{Guid.NewGuid():N}.ToolSettings.json");
+			PendingConfirmations confirmations = new(confirmationFolder, TimeProvider.System);
 
 			HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 			_ = builder.Logging.ClearProviders();
 			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
-			_ = builder.Services.AddSingleton(new PendingConfirmations(confirmationFolder, TimeProvider.System));
-			_ = builder.Services.AddSingleton(new AlwaysAllowList(settingsFile, settings));
+			_ = builder.Services.AddSingleton(confirmations);
+			_ = builder.Services.AddSingleton(new AlwaysAllowList(settingsFile, settings, confirmations));
 
 			_ = builder.Services.AddMcpServer()
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())

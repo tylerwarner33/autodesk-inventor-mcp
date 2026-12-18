@@ -8,20 +8,34 @@ namespace InventorMcp.Server.Services;
 /// 	<c>ToolSettings.json</c>.
 /// </summary>
 /// <remarks>
-/// 	Claude Desktop starts the server two times: the process of the panel writes the list, and the process of the model
-/// 	reads it before its next write call. So each check reads the file again, and no list stays in memory.
 /// 	Only the answer of the user writes the list: the panel (through <c>inventor_confirm</c>, which the model cannot
 /// 	call) and the question in Claude Code. A change keeps the comments and the other keys of the file.
+/// 	A snippet that the user allowed runs as the user, so it can also write the file. So a process trusts only the
+/// 	entries that the file had at start, and the entries that an answer of the user added while it runs: in this process,
+/// 	or in the process of the panel with a grant (see <see cref="PendingConfirmations.HasGrant"/>). Another change of the
+/// 	file applies after the next start, when a person restarts the client. Each check still reads the file again, so a
+/// 	name that the user removes asks again at once.
 /// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
 /// </remarks>
 /// <param name="filePath">
 /// 	The user's own settings file, <see cref="SafetySettings.LocalFilePath"/>. Only a test passes another path.
 /// </param>
 /// <param name="settings">
-/// 	The settings that the server read at start. They tell if the list applies.
+/// 	The settings that the server read at start. They tell if the list applies, and which entries this process trusts.
 /// </param>
-internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
+/// <param name="confirmations">
+/// 	The pending calls of the panel, for the grants of the process of the panel. Null when the client shows no panel, or
+/// 	in a test.
+/// </param>
+internal sealed class AlwaysAllowList(string filePath, SafetySettings settings, PendingConfirmations? confirmations = null)
 {
+	/// <summary>
+	/// 	The name of the lock that each server process holds while it writes the file.
+	/// </summary>
+	private const string WriteLockName = @"Local\InventorMcp.ToolSettings";
+
+	private const int WriteAttempts = 3;
+
 	private static readonly JsonReaderOptions _readerOptions = new()
 	{
 		CommentHandling = JsonCommentHandling.Skip,
@@ -29,6 +43,12 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	};
 
 	private static readonly byte[] _byteOrderMark = [0xEF, 0xBB, 0xBF];
+
+	private readonly Lock _gate = new();
+
+	private readonly HashSet<string> _trustedTools = new(settings.AlwaysAllowTools, StringComparer.Ordinal);
+
+	private bool _trustedUnsavedChanges = settings.AlwaysAllowUnsavedChanges;
 
 	/// <summary>
 	/// 	The tool that throws away the unsaved changes when a call has <c>allowUnsavedChanges</c>. Such a call always asks,
@@ -68,11 +88,37 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	/// 	True for a call with <c>allowUnsavedChanges</c>.
 	/// </param>
 	/// <returns>
-	/// 	True when <see cref="CanAllow"/> is true and the list names the tool. A file that the server cannot read or that
-	/// 	is not correct gives false, so the call asks.
+	/// 	True when <see cref="CanAllow"/> is true, the list names the tool, and this process trusts that entry. A file that
+	/// 	the server cannot read or that is not correct gives false, so the call asks.
 	/// </returns>
-	public bool Allows(string tool, bool removesUnsavedGuard) =>
-		CanAllow(tool, removesUnsavedGuard) && Read() is { } tools && tools.Contains(tool, StringComparer.Ordinal);
+	public bool Allows(string tool, bool removesUnsavedGuard)
+	{
+		if (CanAllow(tool, removesUnsavedGuard) is false || Read() is not { } tools)
+			return false;
+
+		if (tools.Contains(tool, StringComparer.Ordinal) is false)
+		{
+			// The user removed the name, so a later entry needs an answer again.
+			lock (_gate)
+				_ = _trustedTools.Remove(tool);
+
+			return false;
+		}
+
+		lock (_gate)
+		{
+			if (_trustedTools.Contains(tool))
+				return true;
+		}
+
+		if (confirmations?.HasGrant(tool, PendingConfirmations.WriteKind) is not true)
+			return false;
+
+		lock (_gate)
+			_ = _trustedTools.Add(tool);
+
+		return true;
+	}
 
 	/// <summary>
 	/// 	Adds a tool to the list in the user's file. Makes the file when it does not exist.
@@ -86,9 +132,9 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	public string? Add(string tool)
 	{
 		if (CanAllow(tool, removesUnsavedGuard: false) is false)
-			return $"The settings do not let {tool} run with no question, so the server did not change {FilePath}.";
+			return $"The settings do not let {tool} run with no question, so the server did not change {SafetySettings.LocalFileDisplayPath}.";
 
-		return WriteKey(SafetySettings.AlwaysAllowKey, text =>
+		string? problem = WriteKey(SafetySettings.AlwaysAllowKey, text =>
 		{
 			if (text is null)
 				return (true, ListText([.. settings.DefaultAlwaysAllowTools.Where(name => name != tool), tool]));
@@ -105,6 +151,15 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 
 			return (true, ListText(tools));
 		});
+
+		// The answer of the user added the entry, so this process trusts it.
+		if (problem is null)
+		{
+			lock (_gate)
+				_ = _trustedTools.Add(tool);
+		}
+
+		return problem;
 	}
 
 	/// <summary>
@@ -116,10 +171,36 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	/// 	Says if a call may change a document with unsaved changes of the user with no question, for each tool.
 	/// </summary>
 	/// <returns>
-	/// 	True when <see cref="CanAllowUnsavedChanges"/> is true and the file sets the key to true. A file that the server
-	/// 	cannot read or that is not correct gives false, so the call asks.
+	/// 	True when <see cref="CanAllowUnsavedChanges"/> is true, the file sets the key to true, and this process trusts that
+	/// 	value. A file that the server cannot read or that is not correct gives false, so the call asks.
 	/// </returns>
-	public bool AllowsUnsavedChanges() => CanAllowUnsavedChanges && ReadUnsavedChanges() is true;
+	public bool AllowsUnsavedChanges()
+	{
+		if (CanAllowUnsavedChanges is false)
+			return false;
+
+		if (ReadUnsavedChanges() is not true)
+		{
+			lock (_gate)
+				_trustedUnsavedChanges = false;
+
+			return false;
+		}
+
+		lock (_gate)
+		{
+			if (_trustedUnsavedChanges)
+				return true;
+		}
+
+		if (confirmations?.HasGrant(tool: null, PendingConfirmations.UnsavedChangesKind) is not true)
+			return false;
+
+		lock (_gate)
+			_trustedUnsavedChanges = true;
+
+		return true;
+	}
 
 	/// <summary>
 	/// 	Sets <see cref="SafetySettings.AlwaysAllowUnsavedChangesKey"/> to true in the user's file. Makes the file when it
@@ -131,12 +212,20 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	public string? AllowUnsavedChanges()
 	{
 		if (CanAllowUnsavedChanges is false)
-			return $"The settings do not let a call change a document with your unsaved changes with no question, so the server did not change {FilePath}.";
+			return $"The settings do not let a call change a document with your unsaved changes with no question, so the server did not change {SafetySettings.LocalFileDisplayPath}.";
 
-		return WriteKey(SafetySettings.AlwaysAllowUnsavedChangesKey, static text =>
+		string? problem = WriteKey(SafetySettings.AlwaysAllowUnsavedChangesKey, static text =>
 			text is null ? (true, "true")
 			: SafetySettings.TryReadAlwaysAllowUnsavedChanges(text, out bool? current) is false ? (false, null)
 			: (true, current is true ? null : "true"));
+
+		if (problem is null)
+		{
+			lock (_gate)
+				_trustedUnsavedChanges = true;
+		}
+
+		return problem;
 	}
 
 	/// <summary>
@@ -156,48 +245,110 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	{
 		try
 		{
-			string updated;
+			// The process of the panel and a Claude Code session can answer at the same time.
+			using Mutex writeLock = new(initiallyOwned: false, WriteLockName);
 
-			if (File.Exists(FilePath))
+			try
 			{
-				byte[] bytes = File.ReadAllBytes(FilePath);
-				bool byteOrderMark = bytes.AsSpan().StartsWith(_byteOrderMark);
-				byte[] json = byteOrderMark ? bytes[_byteOrderMark.Length..] : bytes;
-				string text = Encoding.UTF8.GetString(json);
-				(bool correct, string? value) = valueFor(text);
-
-				if (correct is false)
-					return $"{FilePath} is not correct, so the server did not change it. Fix the file, then restart Claude.";
-
-				if (value is null)
-					return null;
-
-				updated = Splice(json, key, value, text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
-
-				if (byteOrderMark)
-					updated = "\uFEFF" + updated;
+				_ = writeLock.WaitOne(TimeSpan.FromSeconds(10));
 			}
-			else
+			catch (AbandonedMutexException)
 			{
-				(_, string? value) = valueFor(null);
-
-				if (value is null)
-					return null;
-
-				updated =
-					"// Your own Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
-					$"// The \"Always allow\" answers write \"{SafetySettings.AlwaysAllowKey}\" and \"{SafetySettings.AlwaysAllowUnsavedChangesKey}\". Remove a name, or set false, to be asked again.\n" +
-					$"{{\n\t\"{key}\": {value}\n}}\n";
+				// A process stopped while it held the lock. This process holds it now.
 			}
 
-			Write(updated);
+			try
+			{
+				string target = TargetPath();
 
-			return null;
+				for (int attempt = 1; attempt <= WriteAttempts; attempt++)
+				{
+					(string? problem, bool written) = TryWriteKey(target, key, valueFor);
+
+					if (problem is not null)
+						return problem;
+
+					if (written)
+						return null;
+				}
+
+				return $"{SafetySettings.LocalFileDisplayPath} changed while the server wrote it, so the server did not change it. Answer again.";
+			}
+			finally
+			{
+				try
+				{
+					writeLock.ReleaseMutex();
+				}
+				catch (ApplicationException)
+				{
+					// The wait timed out, so this process does not hold the lock.
+				}
+			}
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
 		{
-			return $"The server could not change {FilePath}: {exception.Message}";
+			return $"The server could not change {SafetySettings.LocalFileDisplayPath}: {SafetySettings.WithoutUserPath(exception.Message)}";
 		}
+	}
+
+	/// <summary>
+	/// 	Reads the file, puts the value in, and writes it, when nobody changed the file in the meantime.
+	/// </summary>
+	/// <returns>
+	/// 	A problem, or <c>Written</c> false when another program changed the file, so the caller tries again.
+	/// </returns>
+	private static (string? Problem, bool Written) TryWriteKey(string target, string key, Func<string?, (bool Correct, string? Value)> valueFor)
+	{
+		string updated;
+		DateTime? stamp = null;
+
+		if (File.Exists(target))
+		{
+			stamp = File.GetLastWriteTimeUtc(target);
+			byte[] bytes = File.ReadAllBytes(target);
+			bool byteOrderMark = bytes.AsSpan().StartsWith(_byteOrderMark);
+			byte[] json = byteOrderMark ? bytes[_byteOrderMark.Length..] : bytes;
+			string text = Encoding.UTF8.GetString(json);
+			(bool correct, string? value) = valueFor(text);
+
+			if (correct is false)
+				return ($"{SafetySettings.LocalFileDisplayPath} is not correct, so the server did not change it. Fix the file, then restart Claude.", false);
+
+			if (value is null)
+				return (null, true);
+
+			updated = Splice(json, key, value, text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+
+			if (byteOrderMark)
+				updated = "\uFEFF" + updated;
+		}
+		else
+		{
+			(_, string? value) = valueFor(null);
+
+			if (value is null)
+				return (null, true);
+
+			updated =
+				"// Your own Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
+				$"// The \"Always allow\" answers write \"{SafetySettings.AlwaysAllowKey}\" and \"{SafetySettings.AlwaysAllowUnsavedChangesKey}\". Remove a name, or set false, to be asked again.\n" +
+				$"{{\n\t\"{key}\": {value}\n}}\n";
+		}
+
+		return (null, Write(target, updated, stamp));
+	}
+
+	/// <summary>
+	/// 	The file to write: the target of the settings file when it is a link, so the link stays.
+	/// </summary>
+	private string TargetPath()
+	{
+		FileInfo file = new(FilePath);
+
+		return file.Exists && file.LinkTarget is not null
+			? file.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? FilePath
+			: FilePath;
 	}
 
 	private bool? ReadUnsavedChanges()
@@ -243,17 +394,36 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	/// <summary>
 	/// 	Writes the text to a file next to the target, then moves it over the target, so a reader never sees half a file.
 	/// </summary>
-	private void Write(string text)
+	/// <param name="target">
+	/// 	The file to write.
+	/// </param>
+	/// <param name="text">
+	/// 	The new text.
+	/// </param>
+	/// <param name="stamp">
+	/// 	The time of the last write of the file that the server read, or null when there was no file.
+	/// </param>
+	/// <returns>
+	/// 	False when another program changed the file after the server read it. The file then stays as it is.
+	/// </returns>
+	private static bool Write(string target, string text, DateTime? stamp)
 	{
-		string folder = Path.GetDirectoryName(FilePath)!;
+		string folder = Path.GetDirectoryName(target)!;
 		_ = Directory.CreateDirectory(folder);
 
-		string temporary = Path.Combine(folder, $"{Path.GetFileName(FilePath)}.{Guid.NewGuid():N}.tmp");
+		string temporary = Path.Combine(folder, $"{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
 
 		try
 		{
 			File.WriteAllText(temporary, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-			File.Move(temporary, FilePath, overwrite: true);
+
+			// An editor of the user can save the file between the read and this move.
+			if ((stamp is null ? File.Exists(target) : File.GetLastWriteTimeUtc(target) != stamp) is true)
+				return false;
+
+			File.Move(temporary, target, overwrite: true);
+
+			return true;
 		}
 		finally
 		{

@@ -16,6 +16,8 @@ type ToolResult = McpUiToolResultNotification["params"];
 /** The call that waits for the user's answer, from the result `_meta` of the write call. */
 interface Confirmation {
 	token: string;
+	/** The digest of the call that the panel shows. The server runs the call only when the digest is the same. */
+	digest: string;
 	tool: string;
 	title: string | null;
 	arguments: string;
@@ -23,6 +25,8 @@ interface Confirmation {
 	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
 	kind: "write" | "unsaved-changes";
 	document: string | null;
+	/** True when the call closes documents and throws away their unsaved changes. */
+	discardsUnsavedChanges: boolean;
 }
 
 /** The settings problems, from the result `_meta` of any call while a problem exists. */
@@ -69,6 +73,7 @@ const page = {
 	questionUnsaved: element("question-unsaved"),
 	document: element("document"),
 	unsavedTool: element("unsaved-tool"),
+	discardsUnsaved: element("discards-unsaved"),
 	arguments: element("arguments"),
 	allow: element<HTMLButtonElement>("allow"),
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
@@ -84,18 +89,20 @@ const showStatus = (text: string): void => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 function readConfirmation(value: unknown): Confirmation | null {
-	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.tool !== "string") {
+	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.digest !== "string" || typeof value.tool !== "string") {
 		return null;
 	}
 
 	return {
 		token: value.token,
+		digest: value.digest,
 		tool: value.tool,
 		title: typeof value.title === "string" ? value.title : null,
 		arguments: typeof value.arguments === "string" ? value.arguments : "{}",
 		canAlwaysAllow: value.canAlwaysAllow === true,
 		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
 		document: typeof value.document === "string" ? value.document : null,
+		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
 	};
 }
 
@@ -180,6 +187,7 @@ function showConfirmation(confirmation: Confirmation): void {
 	page.alwaysAllow.title = unsaved
 		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
 		: `Do not ask again before ${confirmation.tool}.`;
+	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
 	page.arguments.textContent = confirmation.arguments;
 	page.allow.disabled = false;
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
@@ -191,6 +199,7 @@ function showConfirmation(confirmation: Confirmation): void {
 const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
 
 let token: string | null = null;
+let digest = "";
 let toolName = "";
 let kind: Confirmation["kind"] = "write";
 
@@ -222,13 +231,14 @@ async function answer(choice: Answer): Promise<void> {
 	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
 	try {
-		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, answer: choice } });
+		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } });
 		const text = firstText(result);
 		const next = readConfirmation(result._meta?.[ConfirmationKey]);
 
 		// The call found unsaved changes that the user made, so the server asks a second question.
 		if (next !== null) {
 			token = next.token;
+			digest = next.digest;
 			toolName = next.tool;
 			kind = next.kind;
 			showConfirmation(next);
@@ -286,6 +296,7 @@ app.ontoolresult = (result) => {
 
 	if (confirmation !== null) {
 		token = confirmation.token;
+		digest = confirmation.digest;
 		toolName = confirmation.tool;
 		kind = confirmation.kind;
 		showConfirmation(confirmation);

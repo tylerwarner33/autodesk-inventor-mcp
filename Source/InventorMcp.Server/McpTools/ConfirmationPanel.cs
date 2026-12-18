@@ -59,11 +59,6 @@ internal static class ConfirmationPanel
 
 	private const string ResourceName = "InventorMcp.Server.Panels.Panel.html";
 
-	/// <summary>
-	/// 	The most characters of the arguments that the panel shows.
-	/// </summary>
-	private const int ArgumentsLimit = 4000;
-
 	private static readonly Lazy<string> _html = new(ReadHtml);
 
 	private static readonly JsonSerializerOptions _indented = new(ToolPipeline.ResultSerializerOptions) { WriteIndented = true };
@@ -123,8 +118,10 @@ internal static class ConfirmationPanel
 
 				if (IsAppOnly(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.App] });
+				// Only the model calls a write tool. A panel that called one (ex. the viewer, which runs a script of Autodesk)
+				// would get the token of the confirmation in the result.
 				else if (settings.ConfirmWriteTools && ToolPipeline.IsWriteTool(tool.ProtocolTool))
-					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model, McpUiToolVisibility.App] });
+					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model] });
 				// A read tool shows the notice only while a problem exists. Desktop reads the panel from tools/list.
 				else if (settings.Problems.Count > 0 && tool.ProtocolTool.Annotations?.ReadOnlyHint is true)
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model, McpUiToolVisibility.App] });
@@ -171,8 +168,8 @@ internal static class ConfirmationPanel
 	/// <param name="title">
 	/// 	The title of the tool, or null.
 	/// </param>
-	/// <param name="token">
-	/// 	The token of the pending call.
+	/// <param name="pending">
+	/// 	The token and the digest of the pending call. The panel sends both back with the answer.
 	/// </param>
 	/// <param name="settings">
 	/// 	The safety settings, for the banner.
@@ -187,19 +184,22 @@ internal static class ConfirmationPanel
 	/// <returns>
 	/// 	The result.
 	/// </returns>
-	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
+	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, PendingToken pending, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
 	{
-		string arguments = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented);
+		// All of the arguments: the caller refuses a call that is too long to show (see ToolPipeline.TooLongToConfirm).
+		string arguments = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented));
 
 		JsonObject meta = new()
 		{
 			["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
 			[ConfirmationKey] = new JsonObject
 			{
-				["token"] = token,
+				["token"] = pending.Token,
+				["digest"] = pending.Digest,
 				["tool"] = call.Name,
 				["title"] = title,
-				["arguments"] = arguments.Length > ArgumentsLimit ? arguments[..ArgumentsLimit] + "..." : arguments,
+				["arguments"] = arguments,
+				["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
 				["canAlwaysAllow"] = canAlwaysAllow,
 				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
 				["document"] = unsavedDocument

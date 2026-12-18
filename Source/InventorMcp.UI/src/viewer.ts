@@ -155,6 +155,13 @@ function exportTime(isoText: string): string {
 		: time.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** A name from a file is data, so it goes into text for the model quoted, on one line, and cut to a sane length. */
+function quoted(name: string): string {
+	const line = name.replace(/\s+/g, " ").trim();
+
+	return JSON.stringify(line.length > 200 ? `${line.slice(0, 200)}...` : line);
+}
+
 function sizeText(bytes: number): string {
 	return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
@@ -271,8 +278,8 @@ async function load(): Promise<void> {
 				content: [{
 					type: "text",
 					text: exported.reused
-						? `The user loaded ${shown.document} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
-						: `The user loaded ${shown.document} in the viewer panel.`,
+						? `The user loaded the document ${quoted(shown.document)} in the viewer panel, from the export at ${exported.exportedAt}, because the model did not change after it.`
+						: `The user loaded the document ${quoted(shown.document)} in the viewer panel.`,
 				}],
 			}).catch(() => {
 				// The host has no model context. The panel shows the model.
@@ -280,7 +287,16 @@ async function load(): Promise<void> {
 		});
 
 		viewer.loadModel(modelUrl(exported.entry), {}, () => showStatus(`Loading ${shown.document}...`), (code, message) =>
-			showStatus(`The viewer could not load the model (${code}): ${message}`));
+			{
+				// The failed viewer goes away and the request is shown again, so the user can click Load again.
+				showStatus(`The viewer could not load the model (${code}): ${message}`);
+				viewer?.finish();
+				viewer = null;
+				page.viewer.hidden = true;
+				page.request.hidden = false;
+				page.load.disabled = false;
+				page.cancel.disabled = false;
+			});
 	} catch (error) {
 		showStatus(failureForUser(error));
 		page.load.disabled = viewer !== null;
@@ -296,7 +312,7 @@ page.cancel.addEventListener("click", () => {
 	page.cancel.disabled = true;
 	showStatus("Canceled. Nothing was exported or loaded.");
 	app.updateModelContext({
-		content: [{ type: "text", text: `The user canceled the viewer for ${request?.document ?? "the model"}. Nothing was exported.` }],
+		content: [{ type: "text", text: `The user canceled the viewer for the document ${request === null ? "\"the model\"" : quoted(request.document)}. Nothing was exported.` }],
 	}).catch(() => {
 		// The host has no model context. The panel shows that the user canceled.
 	});

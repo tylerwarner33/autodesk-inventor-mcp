@@ -92,6 +92,22 @@ internal static partial class InventorTool
 			};
 		}
 
+		// With no release named or chosen, the list of the variable limits the releases that this call can start.
+		if (requested is null && selection.EnvironmentReleases is { } listed)
+		{
+			installed = [.. installed.Where(release => listed.Contains(release.Year))];
+
+			if (installed.Count == 0)
+			{
+				return new
+				{
+					error = "version-not-installed",
+					message = $"No release that {ReleaseSelection.EnvironmentVariable} lists is installed. Nothing was started. Tell the user.",
+					listed
+				};
+			}
+		}
+
 		List<InventorRelease> deployed = [.. installed.Where(static release => release.AddInDeployed)];
 		string[] notDeployed = [.. installed.Where(static release => release.AddInDeployed is false).Select(static release => release.DisplayName)];
 

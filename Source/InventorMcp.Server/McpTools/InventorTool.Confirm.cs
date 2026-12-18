@@ -21,9 +21,10 @@ internal static partial class InventorTool
 	/// <remarks>
 	/// 	Only the panel calls it. The tool is app-only, so Claude Desktop hides it from the model, and the server hides it
 	/// 	from a client that shows no panel. The token is in the result <c>_meta</c> of the write call, which the model does
-	/// 	not see. The call runs in this process, which can be a different process than the one that got the write call.
-	/// 	See <see cref="PendingConfirmations"/>.
-	/// 	"Always allow" adds the tool to the user's settings file before the call runs (see <see cref="AlwaysAllowList"/>).
+	/// 	not see. The digest binds the answer to the call that the panel showed. The call runs in this process, which can be
+	/// 	a different process than the one that got the write call. See <see cref="PendingConfirmations"/>.
+	/// 	"Always allow" adds the tool to the user's settings file before the call runs (see <see cref="AlwaysAllowList"/>),
+	/// 	and leaves a grant, so the process of the model trusts the new entry.
 	/// 	For a call of the kind <see cref="PendingConfirmations.UnsavedChangesKind"/>, it lets each tool change a document
 	/// 	with unsaved changes of the user. The result <c>_meta</c> tells the panel if that worked. A write call that finds
 	/// 	unsaved changes of the user gives the panel a second question in its result (see
@@ -40,6 +41,8 @@ internal static partial class InventorTool
 		string token,
 		[Description("allow, always-allow or deny.")]
 		string answer,
+		[Description("The digest of the pending call, from the panel.")]
+		string digest,
 		CancellationToken cancellationToken)
 	{
 		bool alwaysAllow = string.Equals(answer, "always-allow", StringComparison.Ordinal);
@@ -48,7 +51,7 @@ internal static partial class InventorTool
 		if (allow is false && string.Equals(answer, "deny", StringComparison.Ordinal) is false)
 			return PanelFailure("answer-not-valid", "The answer must be allow, always-allow or deny. Nothing changed.");
 
-		if (confirmations.Take(token) is not { } call)
+		if (confirmations.Take(token, digest) is not { } call)
 			return PanelFailure("token-not-valid", "This confirmation is not valid: it was answered, it expired, or it is not from this server. Nothing changed. Ask Claude to make the change again.");
 
 		if (allow is false)
@@ -88,6 +91,10 @@ internal static partial class InventorTool
 			saveProblem = list is null
 				? "The server has no settings file for this answer."
 				: unsavedChanges ? list.AllowUnsavedChanges() : list.Add(call.Tool);
+
+			// The process of the model trusts the new entry only with the token that it gave.
+			if (saveProblem is null)
+				confirmations.Grant(token);
 		}
 
 		async Task<CallToolResult> RunAsync() =>
@@ -126,11 +133,11 @@ internal static partial class InventorTool
 		string path = SafetySettings.LocalFilePath;
 
 		if (File.Exists(path) is false)
-			return PanelFailure("file-not-found", $"{path} does not exist.");
+			return PanelFailure("file-not-found", $"{SafetySettings.LocalFileDisplayPath} does not exist.");
 
 		using Process? process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
-		return PanelText(new { opened = path, message = "After you save the file, restart Claude." });
+		return PanelText(new { opened = SafetySettings.LocalFileDisplayPath, message = "After you save the file, restart Claude." });
 	}
 
 	private static CallToolResult PanelFailure(string error, string message) => new()
