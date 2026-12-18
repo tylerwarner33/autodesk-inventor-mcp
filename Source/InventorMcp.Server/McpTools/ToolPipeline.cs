@@ -309,7 +309,8 @@ internal static class ToolPipeline
 		&& (IsWriteTool(tool) || RemovesUnsavedGuard(call.Arguments));
 
 	/// <summary>
-	/// 	Says if a call removes the guard for unsaved changes. Such a call always asks, because it can lose the user's work.
+	/// 	Says if a call removes the guard for unsaved changes. With <c>inventor_close_documents</c>, such a call always
+	/// 	asks, because it throws away the unsaved changes.
 	/// </summary>
 	/// <param name="arguments">
 	/// 	The arguments of the call, or null.

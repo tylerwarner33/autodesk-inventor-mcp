@@ -57,19 +57,6 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// </summary>
 	public const string AlwaysAllowKey = "alwaysAllowTools";
 
-	/// <summary>
-	/// 	The write tools that always ask, also when <see cref="AlwaysAllowKey"/> lists them: they run code that the model
-	/// 	writes, or click a dialog (ex. the iLogic security alert, which runs a rule).
-	/// </summary>
-	public static IReadOnlySet<string> AlwaysAskTools { get; } = new HashSet<string>(StringComparer.Ordinal)
-	{
-		"inventor_eval_csharp",
-		"inventor_run_ilogic",
-		"inventor_run_plugin",
-		"inventor_ilogic_rule_set",
-		"inventor_dialog_click"
-	};
-
 	private const string ResourceName = "InventorMcp.Server.ToolSettings.json";
 
 	private static readonly JsonDocumentOptions _jsonOptions = new()
@@ -280,12 +267,6 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			if (name is null || ToolNamePattern().IsMatch(name) is false)
 			{
 				problem = $"{item.GetRawText()} in \"{AlwaysAllowKey}\" is not a tool name, ex. \"inventor_set_parameter\".";
-				return [];
-			}
-
-			if (AlwaysAskTools.Contains(name))
-			{
-				problem = $"\"{name}\" in \"{AlwaysAllowKey}\" always asks, because it runs code or clicks a dialog. Remove it from the list.";
 				return [];
 			}
 

@@ -31,6 +31,12 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	private static readonly byte[] _byteOrderMark = [0xEF, 0xBB, 0xBF];
 
 	/// <summary>
+	/// 	The tool that throws away the unsaved changes when a call has <c>allowUnsavedChanges</c>. Such a call always asks,
+	/// 	also when the list names the tool.
+	/// </summary>
+	public const string DiscardsUnsavedChangesTool = "inventor_close_documents";
+
+	/// <summary>
 	/// 	The file that holds the list.
 	/// </summary>
 	public string FilePath { get; } = filePath;
@@ -42,13 +48,15 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	/// 	The name of the tool.
 	/// </param>
 	/// <param name="removesUnsavedGuard">
-	/// 	True for a call with <c>allowUnsavedChanges</c>, which always asks, because it can lose the user's work.
+	/// 	True for a call with <c>allowUnsavedChanges</c>. For <see cref="DiscardsUnsavedChangesTool"/> such a call loses the
+	/// 	unsaved changes, so it always asks. For each other tool it only lets the call work on a document with unsaved
+	/// 	changes, and the answer for the tool covers it.
 	/// </param>
 	/// <returns>
-	/// 	True when the settings let the list apply, and the tool is not one that always asks.
+	/// 	True when the settings let the list apply, and the call does not throw away unsaved changes.
 	/// </returns>
 	public bool CanAllow(string tool, bool removesUnsavedGuard) =>
-		settings.CanAlwaysAllow && removesUnsavedGuard is false && SafetySettings.AlwaysAskTools.Contains(tool) is false;
+		settings.CanAlwaysAllow && (removesUnsavedGuard && tool == DiscardsUnsavedChangesTool) is false;
 
 	/// <summary>
 	/// 	Says if a call runs with no question.

@@ -29,7 +29,8 @@ limits that the project keeps:
 - **Each write asks first by default.** The client asks the user before each tool that writes, and before each call
 	that removes the guard for unsaved changes: a question in Claude Code, a panel in Claude Desktop chat. A settings
 	problem keeps the confirmation on. Always Allow skips the question for one tool, and only the user's answer adds a
-	tool to that list. The tools that run code or click a dialog always ask.
+	tool to that list. A close that throws away unsaved changes always asks. An IT department that wants a question
+	before each write sets the confirmation with the policy, which turns Always Allow off.
 - **A user or an IT department can limit the tools.** `tools` set to `read-only` removes each tool that changes a
 	document. An IT department can lock the settings with a policy registry key, which only makes them stricter. See
 	`Docs/Tools.md`, "Limit what a model can do".

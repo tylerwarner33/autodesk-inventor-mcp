@@ -160,7 +160,10 @@ the answer of Claude Code. A button label has each word capitalized.
 	(`AlwaysAllowList`). The change keeps the comments and the other keys of the file.
 - The server reads the list again before each write call, because the process of the panel writes it and the process of
 	the model reads it.
-- Never for the tools that run code or click a dialog, and never for a call with `allowUnsavedChanges`.
+- For each write tool, also the tools that run code: most users only use the UI of the client, and never open the
+	file. A tool in the list covers its calls with `allowUnsavedChanges`, because after the first change most calls pass
+	it. Only `inventor_close_documents` with `allowUnsavedChanges` always asks, because it throws away unsaved changes.
+	An IT department that wants a question before each write uses the policy.
 - Off when `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy locks the confirmation, or while a settings problem
 	exists. The panel then shows no Always Allow button, and Claude Code shows no "don't ask again" answer.
 
@@ -288,7 +291,8 @@ Docs and release:
 - A choice in the session wins over the release variable. The variable is a strong preference, not a hard pin.
 - The merged release variable accepts a list, and checks the add-in.
 - Version 3.0.0 makes a clean cut of the old variable names, with no transition.
-- Always Allow is for one tool, in the user's own file. It is never for the tools that run code or click a dialog.
+- Always Allow is for one tool, in the user's own file, and for each write tool. Only a close that throws away
+	unsaved changes always asks.
 
 ## Open questions
 

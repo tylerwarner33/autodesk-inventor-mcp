@@ -140,11 +140,13 @@ from the list. The change has an effect at the next call, with no restart.
 
 Always Allow is not offered, and the list has no effect:
 
-- For the tools that run code or click a dialog: `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`,
-	`inventor_ilogic_rule_set` and `inventor_dialog_click`. A name of one of these in the list is a settings problem.
-- For a call with `allowUnsavedChanges`, which can lose your work.
+- For `inventor_close_documents` with `allowUnsavedChanges`, because that call throws away your unsaved changes.
 - When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
 	exists. Then each write asks.
+
+Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). After
+the first change to a document, most calls pass `allowUnsavedChanges`, so a tool in the list also covers those calls.
+The add-in still refuses a call on a document with unsaved changes when the call does not pass it.
 
 Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
 call writes the file.

@@ -409,7 +409,30 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
-	public async Task ToolThatAlwaysAsksSendsAFormWithNoField()
+	public async Task CloseThatThrowsAwayUnsavedChangesSendsAFormWithNoField()
+	{
+		ElicitRequestParams? question = null;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(request, _) =>
+			{
+				question = request;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			});
+
+		_ = await server.Client.CallToolAsync(
+			"inventor_close_documents",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["under"] = "C:\\Work", ["allowUnsavedChanges"] = true },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		// Only the Accept and Decline buttons of the client: a form with no field.
+		Assert.Empty(question?.RequestedSchema?.Properties ?? throw new InvalidOperationException("No question."));
+	}
+
+	[Fact]
+	public async Task ToolThatRunsCodeOffersDontAskAgainAlsoWithUnsavedChanges()
 	{
 		ElicitRequestParams? question = null;
 
@@ -424,11 +447,11 @@ public sealed class ToolPipelineTests
 
 		_ = await server.Client.CallToolAsync(
 			"inventor_eval_csharp",
-			new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = "return 1;" },
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["code"] = "return 1;", ["allowUnsavedChanges"] = true },
 			cancellationToken: TestContext.Current.CancellationToken);
 
-		// Only the Accept and Decline buttons of the client: a form with no field.
-		Assert.Empty(question?.RequestedSchema?.Properties ?? throw new InvalidOperationException("No question."));
+		ElicitRequestParams.TitledSingleSelectEnumSchema answers = Assert.IsType<ElicitRequestParams.TitledSingleSelectEnumSchema>(question?.RequestedSchema?.Properties["answer"]);
+		Assert.Equal(["Yes", "Yes, and don't ask again for inventor_eval_csharp", "No"], answers.OneOf.Select(static option => option.Title));
 	}
 
 	[Fact]
@@ -472,7 +495,7 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
-	public async Task CallThatRemovesTheUnsavedGuardAlwaysAsks()
+	public async Task CloseThatThrowsAwayUnsavedChangesAlwaysAsks()
 	{
 		int questions = 0;
 

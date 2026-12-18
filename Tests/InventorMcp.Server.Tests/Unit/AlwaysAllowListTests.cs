@@ -88,13 +88,13 @@ public sealed class AlwaysAllowListTests : IDisposable
 	}
 
 	[Fact]
-	public void ToolThatAlwaysAsksCannotBeAdded()
+	public void ToolThatRunsCodeCanBeAdded()
 	{
 		AlwaysAllowList list = List();
 
-		Assert.False(list.CanAllow("inventor_eval_csharp", removesUnsavedGuard: false));
-		Assert.NotNull(list.Add("inventor_eval_csharp"));
-		Assert.False(File.Exists(_file));
+		Assert.Null(list.Add("inventor_eval_csharp"));
+
+		Assert.True(list.Allows("inventor_eval_csharp", removesUnsavedGuard: false));
 	}
 
 	[Fact]
@@ -134,11 +134,23 @@ public sealed class AlwaysAllowListTests : IDisposable
 	}
 
 	[Fact]
-	public void CallThatRemovesTheUnsavedGuardIsNeverAllowed()
+	public void ToolInTheListCoversItsCallsWithUnsavedChanges()
 	{
 		AlwaysAllowList list = List();
-		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_eval_csharp\", \"inventor_set_parameters\"] }");
 
-		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: true));
+		Assert.True(list.Allows("inventor_eval_csharp", removesUnsavedGuard: true));
+		Assert.True(list.Allows("inventor_set_parameters", removesUnsavedGuard: true));
+	}
+
+	[Fact]
+	public void CloseThatThrowsAwayUnsavedChangesIsNeverAllowed()
+	{
+		AlwaysAllowList list = List();
+		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_close_documents\"] }");
+
+		Assert.True(list.Allows("inventor_close_documents", removesUnsavedGuard: false));
+		Assert.False(list.Allows("inventor_close_documents", removesUnsavedGuard: true));
+		Assert.False(list.CanAllow("inventor_close_documents", removesUnsavedGuard: true));
 	}
 }

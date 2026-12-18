@@ -174,7 +174,6 @@ public sealed class SafetySettingsTests
 		Assert.False(Create(policy: new SafetyPolicy(LocksReadOnly: false, LocksConfirm: true)).CanAlwaysAllow);
 
 	[Theory]
-	[InlineData("""{ "alwaysAllowTools": ["inventor_eval_csharp"] }""", "always asks")]
 	[InlineData("""{ "alwaysAllowTools": "inventor_stop" }""", "list of tool names")]
 	[InlineData("""{ "alwaysAllowTools": ["Stop Inventor"] }""", "not a tool name")]
 	public void ProblemInTheAlwaysAllowListAsksBeforeEachWrite(string local, string expected)
