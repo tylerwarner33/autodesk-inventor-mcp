@@ -24,7 +24,10 @@ internal static partial class InventorTool
 	/// 	not see. The call runs in this process, which can be a different process than the one that got the write call.
 	/// 	See <see cref="PendingConfirmations"/>.
 	/// 	"Always allow" adds the tool to the user's settings file before the call runs (see <see cref="AlwaysAllowList"/>).
-	/// 	The result <c>_meta</c> tells the panel if that worked.
+	/// 	For a call of the kind <see cref="PendingConfirmations.UnsavedChangesKind"/>, it lets each tool change a document
+	/// 	with unsaved changes of the user. The result <c>_meta</c> tells the panel if that worked. A write call that finds
+	/// 	unsaved changes of the user gives the panel a second question in its result (see
+	/// 	<see cref="ToolPipeline.UnsavedChangesAsync"/>).
 	/// </remarks>
 	[McpServerTool(Name = ConfirmationPanel.ConfirmTool, Title = "Answer a confirmation", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
 	[Description("Only the confirmation panel calls this tool, with the answer of the user. A model must never call it.")]
@@ -32,6 +35,7 @@ internal static partial class InventorTool
 		RequestContext<CallToolRequestParams> context,
 		PendingConfirmations confirmations,
 		ReleaseSelection selection,
+		SafetySettings settings,
 		[Description("The token of the pending call, from the panel.")]
 		string token,
 		[Description("allow, always-allow or deny.")]
@@ -71,17 +75,28 @@ internal static partial class InventorTool
 			MatchedPrimitive = target
 		};
 
-		// Saved before the call runs: the answer is about the tool, not about the result of this one call.
+		bool unsavedChanges = string.Equals(call.Kind, PendingConfirmations.UnsavedChangesKind, StringComparison.Ordinal);
+
+		// Saved before the call runs: the answer is about the tool, or about each document with unsaved changes of the
+		// user, not about the result of this one call.
 		string? saveProblem = null;
 
 		if (alwaysAllow)
 		{
-			saveProblem = context.Services?.GetService<AlwaysAllowList>() is { } list
-				? list.Add(call.Tool)
-				: "The server has no settings file for this answer.";
+			AlwaysAllowList? list = context.Services?.GetService<AlwaysAllowList>();
+
+			saveProblem = list is null
+				? "The server has no settings file for this answer."
+				: unsavedChanges ? list.AllowUnsavedChanges() : list.Add(call.Tool);
 		}
 
-		CallToolResult result = ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
+		async Task<CallToolResult> RunAsync() =>
+			ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
+
+		CallToolResult result = await RunAsync().ConfigureAwait(false);
+
+		if (unsavedChanges is false)
+			result = await ToolPipeline.UnsavedChangesAsync(targetContext, settings, result, RunAsync, cancellationToken).ConfigureAwait(false);
 
 		if (alwaysAllow)
 		{
@@ -89,6 +104,7 @@ internal static partial class InventorTool
 			result.Meta[ConfirmationPanel.AlwaysAllowKey] = new JsonObject
 			{
 				["tool"] = call.Tool,
+				["kind"] = call.Kind,
 				["saved"] = saveProblem is null,
 				["message"] = saveProblem
 			};

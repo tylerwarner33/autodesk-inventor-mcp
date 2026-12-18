@@ -161,8 +161,10 @@ the answer of Claude Code. A button label has each word capitalized.
 - The server reads the list again before each write call, because the process of the panel writes it and the process of
 	the model reads it.
 - For each write tool, also the tools that run code: most users only use the UI of the client, and never open the
-	file. A tool in the list covers its calls with `allowUnsavedChanges`, because after the first change most calls pass
-	it. Only `inventor_close_documents` with `allowUnsavedChanges` always asks, because it throws away unsaved changes.
+	file. Only `inventor_close_documents` with `allowUnsavedChanges` always asks, because it throws away unsaved changes.
+- A change of a document with unsaved changes of the user is a separate question, not part of the question of the tool.
+	The server drops the flag of the model, asks when the add-in refuses, and runs the call again. Its Always Allow sets
+	`alwaysAllowUnsavedChanges`, for each tool. Accept with no answer selected is "Yes".
 	An IT department that wants a question before each write uses the policy.
 - Off when `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy locks the confirmation, or while a settings problem
 	exists. The panel then shows no Always Allow button, and Claude Code shows no "don't ask again" answer.
@@ -299,6 +301,7 @@ Docs and release:
 - Version 3.0.0 makes a clean cut of the old variable names, with no transition.
 - Always Allow is for one tool, in the user's own file, and for each write tool. Only a close that throws away
 	unsaved changes always asks.
+- The consent for unsaved changes of the user is its own question, for each tool, and the model cannot give it.
 
 ## Open questions
 

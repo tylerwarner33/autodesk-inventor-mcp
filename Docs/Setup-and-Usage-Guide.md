@@ -89,8 +89,9 @@ For work that no tool covers (ex. geometry), Claude writes and runs a C# snippet
 
 ## Safety
 
-- **Code does not run on a document with your own unsaved edits**, unless you allow it. Changes from Claude's earlier
-	calls do not stop it. Save your own edits before you ask for geometry.
+- **Code does not run on a document with your own unsaved edits**, unless you allow it. Claude Code or the Desktop
+	panel asks you, and "don't ask again" applies to each tool. Changes from Claude's earlier calls do not stop it. Save
+	your own edits before you ask for geometry.
 - **Each snippet is logged** to `executed-code.log` (see "Logs").
 - **Dialogs.** The server closes an information dialog with only `OK` (ex. an iLogic error) and gives Claude its text.
 	It leaves other dialogs open (ex. "Save changes?"), and Claude asks you which button to click.

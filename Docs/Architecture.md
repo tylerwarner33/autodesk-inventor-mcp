@@ -615,6 +615,15 @@ call opens is lost when it closes. `OpenOrReuseDocument` and `FindOpenDocument` 
 changes, unless the call passes `allowUnsavedChanges`. The saved file is the only safe restore point: when a call
 damages a document that has unsaved changes, a close with no save also loses those changes.
 
+The consent comes from the user, not from the model. While `confirmWriteTools` is on and the client can ask or shows
+panels, the call filter drops the `allowUnsavedChanges` of the model for these three tools
+(`ToolPipeline.GuardedTools`). When the add-in refuses with `unsaved-changes`, `ToolPipeline.UnsavedChangesAsync` asks
+the user about the document, sets the flag, and runs the call again. The question is separate from the question of the
+write tool, and its Always Allow sets `alwaysAllowUnsavedChanges`, for each tool. In Claude Desktop chat, the refusal
+gives a pending call of the kind `unsaved-changes`, both from the process of the model and from `inventor_confirm` in
+the process of the panel after the user allowed the write, so the panel shows a second question. A second run after
+the consent changes the document only one time: the first run stopped at the guard, before the snippet ran.
+
 The guard asks only for the changes of a person. `UnsavedChangeTracker` in the add-in reads Inventor's events
 (`OnDocumentChange`, Undo and Redo) into `UnsavedChangeLedger`:
 
@@ -737,7 +746,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 - Each snippet goes to an audit log before it runs, with a timestamp, the document, the client and the SHA-256 of the
 	code. The add-in writes the code in full the first time in each file, and decides this from the code that it runs,
 	so a caller cannot hide code from the log. The log and `addin.log` roll at 10 MB and keep 5 files.
-- Execution is refused on a document with unsaved changes that a person made, unless explicitly overridden. See "The
+- Execution is refused on a document with unsaved changes that a person made, until the user allows it. See "The
 	guard for unsaved changes protects the work of a person".
 - Roslyn loads on first use only.
 - Each tool has a title and `readOnlyHint`, `destructiveHint` and `openWorldHint`. Without a hint, the MCP
@@ -751,8 +760,8 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	batch is not a failure either, because the flag invites a repeat of the whole batch. `inventor_set_parameters` adds
 	`error: "no-parameter-set"` only when no item succeeded.
 - `tools` set to `read-only` removes each tool with no `readOnlyHint`, apart from the two that select and start a
-	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before each
-	call with `allowUnsavedChanges`: through elicitation when the client can ask, or through an MCP App panel when the
+	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before a call
+	changes a document with unsaved changes of the user: through elicitation when the client can ask, or through an MCP App panel when the
 	client shows one (Claude Desktop chat). The question shows the tool name and fixed text only. The panel also shows
 	the arguments, as text. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
 	user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file

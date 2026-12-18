@@ -88,6 +88,72 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 		if (CanAllow(tool, removesUnsavedGuard: false) is false)
 			return $"The settings do not let {tool} run with no question, so the server did not change {FilePath}.";
 
+		return WriteKey(SafetySettings.AlwaysAllowKey, text =>
+		{
+			if (text is null)
+				return (true, ListText([.. settings.DefaultAlwaysAllowTools.Where(name => name != tool), tool]));
+
+			if (SafetySettings.TryReadAlwaysAllow(text, out IReadOnlyList<string>? current) is false)
+				return (false, null);
+
+			List<string> tools = [.. current ?? settings.DefaultAlwaysAllowTools];
+
+			if (tools.Contains(tool, StringComparer.Ordinal))
+				return (true, null);
+
+			tools.Add(tool);
+
+			return (true, ListText(tools));
+		});
+	}
+
+	/// <summary>
+	/// 	True when the user can answer "Always allow" for a change of a document with unsaved changes of the user.
+	/// </summary>
+	public bool CanAllowUnsavedChanges => settings.CanAlwaysAllow;
+
+	/// <summary>
+	/// 	Says if a call may change a document with unsaved changes of the user with no question, for each tool.
+	/// </summary>
+	/// <returns>
+	/// 	True when <see cref="CanAllowUnsavedChanges"/> is true and the file sets the key to true. A file that the server
+	/// 	cannot read or that is not correct gives false, so the call asks.
+	/// </returns>
+	public bool AllowsUnsavedChanges() => CanAllowUnsavedChanges && ReadUnsavedChanges() is true;
+
+	/// <summary>
+	/// 	Sets <see cref="SafetySettings.AlwaysAllowUnsavedChangesKey"/> to true in the user's file. Makes the file when it
+	/// 	does not exist.
+	/// </summary>
+	/// <returns>
+	/// 	Null when the key is true now, or why the server did not change the file.
+	/// </returns>
+	public string? AllowUnsavedChanges()
+	{
+		if (CanAllowUnsavedChanges is false)
+			return $"The settings do not let a call change a document with your unsaved changes with no question, so the server did not change {FilePath}.";
+
+		return WriteKey(SafetySettings.AlwaysAllowUnsavedChangesKey, static text =>
+			text is null ? (true, "true")
+			: SafetySettings.TryReadAlwaysAllowUnsavedChanges(text, out bool? current) is false ? (false, null)
+			: (true, current is true ? null : "true"));
+	}
+
+	/// <summary>
+	/// 	Writes one key of the user's file, and keeps the comments and the other keys.
+	/// </summary>
+	/// <param name="key">
+	/// 	The key.
+	/// </param>
+	/// <param name="valueFor">
+	/// 	Gives the new value as JSON from the text of the file (null when there is no file): false when the file is not
+	/// 	correct, and a null value when the file needs no change.
+	/// </param>
+	/// <returns>
+	/// 	Null when the file holds the value now, or why the server did not change the file.
+	/// </returns>
+	private string? WriteKey(string key, Func<string?, (bool Correct, string? Value)> valueFor)
+	{
 		try
 		{
 			string updated;
@@ -98,28 +164,30 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 				bool byteOrderMark = bytes.AsSpan().StartsWith(_byteOrderMark);
 				byte[] json = byteOrderMark ? bytes[_byteOrderMark.Length..] : bytes;
 				string text = Encoding.UTF8.GetString(json);
+				(bool correct, string? value) = valueFor(text);
 
-				if (SafetySettings.TryReadAlwaysAllow(text, out IReadOnlyList<string>? current) is false)
+				if (correct is false)
 					return $"{FilePath} is not correct, so the server did not change it. Fix the file, then restart Claude.";
 
-				List<string> tools = [.. current ?? settings.DefaultAlwaysAllowTools];
-
-				if (tools.Contains(tool, StringComparer.Ordinal))
+				if (value is null)
 					return null;
 
-				tools.Add(tool);
-				updated = Splice(json, ListText(tools), text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
+				updated = Splice(json, key, value, text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n");
 
 				if (byteOrderMark)
 					updated = "\uFEFF" + updated;
 			}
 			else
 			{
-				List<string> tools = [.. settings.DefaultAlwaysAllowTools.Where(name => name != tool), tool];
+				(_, string? value) = valueFor(null);
+
+				if (value is null)
+					return null;
+
 				updated =
 					"// Your own Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
-					$"// \"{SafetySettings.AlwaysAllowKey}\" lists the write tools that run with no question. Remove a name to be asked again.\n" +
-					$"{{\n\t\"{SafetySettings.AlwaysAllowKey}\": {ListText(tools)}\n}}\n";
+					$"// The \"Always allow\" answers write \"{SafetySettings.AlwaysAllowKey}\" and \"{SafetySettings.AlwaysAllowUnsavedChangesKey}\". Remove a name, or set false, to be asked again.\n" +
+					$"{{\n\t\"{key}\": {value}\n}}\n";
 			}
 
 			Write(updated);
@@ -129,6 +197,23 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
 		{
 			return $"The server could not change {FilePath}: {exception.Message}";
+		}
+	}
+
+	private bool? ReadUnsavedChanges()
+	{
+		try
+		{
+			if (File.Exists(FilePath) is false)
+				return settings.DefaultAlwaysAllowUnsavedChanges;
+
+			return SafetySettings.TryReadAlwaysAllowUnsavedChanges(File.ReadAllText(FilePath), out bool? allow)
+				? allow ?? settings.DefaultAlwaysAllowUnsavedChanges
+				: null;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return null;
 		}
 	}
 
@@ -179,13 +264,16 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	private static string ListText(IEnumerable<string> tools) => $"[{string.Join(", ", tools.Select(static tool => $"\"{tool}\""))}]";
 
 	/// <summary>
-	/// 	Puts the list into the text of the file: in place of the old list, or as a new key after the last key.
+	/// 	Puts a value into the text of the file: in place of the old value of the key, or as a new key after the last key.
 	/// </summary>
 	/// <param name="json">
 	/// 	The UTF-8 text of the file, with no byte order mark. It holds one correct JSON object.
 	/// </param>
+	/// <param name="key">
+	/// 	The key.
+	/// </param>
 	/// <param name="list">
-	/// 	The new list, as JSON.
+	/// 	The new value, as JSON.
 	/// </param>
 	/// <param name="newLine">
 	/// 	The line break that the file uses.
@@ -193,7 +281,7 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 	/// <returns>
 	/// 	The new text.
 	/// </returns>
-	private static string Splice(byte[] json, string list, string newLine)
+	private static string Splice(byte[] json, string key, string list, string newLine)
 	{
 		Utf8JsonReader reader = new(json, _readerOptions);
 		long objectStart = -1;
@@ -212,7 +300,7 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 			if (reader.CurrentDepth != 1 || reader.TokenType is not JsonTokenType.PropertyName)
 				continue;
 
-			bool isList = reader.ValueTextEquals(SafetySettings.AlwaysAllowKey);
+			bool isList = reader.ValueTextEquals(key);
 			_ = reader.Read();
 			long start = reader.TokenStartIndex;
 			reader.Skip();
@@ -241,13 +329,13 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings)
 		{
 			head = Encoding.UTF8.GetString(json, 0, (int)lastValueEnd);
 			tail = Encoding.UTF8.GetString(json, (int)lastValueEnd, json.Length - (int)lastValueEnd);
-			insert = $",{newLine}\t\"{SafetySettings.AlwaysAllowKey}\": {list}";
+			insert = $",{newLine}\t\"{key}\": {list}";
 		}
 		else
 		{
 			head = Encoding.UTF8.GetString(json, 0, (int)objectStart);
 			tail = Encoding.UTF8.GetString(json, (int)objectStart, json.Length - (int)objectStart);
-			insert = $"{newLine}\t\"{SafetySettings.AlwaysAllowKey}\": {list}{newLine}";
+			insert = $"{newLine}\t\"{key}\": {list}{newLine}";
 		}
 
 		return head + insert + tail;

@@ -271,7 +271,7 @@ internal static partial class InventorTool
 		[Description("Turn iLogic rules off during the writes. Default false.")] bool suppressRules = false,
 		[Description("A rule to run once after the writes and the update, ex. the top level rule.")] string? runRuleAfter = null,
 		[Description("Add a user parameter that does not exist, from its expression. Numeric only. Default false.")] bool createIfMissing = false,
-		[Description("Set true to write to a document with unsaved changes that no tool call made, ex. the user's own edits. Only after the user agrees.")] bool allowUnsavedChanges = false,
+		[Description("Leave false. When the document has unsaved changes that no tool call made (ex. the user's own edits), the server asks the user and runs the call again if the user allows it. Set true only after the user agrees in the chat, for a client where the server cannot ask.")] bool allowUnsavedChanges = false,
 		CancellationToken cancellationToken = default)
 	{
 		if (parameters is null || parameters.Count == 0)

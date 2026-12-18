@@ -57,6 +57,12 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// </summary>
 	public const string AlwaysAllowKey = "alwaysAllowTools";
 
+	/// <summary>
+	/// 	The key that lets a call change a document with unsaved changes that the user made, with no question, for each
+	/// 	tool.
+	/// </summary>
+	public const string AlwaysAllowUnsavedChangesKey = "alwaysAllowUnsavedChanges";
+
 	private const string ResourceName = "InventorMcp.Server.ToolSettings.json";
 
 	private static readonly JsonDocumentOptions _jsonOptions = new()
@@ -91,6 +97,17 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// 	The list of <see cref="AlwaysAllowKey"/> in the embedded file, which applies when the user's file has no such key.
 	/// </summary>
 	public IReadOnlyList<string> DefaultAlwaysAllowTools { get; init; } = [];
+
+	/// <summary>
+	/// 	The value of <see cref="AlwaysAllowUnsavedChangesKey"/>, as the server read it at start.
+	/// </summary>
+	public bool AlwaysAllowUnsavedChanges { get; init; }
+
+	/// <summary>
+	/// 	The value of <see cref="AlwaysAllowUnsavedChangesKey"/> in the embedded file, which applies when the user's file
+	/// 	has no such key.
+	/// </summary>
+	public bool DefaultAlwaysAllowUnsavedChanges { get; init; }
 
 	/// <summary>
 	/// 	True when <see cref="AlwaysAllowKey"/> applies, and the user can answer "Always allow".
@@ -165,6 +182,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			throw new InvalidOperationException($"The embedded {FileName} is not correct: {string.Join(" ", problems)}");
 
 		IReadOnlyList<string> defaultAlwaysAllow = values.AlwaysAllow;
+		bool defaultAlwaysAllowUnsavedChanges = values.AlwaysAllowUnsavedChanges;
 
 		if (localReadError is not null)
 			problems.Add($"{LocalFilePath} could not be read: {localReadError}");
@@ -193,6 +211,8 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			Problems = problems,
 			AlwaysAllowTools = values.AlwaysAllow,
 			DefaultAlwaysAllowTools = defaultAlwaysAllow,
+			AlwaysAllowUnsavedChanges = values.AlwaysAllowUnsavedChanges,
+			DefaultAlwaysAllowUnsavedChanges = defaultAlwaysAllowUnsavedChanges,
 			CanAlwaysAllow = confirm && problems.Count == 0 && confirmVariableSet is false && policy.LocksConfirm is false,
 			LocalFileProblem = localFileProblem,
 			PolicyProblem = policyProblem
@@ -238,6 +258,45 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			tools = ToolList(value, out string? problem);
 
 			return problem is null;
+		}
+		catch (JsonException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// 	Reads the value of <see cref="AlwaysAllowUnsavedChangesKey"/> from the text of a settings file.
+	/// </summary>
+	/// <param name="text">
+	/// 	The text of the file.
+	/// </param>
+	/// <param name="allow">
+	/// 	The value, or null when the file has no such key.
+	/// </param>
+	/// <returns>
+	/// 	False when the file or the value is not correct. The caller then asks.
+	/// </returns>
+	internal static bool TryReadAlwaysAllowUnsavedChanges(string text, out bool? allow)
+	{
+		allow = null;
+
+		try
+		{
+			using JsonDocument document = JsonDocument.Parse(text, _jsonOptions);
+
+			if (document.RootElement.ValueKind is not JsonValueKind.Object)
+				return false;
+
+			if (document.RootElement.TryGetProperty(AlwaysAllowUnsavedChangesKey, out JsonElement value) is false)
+				return true;
+
+			if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+				return false;
+
+			allow = value.GetBoolean();
+
+			return true;
 		}
 		catch (JsonException)
 		{
@@ -368,8 +427,14 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 					problems.Add($"{where}: {problem}");
 
 				break;
+			case AlwaysAllowUnsavedChangesKey when entry.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+				values.AlwaysAllowUnsavedChanges = entry.Value.GetBoolean();
+				break;
+			case AlwaysAllowUnsavedChangesKey:
+				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{AlwaysAllowUnsavedChangesKey}\". The values are true and false, with no quotation marks.");
+				break;
 			default:
-				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\" and \"{AlwaysAllowKey}\".");
+				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\", \"{AlwaysAllowKey}\" and \"{AlwaysAllowUnsavedChangesKey}\".");
 				break;
 		}
 	}
@@ -411,5 +476,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		public bool Asks { get; set; }
 
 		public IReadOnlyList<string> AlwaysAllow { get; set; } = [];
+
+		public bool AlwaysAllowUnsavedChanges { get; set; }
 	}
 }

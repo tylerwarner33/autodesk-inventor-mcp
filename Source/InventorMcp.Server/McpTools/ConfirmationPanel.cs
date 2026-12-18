@@ -175,10 +175,14 @@ internal static class ConfirmationPanel
 	/// <param name="canAlwaysAllow">
 	/// 	True to show "Always allow" (see <see cref="AlwaysAllowList.CanAllow"/>).
 	/// </param>
+	/// <param name="unsavedDocument">
+	/// 	The document with unsaved changes of the user, for a call of the kind
+	/// 	<see cref="PendingConfirmations.UnsavedChangesKind"/>. Null for a write call.
+	/// </param>
 	/// <returns>
 	/// 	The result.
 	/// </returns>
-	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings, bool canAlwaysAllow)
+	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, string token, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
 	{
 		string arguments = JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented);
 
@@ -191,9 +195,15 @@ internal static class ConfirmationPanel
 				["tool"] = call.Name,
 				["title"] = title,
 				["arguments"] = arguments.Length > ArgumentsLimit ? arguments[..ArgumentsLimit] + "..." : arguments,
-				["canAlwaysAllow"] = canAlwaysAllow
+				["canAlwaysAllow"] = canAlwaysAllow,
+				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
+				["document"] = unsavedDocument
 			}
 		};
+
+		string message = unsavedDocument is null
+			? $"The user must confirm {call.Name} in the panel under this call. Nothing changed yet. "
+			: $"{unsavedDocument} has unsaved changes that the user made, so the user must allow {call.Name} to change it in the panel under this call. Nothing changed yet. ";
 
 		if (SettingsMeta(settings) is { } settingsMeta)
 			meta[SettingsKey] = settingsMeta;
@@ -208,7 +218,7 @@ internal static class ConfirmationPanel
 						new
 						{
 							status = "waiting-for-user",
-							message = $"The user must confirm {call.Name} in the panel under this call. Nothing changed yet. " +
+							message = message +
 								"Tell the user to answer in the panel, and wait. The panel runs the call when the user clicks Allow, and shows the result. " +
 								"Do not call the tool again for the same change. When the user says it ran, check the result with a read tool (ex. inventor_health)."
 						},

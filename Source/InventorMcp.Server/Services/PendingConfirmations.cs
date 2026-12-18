@@ -27,6 +27,17 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </summary>
 	public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
+	/// <summary>
+	/// 	The kind of a call that waits for the user to allow a write tool.
+	/// </summary>
+	public const string WriteKind = "write";
+
+	/// <summary>
+	/// 	The kind of a call that waits for the user to allow a change of a document with unsaved changes of the user.
+	/// 	Its arguments already have <c>allowUnsavedChanges</c>.
+	/// </summary>
+	public const string UnsavedChangesKind = "unsaved-changes";
+
 	private const string Extension = ".json";
 
 	/// <summary>
@@ -52,10 +63,13 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <param name="processId">
 	/// 	The Inventor process that the session of the model chose, or null.
 	/// </param>
+	/// <param name="kind">
+	/// 	<see cref="WriteKind"/> or <see cref="UnsavedChangesKind"/>.
+	/// </param>
 	/// <returns>
 	/// 	The token.
 	/// </returns>
-	public string Add(string tool, IDictionary<string, JsonElement>? arguments, int? releaseYear, int? processId)
+	public string Add(string tool, IDictionary<string, JsonElement>? arguments, int? releaseYear, int? processId, string kind = WriteKind)
 	{
 		_ = Directory.CreateDirectory(folder);
 		RemoveExpired();
@@ -68,6 +82,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 			["arguments"] = arguments is null ? new JsonObject() : JsonSerializer.SerializeToNode(arguments),
 			["releaseYear"] = releaseYear,
 			["processId"] = processId,
+			["kind"] = kind,
 			["created"] = time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)
 		};
 
@@ -119,7 +134,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 				? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(values.ToJsonString()) ?? []
 				: [];
 
-			return new PendingCall(tool, arguments, call["releaseYear"]?.GetValue<int?>(), call["processId"]?.GetValue<int?>());
+			return new PendingCall(tool, arguments, call["releaseYear"]?.GetValue<int?>(), call["processId"]?.GetValue<int?>(), call["kind"]?.GetValue<string>() ?? WriteKind);
 		}
 		catch (JsonException)
 		{
@@ -165,4 +180,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 /// <param name="ProcessId">
 /// 	The Inventor process that the session of the model chose, or null.
 /// </param>
-internal sealed record PendingCall(string Tool, Dictionary<string, JsonElement> Arguments, int? ReleaseYear, int? ProcessId);
+/// <param name="Kind">
+/// 	<see cref="PendingConfirmations.WriteKind"/> or <see cref="PendingConfirmations.UnsavedChangesKind"/>.
+/// </param>
+internal sealed record PendingCall(string Tool, Dictionary<string, JsonElement> Arguments, int? ReleaseYear, int? ProcessId, string Kind = PendingConfirmations.WriteKind);

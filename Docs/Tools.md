@@ -64,9 +64,9 @@ plugin under development with no Inventor restart (`Docs/Plugin-Development-Loop
 
 - Each snippet goes to `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` before it runs, with a timestamp, the
 	document, the client and the SHA-256 of the code. The code is written in full only the first time.
-- A snippet does not run on a document with unsaved changes that a person made (ex. your own edits in Inventor),
-	unless `allowUnsavedChanges` is passed. Changes from earlier tool calls need no flag. Save, or tell Claude that it
-	may continue.
+- A snippet does not run on a document with unsaved changes that a person made (ex. your own edits in Inventor) until
+	you allow it. The server asks you, and runs the call again when you allow it. See "Your unsaved changes". Changes from
+	earlier tool calls need no answer.
 - Roslyn loads on first use. A snippet compiles on the bridge thread, not on Inventor's main thread, and the add-in
 	keeps the 64 most recent compiled snippets.
 - A snippet runs inside a `SilentOperationScope`, so a dialog cannot stall the dispatcher.
@@ -85,8 +85,9 @@ limits that a model cannot change. The server reads them at start, and reads `al
 | Setting | Values | Effect |
 | --- | --- | --- |
 | `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
-| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before each call with `allowUnsavedChanges`. If you deny, the call does not run. |
+| `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before a call changes a document with your own unsaved changes. If you deny, the call does not run. |
 | `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
+| `alwaysAllowUnsavedChanges` | `true` or `false` (default) | `true` lets each tool change a document with your own unsaved changes with no question. Always Allow in that question sets it. See "Your unsaved changes". |
 
 ### Where the settings come from
 
@@ -146,9 +147,28 @@ Always Allow is not offered, and the list has no effect:
 - When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
 	exists. Then each write asks.
 
-Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). A tool in
-the list also covers its calls with `allowUnsavedChanges`. A model passes it only when you have unsaved edits of your
-own in the document, and the description of the tool tells the model to ask you first.
+Always Allow is offered for each write tool, also for the tools that run code (ex. `inventor_eval_csharp`). It does not
+cover a change of a document with your own unsaved changes. That is a separate question.
+
+### Your unsaved changes
+
+`inventor_eval_csharp`, `inventor_run_ilogic` and `inventor_set_parameters` do not change a document with unsaved
+changes that you made in Inventor (not a tool call), because a call that damages them cannot give them back. The add-in
+refuses the call. Then the server asks you, with the document name, and runs the call again when you allow it:
+
+| Client | How |
+| --- | --- |
+| Claude Code | A second question: "Yes", "Yes, and don't ask again for documents with my unsaved changes", and "No". Accept with no answer selected is "Yes". |
+| Claude Desktop chat | After you click Allow, the same panel asks the second question, with Allow, Always Allow and Deny. |
+
+The question is about your unsaved changes, not about the tool. Always Allow sets `alwaysAllowUnsavedChanges` to `true`
+in your own `ToolSettings.json`, and then no tool asks about your unsaved changes. To be asked again, set it to `false`.
+The same settings that turn the "Always allow" list off turn it off.
+
+The model cannot skip the question: while the client can ask, the server drops an `allowUnsavedChanges` that the model
+sends to these three tools. A client that can neither ask nor show a panel gets the refusal of the add-in, and the
+model may pass `allowUnsavedChanges` after you agree in the chat. With `confirmWriteTools` set to `false`, nothing asks,
+and the flag of the model applies.
 
 Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
 call writes the file.

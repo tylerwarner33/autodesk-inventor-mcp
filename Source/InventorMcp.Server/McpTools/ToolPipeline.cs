@@ -49,6 +49,18 @@ internal static class ToolPipeline
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
 
 	/// <summary>
+	/// 	The tools whose add-in guard refuses a document with unsaved changes that a person made
+	/// 	(<c>unsaved-changes</c>). The server asks the user about such a change, and does not take the flag from the
+	/// 	model. See <see cref="UnsavedChangesAsync"/>.
+	/// </summary>
+	internal static IReadOnlySet<string> GuardedTools { get; } = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"inventor_eval_csharp",
+		"inventor_run_ilogic",
+		"inventor_set_parameters"
+	};
+
+	/// <summary>
 	/// 	The most characters of the arguments in the question of Claude Code. The panel shows more.
 	/// </summary>
 	private const int QuestionArgumentsLimit = 2000;
@@ -130,6 +142,9 @@ internal static class ToolPipeline
 	{
 		_ = builder.WithToolsFromAssembly(typeof(InventorTool).Assembly, ResultSerializerOptions);
 
+		// inventor_confirm reads the settings, to ask about unsaved changes after a confirmed write.
+		_ = builder.Services.AddSingleton(settings);
+
 		if (settings.ReadOnlyTools)
 		{
 			// After the library fills the collection from the registered tools.
@@ -197,9 +212,22 @@ internal static class ToolPipeline
 			{
 				// The client writes the name. A name that matched no tool is not exported.
 				CallToolResult result = await ServerTelemetry.RunToolCallAsync(
-					async () => await GateAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } answer
-						? answer
-						: await next(context, cancellationToken).ConfigureAwait(false),
+					async () =>
+					{
+						TakeUnsavedFlagFromModel(context, settings);
+
+						if (await GateAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } answer)
+							return answer;
+
+						CallToolResult ran = await next(context, cancellationToken).ConfigureAwait(false);
+
+						return await UnsavedChangesAsync(
+							context,
+							settings,
+							ran,
+							async () => await next(context, cancellationToken).ConfigureAwait(false),
+							cancellationToken).ConfigureAwait(false);
+					},
 					context.MatchedPrimitive is null ? null : context.Params?.Name,
 					() => (bridge.ReleaseYear, bridge.ClientName, selection.Source)).ConfigureAwait(false);
 
@@ -478,7 +506,7 @@ internal static class ToolPipeline
 			});
 		}
 
-		ElicitResult answer;
+		string? choice;
 		AlwaysAllowList? alwaysAllow = context.Services?.GetService<AlwaysAllowList>();
 		bool canAlwaysAllow = alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
@@ -492,13 +520,7 @@ internal static class ToolPipeline
 				: $"The model wants to call {name} with {AllowUnsavedChangesArgument}, so it can change a document that has unsaved changes. Allow this call?")
 				+ $" Arguments from the model (not checked by the server): {ArgumentsLine(context.Params.Arguments, QuestionArgumentsLimit)}";
 
-			answer = await context.Server.ElicitAsync(
-				new ElicitRequestParams
-				{
-					Message = question + problems,
-					RequestedSchema = AnswerSchema(name, canAlwaysAllow)
-				},
-				cancellationToken).ConfigureAwait(false);
+			choice = await AskAsync(context, question + problems, $"Yes, and don't ask again for {name}", canAlwaysAllow, cancellationToken).ConfigureAwait(false);
 		}
 		catch (McpException)
 		{
@@ -509,11 +531,7 @@ internal static class ToolPipeline
 			});
 		}
 
-		string choice = answer.Content?.TryGetValue(AnswerField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String
-			? value.GetString() ?? AllowAnswer
-			: AllowAnswer;
-
-		if (answer.IsAccepted is false || choice == DenyAnswer)
+		if (choice is null)
 			return DeniedByUser();
 
 		// The call runs also when the file cannot change: the user allowed it. The next call asks again.
@@ -524,20 +542,235 @@ internal static class ToolPipeline
 	}
 
 	/// <summary>
+	/// 	Asks the user a question with the answers of the Claude Code permission prompt.
+	/// </summary>
+	/// <remarks>
+	/// 	Accept with no answer selected is "Yes". Decline, Escape and "No" deny.
+	/// </remarks>
+	/// <param name="context">
+	/// 	The context of the call.
+	/// </param>
+	/// <param name="message">
+	/// 	The question.
+	/// </param>
+	/// <param name="alwaysAllowTitle">
+	/// 	The text of the "don't ask again" answer.
+	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to offer the "don't ask again" answer.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the question.
+	/// </param>
+	/// <returns>
+	/// 	<see cref="AllowAnswer"/> or <see cref="AlwaysAllowAnswer"/>, or null when the user denied.
+	/// </returns>
+	/// <exception cref="McpException">
+	/// 	The client did not answer.
+	/// </exception>
+	private static async Task<string?> AskAsync(
+		RequestContext<CallToolRequestParams> context,
+		string message,
+		string alwaysAllowTitle,
+		bool canAlwaysAllow,
+		CancellationToken cancellationToken)
+	{
+		ElicitResult answer = await context.Server.ElicitAsync(
+			new ElicitRequestParams
+			{
+				Message = message,
+				RequestedSchema = AnswerSchema(alwaysAllowTitle, canAlwaysAllow)
+			},
+			cancellationToken).ConfigureAwait(false);
+
+		string choice = answer.Content?.TryGetValue(AnswerField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String
+			? value.GetString() ?? AllowAnswer
+			: AllowAnswer;
+
+		return answer.IsAccepted is false || choice == DenyAnswer ? null : choice;
+	}
+
+	/// <summary>
+	/// 	Drops the <c>allowUnsavedChanges</c> of the model from a call of a guarded tool, when the user can answer.
+	/// </summary>
+	/// <remarks>
+	/// 	The consent to change a document with unsaved changes of a person comes from the user: the server asks when the
+	/// 	add-in refuses (see <see cref="UnsavedChangesAsync"/>). A client that can neither ask nor show a panel keeps the
+	/// 	flag of the model. With the confirmation off, nothing asks and the flag of the model stays.
+	/// </remarks>
+	private static void TakeUnsavedFlagFromModel(RequestContext<CallToolRequestParams> context, SafetySettings settings)
+	{
+		if (context.Params is { Arguments: { } arguments } call
+			&& settings.ConfirmWriteTools
+			&& GuardedTools.Contains(call.Name)
+			&& RemovesUnsavedGuard(arguments)
+			&& (CanAskUser(context.Server) || ConfirmationPanel.ClientShowsPanels(context.Server)))
+		{
+			arguments[AllowUnsavedChangesArgument] = JsonSerializer.SerializeToElement(false);
+		}
+	}
+
+	/// <summary>
+	/// 	Asks the user when the add-in refused a call of a guarded tool because the document has unsaved changes that a
+	/// 	person made, and runs the call again with <c>allowUnsavedChanges</c> when the user allows it.
+	/// </summary>
+	/// <remarks>
+	/// 	The question is about the document, not the tool: "Always allow" sets
+	/// 	<see cref="SafetySettings.AlwaysAllowUnsavedChangesKey"/>, which applies to each tool. A client that shows panels
+	/// 	gets a panel of the kind <see cref="PendingConfirmations.UnsavedChangesKind"/>. A client that can do neither gets
+	/// 	the refusal of the add-in.
+	/// </remarks>
+	/// <param name="context">
+	/// 	The context of the call. Its arguments get <c>allowUnsavedChanges</c> when the call can run again.
+	/// </param>
+	/// <param name="settings">
+	/// 	The safety settings.
+	/// </param>
+	/// <param name="result">
+	/// 	The result of the call.
+	/// </param>
+	/// <param name="runAgain">
+	/// 	Runs the call again with the arguments of the context.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the question.
+	/// </param>
+	/// <returns>
+	/// 	The result to return.
+	/// </returns>
+	internal static async Task<CallToolResult> UnsavedChangesAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		CallToolResult result,
+		Func<Task<CallToolResult>> runAgain,
+		CancellationToken cancellationToken)
+	{
+		if (context.Params is not { } call
+			|| settings.ConfirmWriteTools is false
+			|| GuardedTools.Contains(call.Name) is false
+			|| RemovesUnsavedGuard(call.Arguments)
+			|| ErrorOf(result) is not { Code: Contracts.BridgeErrorCodes.UnsavedChanges } refusal)
+		{
+			return result;
+		}
+
+		AlwaysAllowList? list = context.Services?.GetService<AlwaysAllowList>();
+		bool canAlwaysAllow = list?.CanAllowUnsavedChanges is true;
+		string document = DocumentOf(refusal.Message);
+
+		call.Arguments ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+		call.Arguments[AllowUnsavedChangesArgument] = JsonSerializer.SerializeToElement(true);
+
+		if (list?.AllowsUnsavedChanges() is true)
+			return await runAgain().ConfigureAwait(false);
+
+		if (CanAskUser(context.Server))
+		{
+			string? choice;
+
+			try
+			{
+				choice = await AskAsync(
+					context,
+					$"{document} has unsaved changes that you made in Inventor, not the model. If the call {call.Name} damages them, " +
+					"they cannot be recovered. Save the document to keep them safe. Allow the call to change it anyway?",
+					"Yes, and don't ask again for documents with my unsaved changes",
+					canAlwaysAllow,
+					cancellationToken).ConfigureAwait(false);
+			}
+			catch (McpException)
+			{
+				return result;
+			}
+
+			if (choice is null)
+				return UnsavedChangesDenied(document);
+
+			// The call runs also when the file cannot change: the user allowed it. The next call asks again.
+			if (choice == AlwaysAllowAnswer && canAlwaysAllow)
+				_ = list!.AllowUnsavedChanges();
+
+			return await runAgain().ConfigureAwait(false);
+		}
+
+		if (ConfirmationPanel.ClientShowsPanels(context.Server) && context.Services is { } services)
+		{
+			BridgeClient bridge = services.GetRequiredService<BridgeClient>();
+			ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
+
+			string token = services.GetRequiredService<PendingConfirmations>().Add(
+				call.Name,
+				call.Arguments,
+				bridge.ReleaseYear ?? selection.Chosen,
+				selection.ChosenProcessId,
+				PendingConfirmations.UnsavedChangesKind);
+
+			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, token, settings, canAlwaysAllow, document);
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// 	The <c>error</c> and <c>message</c> of a result that reports a failure, or null.
+	/// </summary>
+	private static (string Code, string Message)? ErrorOf(CallToolResult result)
+	{
+		foreach (ContentBlock block in result.Content)
+		{
+			if (block is not TextContentBlock { Text: { } text } || text.StartsWith('{') is false)
+				continue;
+
+			try
+			{
+				using JsonDocument parsed = JsonDocument.Parse(text);
+
+				if (parsed.RootElement.TryGetProperty("error", out JsonElement error) && error.ValueKind is JsonValueKind.String)
+				{
+					string message = parsed.RootElement.TryGetProperty("message", out JsonElement value) && value.ValueKind is JsonValueKind.String
+						? value.GetString() ?? ""
+						: "";
+
+					return (error.GetString() ?? "", message);
+				}
+			}
+			catch (JsonException)
+			{
+				// Text that only looks like JSON is not a failure.
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// 	The name of the document in the refusal of the add-in, which starts with the name in quotation marks.
+	/// </summary>
+	private static string DocumentOf(string message) =>
+		message.StartsWith('\'') && message.IndexOf('\'', 1) is int end and > 1 ? message[1..end] : "The document";
+
+	private static CallToolResult UnsavedChangesDenied(string document) => Refusal(new
+	{
+		error = "denied-by-user",
+		message = $"The user did not allow the call to change {document}, which has unsaved changes that the user made. Nothing was done. " +
+			$"Ask the user to save {document}, then try again. Do not try another tool to get the same effect."
+	});
+
+	/// <summary>
 	/// 	The answers of the question in Claude Code, with the words of the Claude Code permission prompt.
 	/// </summary>
 	/// <remarks>
 	/// 	The client adds its own Accept and Decline buttons to each form. When "don't ask again" is not possible, the form
 	/// 	has no field, so one click answers. A field with only "Yes" and "No" asks the same thing two times.
 	/// </remarks>
-	private static ElicitRequestParams.RequestSchema AnswerSchema(string tool, bool canAlwaysAllow)
+	private static ElicitRequestParams.RequestSchema AnswerSchema(string alwaysAllowTitle, bool canAlwaysAllow)
 	{
 		if (canAlwaysAllow is false)
 			return new ElicitRequestParams.RequestSchema { Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal) };
 
 		List<ElicitRequestParams.EnumSchemaOption> options = [new() { Const = AllowAnswer, Title = "Yes" }];
 
-		options.Add(new() { Const = AlwaysAllowAnswer, Title = $"Yes, and don't ask again for {tool}" });
+		options.Add(new() { Const = AlwaysAllowAnswer, Title = alwaysAllowTitle });
 		options.Add(new() { Const = DenyAnswer, Title = "No" });
 
 		return new ElicitRequestParams.RequestSchema

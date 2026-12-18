@@ -16,5 +16,10 @@
 	// again. A tool in the list also runs with no question when the call has allowUnsavedChanges, except
 	// inventor_close_documents, which then throws away the unsaved changes and always asks. A variable or a policy that
 	// sets the confirmation makes each write ask.
-	"alwaysAllowTools": []
+	"alwaysAllowTools": [],
+
+	// A call that would change a document with unsaved changes that you made in Inventor (not a tool call) asks you
+	// first, for each tool. "Always allow" in that question sets this key to true in your own file, for each tool. The
+	// same settings that turn "alwaysAllowTools" off turn it off.
+	"alwaysAllowUnsavedChanges": false
 }

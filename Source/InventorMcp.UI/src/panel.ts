@@ -20,6 +20,9 @@ interface Confirmation {
 	title: string | null;
 	arguments: string;
 	canAlwaysAllow: boolean;
+	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
+	kind: "write" | "unsaved-changes";
+	document: string | null;
 }
 
 /** The settings problems, from the result `_meta` of any call while a problem exists. */
@@ -62,6 +65,10 @@ const page = {
 	confirm: element("confirm"),
 	tool: element("tool"),
 	toolTitle: element("tool-title"),
+	questionWrite: element("question-write"),
+	questionUnsaved: element("question-unsaved"),
+	document: element("document"),
+	unsavedTool: element("unsaved-tool"),
 	arguments: element("arguments"),
 	allow: element<HTMLButtonElement>("allow"),
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
@@ -87,6 +94,8 @@ function readConfirmation(value: unknown): Confirmation | null {
 		title: typeof value.title === "string" ? value.title : null,
 		arguments: typeof value.arguments === "string" ? value.arguments : "{}",
 		canAlwaysAllow: value.canAlwaysAllow === true,
+		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
+		document: typeof value.document === "string" ? value.document : null,
 	};
 }
 
@@ -158,10 +167,19 @@ function showSettings(settings: SettingsNotice): void {
 }
 
 function showConfirmation(confirmation: Confirmation): void {
-	page.title.textContent = "Inventor MCP · Confirm a change";
+	const unsaved = confirmation.kind === "unsaved-changes";
+
+	page.title.textContent = unsaved ? "Inventor MCP · Your unsaved changes" : "Inventor MCP · Confirm a change";
 	page.confirm.hidden = false;
+	page.questionWrite.hidden = unsaved;
+	page.questionUnsaved.hidden = unsaved === false;
 	page.tool.textContent = confirmation.tool;
 	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
+	page.document.textContent = confirmation.document ?? "The document";
+	page.unsavedTool.textContent = confirmation.tool;
+	page.alwaysAllow.title = unsaved
+		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
+		: `Do not ask again before ${confirmation.tool}.`;
 	page.arguments.textContent = confirmation.arguments;
 	page.allow.disabled = false;
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
@@ -174,6 +192,7 @@ const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
 
 let token: string | null = null;
 let toolName = "";
+let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
 
@@ -185,8 +204,10 @@ function doneText(choice: Answer, meta: Record<string, unknown>): string {
 
 	const saved = meta[AlwaysAllowKey];
 
+	const what = kind === "unsaved-changes" ? "a call changes a document with your unsaved changes" : toolName;
+
 	return isRecord(saved) && saved.saved === true
-		? `Done. Inventor MCP no longer asks before ${toolName}. Tell Claude to continue.`
+		? `Done. Inventor MCP no longer asks before ${what}. Tell Claude to continue.`
 		: `Done, but Always Allow was not saved: ${isRecord(saved) && typeof saved.message === "string" ? saved.message : "no answer from the server."} Tell Claude to continue.`;
 }
 
@@ -203,6 +224,17 @@ async function answer(choice: Answer): Promise<void> {
 	try {
 		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, answer: choice } });
 		const text = firstText(result);
+		const next = readConfirmation(result._meta?.[ConfirmationKey]);
+
+		// The call found unsaved changes that the user made, so the server asks a second question.
+		if (next !== null) {
+			token = next.token;
+			toolName = next.tool;
+			kind = next.kind;
+			showConfirmation(next);
+			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+			return;
+		}
 
 		showStatus(result.isError === true
 			? "The call did not run, or it failed. Tell Claude."
@@ -255,6 +287,7 @@ app.ontoolresult = (result) => {
 	if (confirmation !== null) {
 		token = confirmation.token;
 		toolName = confirmation.tool;
+		kind = confirmation.kind;
 		showConfirmation(confirmation);
 		return;
 	}

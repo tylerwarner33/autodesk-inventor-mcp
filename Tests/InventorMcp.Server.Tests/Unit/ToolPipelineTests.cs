@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace InventorMcp.Server.Tests.Unit;
 
@@ -569,6 +570,192 @@ public sealed class ToolPipelineTests
 	private static Dictionary<string, JsonElement> Answer(string answer) =>
 		new(StringComparer.Ordinal) { ["answer"] = JsonSerializer.SerializeToElement(answer) };
 
+	/// <summary>
+	/// 	Acts as <c>inventor_set_parameters</c> on a document with unsaved changes that a person made: the add-in refuses
+	/// 	until the call has <c>allowUnsavedChanges</c>.
+	/// </summary>
+	private sealed class UnsavedDocumentTool
+	{
+		public int Runs { get; private set; }
+
+		public McpServerTool Tool { get; }
+
+		public UnsavedDocumentTool() =>
+			Tool = McpServerTool.Create(
+				(bool allowUnsavedChanges) =>
+				{
+					if (allowUnsavedChanges is false)
+						return """{"error":"unsaved-changes","message":"'Part1' has unsaved changes that no tool call made, ex. the user's own edits in Inventor."}""";
+
+					Runs++;
+
+					return """{"document":"Part1","succeeded":1}""";
+				},
+				new McpServerToolCreateOptions { Name = "inventor_set_parameters", Title = "Set several parameters", Destructive = true });
+	}
+
+	private static Dictionary<string, object?> UnsavedArguments(bool modelFlag = false) =>
+		new(StringComparer.Ordinal) { ["allowUnsavedChanges"] = modelFlag };
+
+	[Fact]
+	public async Task UnsavedChangesOfThePersonAskAboutTheDocument()
+	{
+		UnsavedDocumentTool tool = new();
+		List<ElicitRequestParams> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			(request, _) =>
+			{
+				questions.Add(request!);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("allow") });
+			},
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.Equal(1, tool.Runs);
+
+		ElicitRequestParams question = Assert.Single(questions);
+		Assert.StartsWith("Part1 has unsaved changes that you made in Inventor", question.Message, StringComparison.Ordinal);
+
+		ElicitRequestParams.TitledSingleSelectEnumSchema answers = Assert.IsType<ElicitRequestParams.TitledSingleSelectEnumSchema>(question.RequestedSchema?.Properties["answer"]);
+		Assert.Equal(["Yes", "Yes, and don't ask again for documents with my unsaved changes", "No"], answers.OneOf.Select(static option => option.Title));
+	}
+
+	[Fact]
+	public async Task FlagOfTheModelDoesNotSkipTheQuestion()
+	{
+		UnsavedDocumentTool tool = new();
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("deny") });
+			},
+			replace: tool.Tool);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(modelFlag: true), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(1, questions);
+		Assert.Equal(0, tool.Runs);
+		Assert.Contains("denied-by-user", Text(result), StringComparison.Ordinal);
+		Assert.Contains("Ask the user to save Part1", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task DontAskAgainForUnsavedChangesAppliesToEachTool()
+	{
+		UnsavedDocumentTool tool = new();
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings with { DefaultAlwaysAllowTools = ["inventor_set_parameters"] },
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept", Content = Answer("always-allow") });
+			},
+			replace: tool.Tool);
+
+		_ = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+		_ = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(1, questions);
+		Assert.Equal(2, tool.Runs);
+
+		string file = await File.ReadAllTextAsync(server.SettingsFile, TestContext.Current.CancellationToken);
+		Assert.Contains("\"alwaysAllowUnsavedChanges\": true", file, StringComparison.Ordinal);
+		Assert.DoesNotContain("alwaysAllowTools\": [", file, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task WriteQuestionAndUnsavedQuestionAreTwoQuestions()
+	{
+		UnsavedDocumentTool tool = new();
+		List<string> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			AlwaysAllowSettings,
+			(request, _) =>
+			{
+				questions.Add(request!.Message);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept" });
+			},
+			replace: tool.Tool);
+
+		_ = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(2, questions.Count);
+		Assert.StartsWith("The model wants to call inventor_set_parameters", questions[0], StringComparison.Ordinal);
+		Assert.StartsWith("Part1 has unsaved changes", questions[1], StringComparison.Ordinal);
+		Assert.Equal(1, tool.Runs);
+	}
+
+	[Fact]
+	public async Task PanelAsksAboutUnsavedChangesAfterAllow()
+	{
+		UnsavedDocumentTool tool = new();
+
+		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true, replace: tool.Tool);
+
+		CallToolResult waiting = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+		JsonNode write = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
+		Assert.Equal("write", write["kind"]!.GetValue<string>());
+
+		// Allow in the panel runs the call, which finds the unsaved changes and asks again in the same panel.
+		CallToolResult allowed = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = write["token"]!.GetValue<string>(), ["answer"] = "allow" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		JsonNode unsaved = Assert.IsType<JsonObject>(allowed.Meta?["inventormcp/confirmation"]);
+		Assert.Equal("unsaved-changes", unsaved["kind"]!.GetValue<string>());
+		Assert.Equal("Part1", unsaved["document"]!.GetValue<string>());
+		Assert.Equal(0, tool.Runs);
+
+		CallToolResult always = await server.Client.CallToolAsync(
+			"inventor_confirm",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = unsaved["token"]!.GetValue<string>(), ["answer"] = "always-allow" },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(1, tool.Runs);
+		Assert.True(always.Meta?["inventormcp/always-allow"]?["saved"]?.GetValue<bool>());
+		Assert.Equal("unsaved-changes", always.Meta?["inventormcp/always-allow"]?["kind"]?.GetValue<string>());
+	}
+
+	[Fact]
+	public async Task NoQuestionAboutUnsavedChangesWhenTheConfirmationIsOff()
+	{
+		UnsavedDocumentTool tool = new();
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: false),
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "accept" });
+			},
+			replace: tool.Tool);
+
+		CallToolResult refused = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(), cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult flagged = await server.Client.CallToolAsync("inventor_set_parameters", UnsavedArguments(modelFlag: true), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal(0, questions);
+		Assert.Contains("unsaved-changes", Text(refused), StringComparison.Ordinal);
+		Assert.DoesNotContain("error", Text(flagged), StringComparison.Ordinal);
+	}
+
 	[Fact]
 	public async Task ClientThatCanAskGetsAQuestionAndNoPanel()
 	{
@@ -728,7 +915,8 @@ public sealed class ToolPipelineTests
 		public static async Task<ToolServer> StartAsync(
 			SafetySettings settings,
 			Func<ElicitRequestParams?, CancellationToken, ValueTask<ElicitResult>>? answer = null,
-			bool panels = false)
+			bool panels = false,
+			McpServerTool? replace = null)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
@@ -747,6 +935,19 @@ public sealed class ToolPipelineTests
 				.WithInventorTools(settings)
 				.WithInventorPanels(settings)
 				.WithInventorCallFilter(settings, (tool, outcome, _, _) => outcomes.Enqueue($"{tool} {outcome}"));
+
+			// A tool of the server that a test replaces with its own, ex. one that acts as the add-in.
+			if (replace is not null)
+			{
+				_ = builder.Services.PostConfigure<McpServerOptions>(options =>
+				{
+					if (options.ToolCollection is not { } tools)
+						return;
+
+					_ = tools.Remove(tools.First(tool => tool.ProtocolTool.Name == replace.ProtocolTool.Name));
+					tools.Add(replace);
+				});
+			}
 
 			IHost host = builder.Build();
 			await host.StartAsync(TestContext.Current.CancellationToken);

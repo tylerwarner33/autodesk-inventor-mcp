@@ -144,6 +144,42 @@ public sealed class AlwaysAllowListTests : IDisposable
 	}
 
 	[Fact]
+	public void UnsavedChangesKeyIsWrittenNextToTheList()
+	{
+		AlwaysAllowList list = List();
+		File.WriteAllText(_file, "{\n\t\"alwaysAllowTools\": [\"inventor_stop\"] // Mine.\n}\n");
+
+		Assert.False(list.AllowsUnsavedChanges());
+		Assert.Null(list.AllowUnsavedChanges());
+
+		Assert.True(list.AllowsUnsavedChanges());
+		Assert.Equal(
+			"{\n\t\"alwaysAllowTools\": [\"inventor_stop\"],\n\t\"alwaysAllowUnsavedChanges\": true // Mine.\n}\n",
+			File.ReadAllText(_file));
+	}
+
+	[Fact]
+	public void UnsavedChangesKeyFalseIsReplaced()
+	{
+		AlwaysAllowList list = List();
+		File.WriteAllText(_file, "{ \"alwaysAllowUnsavedChanges\": false }");
+
+		Assert.Null(list.AllowUnsavedChanges());
+
+		Assert.Equal("{ \"alwaysAllowUnsavedChanges\": true }", File.ReadAllText(_file));
+	}
+
+	[Fact]
+	public void UnsavedChangesAreNotAllowedWhenTheSettingsDoNotLetTheListApply()
+	{
+		AlwaysAllowList list = List(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true));
+		File.WriteAllText(_file, "{ \"alwaysAllowUnsavedChanges\": true }");
+
+		Assert.False(list.AllowsUnsavedChanges());
+		Assert.NotNull(list.AllowUnsavedChanges());
+	}
+
+	[Fact]
 	public void CloseThatThrowsAwayUnsavedChangesIsNeverAllowed()
 	{
 		AlwaysAllowList list = List();

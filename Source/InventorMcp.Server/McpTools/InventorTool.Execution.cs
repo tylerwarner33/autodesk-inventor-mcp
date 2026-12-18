@@ -43,11 +43,11 @@ internal static partial class InventorTool
 		A result over 40,000 characters keeps its start and its end, names a file with the full text, and has
 		returnValueTruncated or outputTruncated. Return less, or filter, in place of a second run.
 
-		This executes arbitrary code in the user's CAD session. Every snippet is written to an audit log. Execution is
-		refused when the document has unsaved changes that no tool call made (ex. the user's own edits in Inventor),
-		unless allowUnsavedChanges is set, because that work cannot be recovered. Changes from earlier tool calls, and a
-		document that a tool call opened, need no flag. Pass allowUnsavedChanges only after the user agrees. Prefer
-		inventor_set_parameter for a change a parameter can express.
+		This executes arbitrary code in the user's CAD session. Every snippet is written to an audit log. When the
+		document has unsaved changes that no tool call made (ex. the user's own edits in Inventor), the server asks the
+		user before the snippet runs, because that work cannot be recovered. Changes from earlier tool calls, and a
+		document that a tool call opened, need no question. Prefer inventor_set_parameter for a change a parameter can
+		express.
 
 		Confirm with inventor_api_lookup that a member exists and what it takes before you use it in a snippet. A
 		compile error for a member that does not exist carries a HINT with the near members of that type. Some members
@@ -69,7 +69,7 @@ internal static partial class InventorTool
 		ApiReferenceService apiReference,
 		[Description("The C# snippet to run.")] string code,
 		[Description("A display name, a full path, or a full document name (the path with the model state) of the open document. Omit for the active document: during an edit in place, that is the document in edit.")] string? documentName = null,
-		[Description("Set true to run against a document with unsaved changes that no tool call made, ex. the user's own edits. Only after the user agrees: those changes cannot be recovered if the snippet damages them.")] bool allowUnsavedChanges = false,
+		[Description("Leave false. When the document has unsaved changes that no tool call made (ex. the user's own edits), the server asks the user and runs the call again if the user allows it. Set true only after the user agrees in the chat, for a client where the server cannot ask.")] bool allowUnsavedChanges = false,
 		[Description("Turn iLogic rules off while the snippet runs, so a parameter change does not run them. They are turned back on after it, also after a failure. RulesEnabled is a setting of the whole session.")] bool suppressRules = false,
 		CancellationToken cancellationToken = default) =>
 		SafeAsync(() => WithRulesSuppressedAsync(
@@ -250,7 +250,7 @@ internal static partial class InventorTool
 		BridgeClient bridge,
 		[Description("The iLogic rule body, in VB.NET. Omit when ruleName is given.")] string? code = null,
 		[Description("A display name, a full path, or a full document name (the path with the model state) of an open document. Omit for the active document: during an edit in place, that is the document in edit.")] string? documentName = null,
-		[Description("Set true to run against a document with unsaved changes that no tool call made, ex. the user's own edits. Only after the user agrees: those changes cannot be recovered if the rule damages them.")] bool allowUnsavedChanges = false,
+		[Description("Leave false. When the document has unsaved changes that no tool call made (ex. the user's own edits), the server asks the user and runs the call again if the user allows it. Set true only after the user agrees in the chat, for a client where the server cannot ask.")] bool allowUnsavedChanges = false,
 		[Description("The name of a rule in the document to run, in place of code.")] string? ruleName = null,
 		CancellationToken cancellationToken = default)
 	{
