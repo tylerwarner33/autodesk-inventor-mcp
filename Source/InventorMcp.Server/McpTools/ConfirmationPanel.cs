@@ -18,8 +18,8 @@ namespace InventorMcp.Server.McpTools;
 /// <remarks>
 /// 	Claude Desktop chat cannot ask through elicitation for a local server, but it shows an MCP App under a tool call.
 /// 	A tool has a panel only when its entry in <c>tools/list</c> names the resource. A result alone shows no panel.
-/// 	Only this file uses the MCP Apps extension, which is experimental in the C# SDK, so a change of the API changes one
-/// 	file. See <c>Docs/Tools.md</c>, "Limit what a model can do", and <c>Docs/Research/Tool-Settings-Checks.md</c>.
+/// 	Only this file and <see cref="ModelViewer"/> use the MCP Apps extension, which is experimental in the C# SDK, so a
+/// 	change of the API changes two files. See <c>Docs/Tools.md</c>, "Limit what a model can do", and <c>Docs/Research/Tool-Settings-Checks.md</c>.
 /// </remarks>
 [McpServerResourceType]
 internal static class ConfirmationPanel
@@ -69,9 +69,9 @@ internal static class ConfirmationPanel
 	private static readonly JsonSerializerOptions _indented = new(ToolPipeline.ResultSerializerOptions) { WriteIndented = true };
 
 	/// <summary>
-	/// 	Says if a tool is only for the panel, so a model must not call it.
+	/// 	Says if a tool is only for a panel (this one or the viewer), so a model must not call it.
 	/// </summary>
-	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool;
+	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool || ModelViewer.IsAppOnly(tool);
 
 	/// <summary>
 	/// 	Says if the client shows MCP App panels.
@@ -96,14 +96,15 @@ internal static class ConfirmationPanel
 	{
 		_ = builder
 			.WithMcpApps()
-			.WithResources([typeof(ConfirmationPanel)])
-			// The app-only tools stay out of the list of a client that shows no panel, so its model cannot call them.
+			.WithResources([typeof(ConfirmationPanel), typeof(ModelViewer)])
+			// The app-only tools, and the viewer, stay out of the list of a client that shows no panel, so its model cannot
+			// call them.
 			.WithRequestFilters(filters => filters.AddListToolsFilter(next => async (context, cancellationToken) =>
 			{
 				ListToolsResult result = await next(context, cancellationToken).ConfigureAwait(false);
 
 				if (ClientShowsPanels(context.Server) is false)
-					result.Tools = [.. result.Tools.Where(static tool => IsAppOnly(tool.Name) is false)];
+					result.Tools = [.. result.Tools.Where(static tool => IsAppOnly(tool.Name) is false && ModelViewer.NeedsPanels(tool.Name) is false)];
 
 				return result;
 			}));
@@ -116,6 +117,10 @@ internal static class ConfirmationPanel
 
 			foreach (McpServerTool tool in tools)
 			{
+				// A viewer tool has its own panel, so it gets neither the confirmation nor the notice.
+				if (ModelViewer.SetToolUi(tool))
+					continue;
+
 				if (IsAppOnly(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.App] });
 				else if (settings.ConfirmWriteTools && ToolPipeline.IsWriteTool(tool.ProtocolTool))

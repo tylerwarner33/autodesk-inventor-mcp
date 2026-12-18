@@ -116,7 +116,7 @@ internal static class TelemetryTags
 	internal static FrozenSet<string> ToolErrorCodes { get; } = FrozenSet.Create(
 		StringComparer.Ordinal,
 		"addin-not-deployed", "anchor-not-unique", "answer-not-valid", "confirmation-not-supported", "copy-failed", "denied-by-user",
-		"file-not-found", "invalid-arguments", "invalid-handle", "inventor-exited", "inventor-not-installed", "inventor-starting-or-no-bridge",
+		"export-not-found", "file-not-found", "file-too-large", "invalid-arguments", "invalid-handle", "inventor-exited", "inventor-not-installed", "inventor-starting-or-no-bridge",
 		"no-main-window", "not-started-here", "not-this-session", "rule-changed", "start-failed", "target-exists", "token-not-valid",
 		"too-slow", "tool-not-available", "tool-not-found", "unsaved-changes-unknown", "vault-add-in-not-loaded", "version-not-installed", "version-not-offered", "version-not-supported", "version-required");
 

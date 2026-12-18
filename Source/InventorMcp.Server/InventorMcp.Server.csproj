@@ -68,19 +68,22 @@
 	</ItemGroup>
 
 	<!--
-		The MCP App panel of the confirmation and the settings notice. McpTools/ConfirmationPanel.cs serves it.
-		Its source is the TypeScript project ../InventorMcp.UI. BuildPanel type checks it and builds one HTML file with Vite,
-		only when a source file changed. The build needs Node.js and npm.
+		The MCP App pages: the panel of the confirmation and the settings notice (McpTools/ConfirmationPanel.cs serves it),
+		and the model viewer (McpTools/ModelViewer.cs serves it). Their source is the TypeScript project ../InventorMcp.UI.
+		BuildPanel type checks it and builds one HTML file for each page with Vite, only when a source file changed.
+		The build needs Node.js and npm.
 	-->
 	<PropertyGroup>
 		<PanelProjectDirectory>$(MSBuildThisFileDirectory)..\InventorMcp.UI\</PanelProjectDirectory>
 		<PanelOutput>$(PanelProjectDirectory)dist\panel.html</PanelOutput>
+		<ViewerOutput>$(PanelProjectDirectory)dist\viewer.html</ViewerOutput>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<PanelSource Include="$(PanelProjectDirectory)src\**\*" />
 		<PanelSource Include="$(PanelProjectDirectory)package.json;$(PanelProjectDirectory)package-lock.json;$(PanelProjectDirectory)tsconfig.json;$(PanelProjectDirectory)vite.config.ts" />
 		<EmbeddedResource Include="$(PanelOutput)" LogicalName="InventorMcp.Server.Panels.Panel.html" Link="Panels\panel.html" />
+		<EmbeddedResource Include="$(ViewerOutput)" LogicalName="InventorMcp.Server.Panels.Viewer.html" Link="Panels\viewer.html" />
 	</ItemGroup>
 
 	<!-- npm writes node_modules\.package-lock.json at each install, so the install runs again only when the lock file changes. -->
@@ -88,10 +91,10 @@
 		<Exec Command="npm ci --no-fund --no-audit" WorkingDirectory="$(PanelProjectDirectory)" />
 	</Target>
 
-	<Target Name="BuildPanel" BeforeTargets="BeforeBuild" DependsOnTargets="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(PanelSource)" Outputs="$(PanelOutput)">
+	<Target Name="BuildPanel" BeforeTargets="BeforeBuild" DependsOnTargets="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(PanelSource)" Outputs="$(PanelOutput);$(ViewerOutput)">
 		<Exec Command="npm run build" WorkingDirectory="$(PanelProjectDirectory)" />
 		<!-- Vite keeps the time of an unchanged output, so the next build would run again. -->
-		<Touch Files="$(PanelOutput)" />
+		<Touch Files="$(PanelOutput);$(ViewerOutput)" />
 	</Target>
 
 	<!-- The helpers put before an inventor_eval_csharp snippet that calls one. Services/ScriptPrelude.cs reads it. -->

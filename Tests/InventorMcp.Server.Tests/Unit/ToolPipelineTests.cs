@@ -299,6 +299,53 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
+	public async Task TheViewerToolsAreOnlyInTheListOfAClientThatShowsPanelsAndOpenTheViewer()
+	{
+		await using ToolServer plain = await ToolServer.StartAsync(_allTools);
+		await using ToolServer panels = await ToolServer.StartAsync(_allTools, panels: true);
+
+		IList<McpClientTool> plainTools = await plain.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+		IList<McpClientTool> panelTools = await panels.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.DoesNotContain(plainTools, static tool => tool.Name.StartsWith("inventor_view", StringComparison.Ordinal));
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_view" && Visibility(tool) == "model,app" && PanelUri(tool) == ModelViewer.ResourceUri);
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_view_export" && Visibility(tool) == "app" && PanelUri(tool) == ModelViewer.ResourceUri);
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_view_file" && Visibility(tool) == "app" && PanelUri(tool) == ModelViewer.ResourceUri);
+	}
+
+	[Fact]
+	public async Task TheReadOnlyToolSetKeepsTheViewer()
+	{
+		await using ToolServer panels = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: true, ConfirmWriteTools: false), panels: true);
+
+		IList<McpClientTool> tools = await panels.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains(tools, static tool => tool.Name == "inventor_view");
+		Assert.Contains(tools, static tool => tool.Name == "inventor_view_export");
+		Assert.Contains(tools, static tool => tool.Name == "inventor_view_file");
+	}
+
+	[Fact]
+	public async Task TheViewerLoadsThePinnedViewerOnlyFromAutodesk()
+	{
+		await using ToolServer panels = await ToolServer.StartAsync(_allTools, panels: true);
+
+		ReadResourceResult resource = await panels.Client.ReadResourceAsync(ModelViewer.ResourceUri, cancellationToken: TestContext.Current.CancellationToken);
+		TextResourceContents viewer = Assert.IsType<TextResourceContents>(Assert.Single(resource.Contents));
+		JsonNode? csp = viewer.Meta?["ui"]?["csp"];
+
+		Assert.Contains("7.133.0", viewer.Text, StringComparison.Ordinal);
+		Assert.DoesNotContain("viewers/7.*", viewer.Text, StringComparison.Ordinal);
+		Assert.Contains("viewer3D-v8.min.js", viewer.Text, StringComparison.Ordinal);
+		Assert.Equal(
+			["https://cdn.derivative.autodesk.com", "https://developer.api.autodesk.com", "https://fonts.autodesk.com"],
+			csp?["resourceDomains"]?.AsArray().Select(static domain => domain!.GetValue<string>()).Order(StringComparer.Ordinal));
+		Assert.Equal(
+			csp?["resourceDomains"]?.ToJsonString(),
+			csp?["connectDomains"]?.ToJsonString());
+	}
+
+	[Fact]
 	public async Task AppOnlyToolIsRefusedForAClientThatShowsNoPanels()
 	{
 		await using ToolServer server = await ToolServer.StartAsync(_allTools);
@@ -836,6 +883,11 @@ public sealed class ToolPipelineTests
 		tool.ProtocolTool.Meta?["ui"]?["visibility"] is JsonArray visibility
 			? string.Join(",", visibility.Select(static value => value!.GetValue<string>()))
 			: null;
+
+	/// <summary>
+	/// 	The URI of the panel of a tool, or null when the tool has no panel.
+	/// </summary>
+	private static string? PanelUri(McpClientTool tool) => tool.ProtocolTool.Meta?["ui"]?["resourceUri"]?.GetValue<string>();
 
 	/// <summary>
 	/// 	One line for each tool: its name, title, hints and parameters, with <c>*</c> on a required parameter.

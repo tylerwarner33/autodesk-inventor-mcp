@@ -43,11 +43,39 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | `inventor_run_plugin` | Run a method from a plugin's build output, loaded fresh each call, so a code change needs no restart |
 | `inventor_drawing_layout` | Measure a drawing's views, balloons, dimensions and tables, and report collisions |
 | `inventor_export_sheet_image` | A drawing sheet, or a region of it, as PNG image content |
+| `inventor_view` | Show a part or an assembly in a 3D viewer in a panel, after the user clicks Load. Only in a client that shows MCP App panels. See "See a model in the viewer". |
 | `inventor_auto_balloon` | Replace the balloons of one assembly view: one per part, sides chosen per part or limited, in one Undo step |
 | `inventor_dialogs` | The modal dialogs that block Inventor, with their text and buttons. Works while Inventor is blocked. |
 | `inventor_dialog_click` | Click one visible button of a blocking dialog. Marked destructive, so a client can ask first. |
 
 </details>
+
+## See a model in the viewer
+
+`inventor_view` shows a part or an assembly in the Autodesk Viewer v8, in a panel under the tool call. The user can
+turn, zoom, section and measure the model there. It needs Inventor 2025 or later and a client that shows MCP App
+panels (ex. Claude Desktop). A client that shows no panel does not list the tool.
+
+1. The model calls `inventor_view`. The panel shows the document and a **Load** button. Nothing is exported yet,
+	because a large model takes time.
+2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
+	document to `%LOCALAPPDATA%\InventorMcp\Viewer\<export ID>\`. The export changes no document.
+3. The panel loads the viewer from the Autodesk CDN, and reads each model file that the viewer asks for with
+	`inventor_view_file`. The model files do not go to Autodesk or to the model, and the server opens no port.
+
+`inventor_view_export` and `inventor_view_file` are tools that only the panel can call, like `inventor_confirm`. The file
+tool sends only the files of an export that the viewer reads, from the folder of its SVF file. Each export deletes the
+exports that are older than one day.
+
+The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
+in the read-only tool set, and they do not ask for a confirmation.
+
+The panel follows the theme of the client: the viewer controls use the dark or the light theme of the viewer, and the
+background of the 3D view is the background color of the client.
+
+The viewer is version `7.133.0` (the v8 preview, `viewer3D-v8.min.js`), pinned in
+`Source/InventorMcp.UI/src/aps.ts`. The panel gives the viewer its files through an internal function of the viewer, so
+change the version only after a check in the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
 
 ## Executing code
 
@@ -173,8 +201,8 @@ and the flag of the model applies.
 Only your answer writes the list. `inventor_confirm` is a tool that only the panel can call, and no tool that a model can
 call writes the file.
 
-The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. A client that
-shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
+The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
+two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
 the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`. Its token works
 one time and expires after 10 minutes.
 

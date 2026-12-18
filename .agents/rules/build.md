@@ -25,16 +25,21 @@ See `Docs/Architecture.md`.
 
 ## The panel is a TypeScript project
 
-`Source/InventorMcp.UI` is the MCP App panel (the confirmation of a write tool, and the settings notice), in TypeScript
-with the `App` class of `@modelcontextprotocol/ext-apps`. The target `BuildPanel` in `InventorMcp.Server.csproj` runs
+`Source/InventorMcp.UI` holds the two MCP App pages, in TypeScript with the `App` class of
+`@modelcontextprotocol/ext-apps`: the panel (the confirmation of a write tool, and the settings notice) and the model
+viewer. The target `BuildPanel` in `InventorMcp.Server.csproj` runs
 `npm ci` when `package-lock.json` changes, then `npm run build` (`tsc --noEmit` and `vite build`) when a source file
-changes, and embeds `dist/panel.html`. A type error fails the server build. The build needs Node.js 22.12 or later.
+changes, and embeds `dist/panel.html` and `dist/viewer.html`. The single-file build takes one input, so `npm run build`
+runs Vite once for each page. A type error fails the server build. The build needs Node.js 22.12 or later.
 
 - Change the panel in `src/`. Do not edit `dist/`, which the build writes and git ignores.
 - `npm run typecheck` in that folder checks the types with no build.
 - The folder has its own `Directory.Build.props` and `Directory.Packages.props`, which stop the .NET settings of the
 	root: they break the restore of the JavaScript project.
-- The `_meta` keys and the tool names in `src/panel.ts` must match `McpTools/ConfirmationPanel.cs`.
+- The `_meta` keys and the tool names in `src/panel.ts` must match `McpTools/ConfirmationPanel.cs`, and those in
+	`src/viewer.ts` must match `McpTools/ModelViewer.cs`.
+- The viewer version is pinned in `src/aps.ts`. Before you change it, load a model in the new version: the page uses an
+	internal function of the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
 
 ## Analyzer and style errors
 
@@ -76,6 +81,8 @@ runner, only when a file that can break the telemetry stack changes. See `Docs/T
 change is intended, copy `ToolList.actual.txt` from the test output folder over
 `Tests/InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt`. Give each new tool a `Title`, and `ReadOnly`,
 `Destructive` and `OpenWorld` values: `ReadOnly = true` only when the tool changes no document and writes no file.
+A file in the server's own folder under `%LOCALAPPDATA%\InventorMcp` that the server deletes itself (ex. `Results`,
+`Viewer`) does not count.
 
 ```
 dotnet test InventorMcp.slnx
