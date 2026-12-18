@@ -177,6 +177,11 @@ A wrong policy value selects `read-only` and asks before each write. Only the IT
 | Claude Desktop chat | A panel under the tool call, with the tool, each argument in its own box under its name (a text value shows as the text itself, ex. a snippet with its line breaks), and the buttons Allow, Always Allow and Deny. The panel runs the call when you click Allow or Always Allow, and shows the result. After Always Allow, it says whether Always Allow was saved, also when the call fails. Tell Claude to continue after it ran. |
 | A client that can show neither | The call does not run, with `confirmation-not-supported`. Set `confirmWriteTools` to `false` for that client, or use the read-only tool set. |
 
+You are not asked about a call that cannot run. A write call with no value for a required argument fails with
+`invalid-arguments`. The server compiles an `inventor_eval_csharp` snippet before it asks, and a snippet that does not
+compile returns its compile errors to the model. An add-in older than version 3.0.1 cannot compile with no run, so then
+the server asks as before.
+
 You see all of the arguments that run. A call with arguments longer than 32,000 characters does not run, with
 `arguments-too-long-to-confirm`, because you could not read them all. The arguments show each invisible character, and
 each character that changes the order of text on the screen (ex. a right-to-left override), as `\uXXXX`, so the text

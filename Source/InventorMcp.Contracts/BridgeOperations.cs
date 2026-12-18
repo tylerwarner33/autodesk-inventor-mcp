@@ -32,6 +32,15 @@ public static class BridgeOperations
 	public const string EvalCSharp = "run.csharp";
 
 	/// <summary>
+	/// 	Compiles a snippet and does not run it. The result is an <c>ExecutionResult</c> with the compile diagnostics.
+	/// </summary>
+	/// <remarks>
+	/// 	The server sends it before it asks the user to allow a snippet, so it never asks about code that cannot run.
+	/// 	An add-in older than this operation answers <see cref="BridgeErrorCodes.UnknownOperation"/>, never a run.
+	/// </remarks>
+	public const string CompileCSharp = "compile.csharp";
+
+	/// <summary>
 	/// 	Tells if an operation never uses Inventor's main thread.
 	/// </summary>
 	/// <remarks>

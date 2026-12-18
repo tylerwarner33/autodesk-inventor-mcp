@@ -469,6 +469,10 @@ internal static class ToolPipeline
 			});
 		}
 
+		// A snippet that does not compile cannot run either. The model gets the errors at once, with no question.
+		if (write && await InventorTool.CompileFailureAsync(context, cancellationToken).ConfigureAwait(false) is { } compileFailure)
+			return compileFailure;
+
 		// A write call asks anyway, and its question shows the problem.
 		if (write is false && await NoticeAsync(context, settings, notice, cancellationToken).ConfigureAwait(false) is { } denied)
 			return denied;

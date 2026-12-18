@@ -110,6 +110,12 @@ internal sealed partial class InventorOperations(
 			return operations.EvaluateCSharpAsync(request, token);
 		});
 
+		dispatcher.Register(BridgeOperations.CompileCSharp, (payload, token) =>
+		{
+			ExecuteRequest request = ParseRequired<ExecuteRequest>(payload);
+			return operations.CompileCSharpAsync(request, token);
+		});
+
 		dispatcher.Register(BridgeOperations.RunILogic, (payload, token) =>
 		{
 			ExecuteRequest request = ParseRequired<ExecuteRequest>(payload);
@@ -153,6 +159,20 @@ internal sealed partial class InventorOperations(
 		CompiledScript compiled = await Task.Run(() => _scripts.GetOrCompile(request.Code), cancellationToken).ConfigureAwait(false);
 
 		return await _mainThread.InvokeAsync(() => EvaluateCSharp(request, compiled), cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	Compiles a snippet away from Inventor's main thread, and does not run it.
+	/// </summary>
+	/// <remarks>
+	/// 	The compiled snippet stays in the cache, so the run after the user allows it does not compile again.
+	/// 	A compile runs no code of the snippet, so it writes no audit entry.
+	/// </remarks>
+	private async Task<object?> CompileCSharpAsync(ExecuteRequest request, CancellationToken cancellationToken)
+	{
+		CompiledScript compiled = await Task.Run(() => _scripts.GetOrCompile(request.Code), cancellationToken).ConfigureAwait(false);
+
+		return new ExecutionResult(compiled.Runner is not null, null, null, [], compiled.Diagnostics, compiled.FailureType, compiled.FailureMessage, 0);
 	}
 
 	private async Task<object?> OnMainThreadAsync<TResult>(Func<TResult> work, CancellationToken cancellationToken) =>

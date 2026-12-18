@@ -234,6 +234,34 @@ function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>
 		: `${first} Always Allow was not saved. ${next}`;
 }
 
+/**
+ * The result as indented JSON when it is JSON, else as it came. A snippet result has its return value as a JSON
+ * string inside the JSON, so that string is indented too.
+ */
+function formatResult(text: string): string {
+	let parsed: unknown;
+
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return text;
+	}
+
+	if (isRecord(parsed) && typeof parsed.returnValue === "string") {
+		try {
+			const value: unknown = JSON.parse(parsed.returnValue);
+
+			if (typeof value === "object" && value !== null) {
+				parsed = { ...parsed, returnValue: value };
+			}
+		} catch {
+			// A plain text return value stays as it is.
+		}
+	}
+
+	return JSON.stringify(parsed, null, 2);
+}
+
 /** Invisible characters, and characters that change the order of text, as the server escapes them (ToolPipeline.Visible). */
 const HiddenCharacter = /[\p{Cf}\p{Zl}\p{Zp}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
 
@@ -328,7 +356,8 @@ async function answer(choice: Answer): Promise<void> {
 
 		if (text !== "") {
 			page.result.hidden = false;
-			page.result.textContent = text.length > ResultLimit ? `${text.slice(0, ResultLimit)}...` : text;
+			const shown = formatResult(text);
+			page.result.textContent = shown.length > ResultLimit ? `${shown.slice(0, ResultLimit)}...` : shown;
 		}
 
 		// The model does not see a panel. A host that supports it adds this to the context of the model.
