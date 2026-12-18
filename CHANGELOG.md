@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [4.0.1] - 2026-12-18
 
 ### Changed
-- The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools.
+- The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 
 ## [4.0.0] - 2026-12-18
 
