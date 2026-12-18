@@ -1,4 +1,4 @@
-# Autodesk Inventor MCP Server
+# TylerWarner Inventor MCP Server
 
 ![Inventor Versions](https://img.shields.io/badge/Inventor-2025--2027-blue.svg)
 [![.NET Versions](https://img.shields.io/badge/.NET-8.0--10.0-blue.svg)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
@@ -7,14 +7,15 @@
 
 An MCP server that lets Claude inspect and drive a live Autodesk Inventor session, 2025 through 2027.
 It is built for developing Inventor plugins and automation, so Claude can see what a running automation loop creates, in order, as it runs.
+It is not an Autodesk product, and Autodesk does not support it.
 
 ```mermaid
 graph LR
     Client["MCP Client<br/>(ex. Claude Code)"]
-    Server["MCP Server<br/>(InventorMcp.Server)"]
+    Server["MCP Server<br/>(TylerWarner.InventorMcp.Server)"]
 
     subgraph "Inventor.exe (2025, 2026 or 2027)"
-        AddIn["Add-in<br/>(InventorMcp.AddIn)"]
+        AddIn["Add-in<br/>(TylerWarner.InventorMcp.AddIn)"]
         Api["Inventor API<br/>(COM)"]
     end
 
@@ -39,28 +40,35 @@ agents that work on this repository.
 - **[Architecture](Docs/Architecture.md)** - the decisions and the reasons for them
 - **[Security](SECURITY.md)** - what the server protects, and what it does not
 - **[Changelog](CHANGELOG.md)**
+- **[Migrate to 4.0](Docs/Migrating-To-4.0.md)** - move a 3.x install to the TylerWarner.InventorMcp names
 
 ## Quick start
 
-Requirements: the .NET 10 SDK, Node.js 22.12 or later (the build type checks and builds the panel in `Source/InventorMcp.UI`), and Autodesk Inventor 2025, 2026 or 2027 to run. Inventor is not needed to build.
+Requirements: the .NET 10 SDK, Node.js 22.12 or later (the build type checks and builds the panel in `Source/TylerWarner.InventorMcp.UI`), and Autodesk Inventor 2025, 2026 or 2027 to run. Inventor is not needed to build.
 
 **1. Build, and install the add-in** for each Inventor release that you use:
 
 ```
-dotnet build InventorMcp.slnx
-dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -p:AutodeskVersion=2027 -p:DeployAddIn=true
+dotnet build TylerWarner.InventorMcp.slnx
+dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion=2027 -p:DeployAddIn=true
 ```
 
 `AutodeskVersion` is 2025, 2026 or 2027 (default 2027). Restart Inventor, then check that
-`%LOCALAPPDATA%\InventorMcp\2027\addin.log` says the bridge started.
+`%LOCALAPPDATA%\TylerWarner\InventorMcp\2027\addin.log` says the bridge started.
 
 **2. Connect a client.** The client starts the server. For Claude Code:
 
 ```
-claude mcp add-json autodesk-inventor-mcp-server -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/TylerWarner/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
-This entry runs the server from `%LOCALAPPDATA%\InventorMcp\Feed`, which each Debug build fills.
+This entry runs the server from `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, which each Debug build fills.
 For a team feed or another client, see `Docs/Connecting-Clients.md`.
 
 **3. Ask Claude about your Inventor session.** If Inventor is closed, Claude asks before it starts it.
+
+## License
+
+The code is under the MIT license (see `LICENSE`). The TW icon in `Source/TylerWarner.InventorMcp.Server/Assets` and in
+the panel is the owner's mark. The MIT license does not include it. Autodesk and Inventor are registered trademarks of
+Autodesk, Inc.

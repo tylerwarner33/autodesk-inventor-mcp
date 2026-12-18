@@ -1,0 +1,507 @@
+// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
+// All data comes from the tool result and goes into the page through textContent, never as HTML.
+// The keys and the tool names must match McpTools/ConfirmationPanel.cs in the server.
+
+import {
+	App,
+	applyDocumentTheme,
+	applyHostFonts,
+	applyHostStyleVariables,
+	type McpUiHostContext,
+	type McpUiToolResultNotification,
+} from "@modelcontextprotocol/ext-apps";
+
+type ToolResult = McpUiToolResultNotification["params"];
+
+/** The call that waits for the user's answer, from the result `_meta` of the write call. */
+interface Confirmation {
+	token: string;
+	/** The digest of the call that the panel shows. The server runs the call only when the digest is the same. */
+	digest: string;
+	tool: string;
+	title: string | null;
+	arguments: string;
+	canAlwaysAllow: boolean;
+	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
+	kind: "write" | "unsaved-changes";
+	document: string | null;
+	/** True when the call closes documents and throws away their unsaved changes. */
+	discardsUnsavedChanges: boolean;
+}
+
+/** The settings problems, from the result `_meta` of any call while a problem exists. */
+interface SettingsNotice {
+	problems: string[];
+	file: string;
+	canOpenFile: boolean;
+	policy: boolean;
+}
+
+const ConfirmationKey = "inventormcp/confirmation";
+const AlwaysAllowKey = "inventormcp/always-allow";
+const SettingsKey = "inventormcp/settings";
+const ConfirmTool = "inventor_confirm";
+const OpenSettingsTool = "inventor_open_settings";
+
+
+/** The most characters of a result that go to the context of the model. */
+const ModelContextLimit = 2000;
+
+function element<T extends HTMLElement>(id: string): T {
+	const found = document.getElementById(id);
+
+	if (found === null) {
+		throw new Error(`The panel has no element '${id}'.`);
+	}
+
+	return found as T;
+}
+
+const page = {
+	title: element("title"),
+	settings: element("settings"),
+	settingsEffect: element("settings-effect"),
+	problems: element<HTMLUListElement>("problems"),
+	fix: element("fix"),
+	openFile: element<HTMLButtonElement>("open-file"),
+	confirm: element("confirm"),
+	tool: element("tool"),
+	toolTitle: element("tool-title"),
+	questionWrite: element("question-write"),
+	questionUnsaved: element("question-unsaved"),
+	document: element("document"),
+	unsavedTool: element("unsaved-tool"),
+	discardsUnsaved: element("discards-unsaved"),
+	arguments: element("arguments"),
+	allow: element<HTMLButtonElement>("allow"),
+	alwaysAllow: element<HTMLButtonElement>("always-allow"),
+	deny: element<HTMLButtonElement>("deny"),
+	result: element("result"),
+	status: element("status"),
+};
+
+const showStatus = (text: string): void => {
+	page.status.textContent = text;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+function readConfirmation(value: unknown): Confirmation | null {
+	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.digest !== "string" || typeof value.tool !== "string") {
+		return null;
+	}
+
+	return {
+		token: value.token,
+		digest: value.digest,
+		tool: value.tool,
+		title: typeof value.title === "string" ? value.title : null,
+		arguments: typeof value.arguments === "string" ? value.arguments : "{}",
+		canAlwaysAllow: value.canAlwaysAllow === true,
+		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
+		document: typeof value.document === "string" ? value.document : null,
+		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
+	};
+}
+
+function readSettings(value: unknown): SettingsNotice | null {
+	if (isRecord(value) === false || Array.isArray(value.problems) === false) {
+		return null;
+	}
+
+	const problems = value.problems.filter((problem): problem is string => typeof problem === "string");
+
+	return problems.length === 0
+		? null
+		: {
+			problems,
+			file: typeof value.file === "string" ? value.file : "",
+			canOpenFile: value.canOpenFile === true,
+			policy: value.policy === true,
+		};
+}
+
+function firstText(result: ToolResult): string {
+	for (const block of result.content ?? []) {
+		if (block.type === "text") {
+			return block.text;
+		}
+	}
+
+	return "";
+}
+
+function errorText(error: unknown): string {
+	return error instanceof Error ? error.message : JSON.stringify(error);
+}
+
+function applyHostContext(context: McpUiHostContext | undefined): void {
+	if (context?.theme !== undefined) {
+		applyDocumentTheme(context.theme);
+	}
+
+	if (context?.styles?.variables !== undefined) {
+		applyHostStyleVariables(context.styles.variables);
+	}
+
+	if (context?.styles?.css?.fonts !== undefined) {
+		applyHostFonts(context.styles.css.fonts);
+	}
+}
+
+function showSettings(settings: SettingsNotice): void {
+	page.settings.hidden = false;
+
+	page.settingsEffect.textContent = settings.policy
+		? "The server offers only the read-only tools and asks before each write."
+		: "The server ignores the wrong values and asks before each write tool until you fix them.";
+
+	page.problems.replaceChildren(...settings.problems.map((problem) => {
+		const item = document.createElement("li");
+		item.textContent = problem;
+		return item;
+	}));
+
+	page.fix.textContent = settings.policy
+		? "Only your IT department can change a policy. Contact your IT department."
+		: settings.canOpenFile
+			? `File: ${settings.file}. After you save the file, restart Claude.`
+			: "Correct the variable in the client entry of the server, then restart Claude.";
+
+	page.openFile.hidden = settings.canOpenFile === false;
+}
+
+function showConfirmation(confirmation: Confirmation): void {
+	const unsaved = confirmation.kind === "unsaved-changes";
+
+	page.title.textContent = unsaved ? "TylerWarner Inventor MCP · Your unsaved changes" : "TylerWarner Inventor MCP · Confirm a change";
+	page.confirm.hidden = false;
+	page.questionWrite.hidden = unsaved;
+	page.questionUnsaved.hidden = unsaved === false;
+	page.tool.textContent = confirmation.tool;
+	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
+	page.document.textContent = confirmation.document ?? "The document";
+	page.unsavedTool.textContent = confirmation.tool;
+	page.alwaysAllow.title = unsaved
+		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
+		: `Do not ask again before ${confirmation.tool}.`;
+	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
+	showArguments(confirmation.arguments);
+	page.allow.disabled = false;
+	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
+	page.alwaysAllow.disabled = false;
+	page.deny.disabled = false;
+	showStatus("Nothing changes until you answer.");
+}
+
+const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
+
+let token: string | null = null;
+let digest = "";
+let toolName = "";
+let kind: Confirmation["kind"] = "write";
+
+type Answer = "allow" | "always-allow" | "deny";
+
+/**
+ * The status after the answer, with the result of "Always Allow" when the user chose it.
+ * Always Allow is saved before the call runs, so a call that fails can still have saved it.
+ */
+function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>): string {
+	if (choice === "deny") {
+		return failed ? "The call did not run, or it failed. Tell Claude." : "Denied. Nothing was changed.";
+	}
+
+	const first = failed ? "The call did not run, or it failed." : "Done.";
+	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
+
+	if (choice !== "always-allow") {
+		return `${first} ${next}`;
+	}
+
+	const saved = meta[AlwaysAllowKey];
+	const what = kind === "unsaved-changes" ? "a call changes a document with your unsaved changes" : toolName;
+
+	if (isRecord(saved) && saved.saved === true) {
+		return `${first} Always Allow was saved: TylerWarner Inventor MCP no longer asks before ${what}. ${next}`;
+	}
+
+	// No answer about Always Allow: the server refused the answer before it saved anything.
+	return isRecord(saved)
+		? `${first} Always Allow was not saved: ${typeof saved.message === "string" ? saved.message : "no reason from the server."} ${next}`
+		: `${first} Always Allow was not saved. ${next}`;
+}
+
+/**
+ * The result as indented JSON when it is JSON, else as it came. A snippet result has its return value as a JSON
+ * string inside the JSON, so that string is indented too.
+ */
+function formatResult(text: string): string {
+	let parsed: unknown;
+
+	try {
+		parsed = JSON.parse(text);
+	} catch {
+		return text;
+	}
+
+	if (isRecord(parsed) && typeof parsed.returnValue === "string") {
+		try {
+			const value: unknown = JSON.parse(parsed.returnValue);
+
+			if (typeof value === "object" && value !== null) {
+				parsed = { ...parsed, returnValue: value };
+			}
+		} catch {
+			// A plain text return value stays as it is.
+		}
+	}
+
+	return JSON.stringify(parsed, null, 2);
+}
+
+/** Invisible characters, and characters that change the order of text, as the server escapes them (ToolPipeline.Visible). */
+const HiddenCharacter = /[\p{Cf}\p{Zl}\p{Zp}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
+
+/** Adds the text to the element, with each hidden character as a marked \uXXXX, so it cannot hide or reorder text. */
+function appendVisible(target: HTMLElement, text: string): void {
+	let plain = "";
+
+	for (const character of text) {
+		if (HiddenCharacter.test(character) === false) {
+			plain += character;
+			continue;
+		}
+
+		target.append(plain);
+		plain = "";
+
+		const mark = document.createElement("span");
+		mark.className = "hidden-character";
+		mark.title = "An invisible character, or one that changes the order of text";
+		mark.textContent = `\\u${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`;
+		target.append(mark);
+	}
+
+	target.append(plain);
+}
+
+/**
+ * Shows each argument in its own box: a text value as the text itself (ex. code with its line breaks), and any other
+ * value as JSON. Text in a value cannot look like another argument, because each value has its own box.
+ * Arguments that are not a JSON object show as they came.
+ */
+function showArguments(json: string): void {
+	let parsed: unknown;
+
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		parsed = undefined;
+	}
+
+	const boxes: HTMLElement[] = [];
+
+	if (isRecord(parsed) && Array.isArray(parsed) === false) {
+		for (const [name, value] of Object.entries(parsed)) {
+			const label = document.createElement("div");
+			label.className = "argument-name";
+			appendVisible(label, name);
+
+			const box = document.createElement("pre");
+			appendVisible(box, typeof value === "string" ? value : JSON.stringify(value, null, 2));
+
+			boxes.push(label, collapsible(box));
+		}
+	}
+
+	if (boxes.length === 0) {
+		const box = document.createElement("pre");
+		appendVisible(box, json);
+		boxes.push(collapsible(box));
+	}
+
+	page.arguments.replaceChildren(...boxes);
+}
+
+/**
+ * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 10 lines and scrolls, so all of
+ * the text is still in it. The button shows only when the text does not fit, which a ResizeObserver checks when the
+ * box first shows and when its width changes the line wraps.
+ */
+function collapsible(box: HTMLElement): HTMLElement {
+	const lines = (box.textContent ?? "").split("\n").length;
+	const expandText = `Show all (${lines} ${lines === 1 ? "line" : "lines"})`;
+	const toggle = document.createElement("button");
+	toggle.type = "button";
+	toggle.className = "toggle";
+	toggle.textContent = expandText;
+	toggle.hidden = true;
+	box.classList.add("collapsed");
+
+	toggle.addEventListener("click", () => {
+		const collapsed = box.classList.toggle("collapsed");
+		toggle.textContent = collapsed ? expandText : "Collapse";
+	});
+
+	new ResizeObserver(() => {
+		if (box.classList.contains("collapsed")) {
+			toggle.hidden = box.scrollHeight <= box.clientHeight + 1;
+		}
+	}).observe(box);
+
+	const wrapper = document.createElement("div");
+	wrapper.className = "box";
+	wrapper.append(box, toggle);
+	return wrapper;
+}
+
+/**
+ * Sends a message to the chat that starts the next turn of the model, so the user does not have to tell Claude to
+ * continue. The message shows as the user's own, so it is fixed text from the panel, and never the result: a result
+ * can hold text from Inventor or a file, which must stay data and never become an instruction of the user. The
+ * result goes only to the model context.
+ *
+ * @returns True when the host took the message.
+ */
+async function continueChat(choice: Answer, failed: boolean, resultInContext: boolean): Promise<boolean> {
+	if (app.getHostCapabilities()?.message === undefined) {
+		return false;
+	}
+
+	const what = kind === "unsaved-changes" ? `the change of a document with my unsaved changes by ${toolName}` : toolName;
+	const outcome = choice === "deny"
+		? "Nothing changed. Do not try another way to make the same change."
+		: failed ? "The call did not run, or it failed." : "The call ran.";
+	const where = choice === "deny" ? "" : resultInContext ? " Its result is in your context." : " Check its result with a read tool.";
+
+	try {
+		const sent = await app.sendMessage({
+			role: "user",
+			content: [{ type: "text", text: `I answered ${choice} in the TylerWarner Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
+		});
+
+		return sent.isError !== true;
+	} catch {
+		// The host refused the message. The status still tells the user to tell Claude.
+		return false;
+	}
+}
+
+/** Shows a result in a box that shows 10 lines until the user clicks Show all. */
+function showResult(shown: string): void {
+	const box = document.createElement("pre");
+	box.textContent = shown;
+	page.result.replaceChildren(collapsible(box));
+}
+
+async function answer(choice: Answer): Promise<void> {
+	if (token === null) {
+		return;
+	}
+
+	page.allow.disabled = true;
+	page.alwaysAllow.disabled = true;
+	page.deny.disabled = true;
+	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
+
+	try {
+		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } });
+		const text = firstText(result);
+		const next = readConfirmation(result._meta?.[ConfirmationKey]);
+
+		// The call found unsaved changes that the user made, so the server asks a second question.
+		if (next !== null) {
+			token = next.token;
+			digest = next.digest;
+			toolName = next.tool;
+			kind = next.kind;
+			showConfirmation(next);
+			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+			return;
+		}
+
+		const failed = result.isError === true;
+		showStatus(doneText(choice, failed, result._meta ?? {}));
+
+		if (text !== "") {
+			page.result.hidden = false;
+			showResult(formatResult(text));
+		}
+
+		// The model does not see a panel. A host that supports it adds this to the context of the model.
+		const inContext = await app.updateModelContext({
+			content: [{ type: "text", text: `The user answered ${choice} in the confirmation panel. Result: ${text.slice(0, ModelContextLimit)}` }],
+		}).then(() => true, () => false);
+
+		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
+		if (await continueChat(choice, failed, inContext)) {
+			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
+				/ Tell Claude( to continue)?\.$/,
+				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+		}
+	} catch (error) {
+		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	}
+}
+
+page.allow.addEventListener("click", () => void answer("allow"));
+page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
+page.deny.addEventListener("click", () => void answer("deny"));
+
+// Esc denies, as in the prompts of the host. No key allows a call: a key pressed by mistake must never change a model.
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && page.deny.disabled === false && page.deny.offsetParent !== null) {
+		event.preventDefault();
+		void answer("deny");
+	}
+});
+
+// The server opens only its own settings file. The panel sends no path.
+page.openFile.addEventListener("click", () => void (async () => {
+	page.openFile.disabled = true;
+
+	try {
+		const result = await app.callServerTool({ name: OpenSettingsTool, arguments: {} });
+		showStatus(firstText(result) || "Opened.");
+	} catch (error) {
+		showStatus(`The file could not be opened: ${errorText(error)}`);
+	} finally {
+		page.openFile.disabled = false;
+	}
+})());
+
+// The handlers are set before connect, because the host can send the result as soon as the handshake ends.
+app.ontoolresult = (result) => {
+	const meta: Record<string, unknown> = result._meta ?? {};
+	const settings = readSettings(meta[SettingsKey]);
+	const confirmation = readConfirmation(meta[ConfirmationKey]);
+
+	if (settings !== null) {
+		showSettings(settings);
+	}
+
+	if (confirmation !== null) {
+		token = confirmation.token;
+		digest = confirmation.digest;
+		toolName = confirmation.tool;
+		kind = confirmation.kind;
+		showConfirmation(confirmation);
+		return;
+	}
+
+	page.title.textContent = "TylerWarner Inventor MCP · Settings";
+	showStatus(settings === null ? "No settings problems." : "The call ran. Fix the settings to stop this notice.");
+};
+
+app.onhostcontextchanged = (context) => applyHostContext(context);
+
+applyDocumentTheme(window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+
+// autoResize (on by default) reports the height each time the content changes, so the host shows no scroll bar.
+app.connect()
+	.then(() => {
+		applyHostContext(app.getHostContext());
+		showStatus("Waiting for the call...");
+	})
+	.catch((error: unknown) => showStatus(`The panel could not connect to the host: ${errorText(error)}`));

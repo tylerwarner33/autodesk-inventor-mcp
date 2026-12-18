@@ -7,7 +7,7 @@ How the server is built, and how to work on it.
 | Hop | Transport | Notes |
 | --- | --- | --- |
 | Client to server | stdio | The client starts the server with `dotnet tool exec`. |
-| Server to add-in | Named pipe `InventorMcp.Bridge.v3.<year>.<process id>`, one for each Inventor process | Only the current Windows user on this computer can connect. |
+| Server to add-in | Named pipe `TylerWarner.InventorMcp.Bridge.<year>.<process id>`, one for each Inventor process | Only the current Windows user on this computer can connect. |
 | Add-in to Inventor | In-process COM | Each call runs on Inventor's main thread. |
 
 The server targets `net10.0` and holds every MCP tool. The add-in builds for `net8.0-windows` and `net10.0-windows`
@@ -18,10 +18,10 @@ because unloading it in the Add-In Manager does not release the assembly. A serv
 
 | Project | Purpose |
 | --- | --- |
-| `Source/InventorMcp.Contracts` | The pipe messages. No Inventor interop, so the server builds without Inventor. |
-| `Source/InventorMcp.AddIn` | The Inventor add-in: pipe listener and main thread dispatch. |
-| `Source/InventorMcp.AddIn.Loader` | Isolates the add-in on Inventor 2025 and 2026. Unused on 2027. |
-| `Source/InventorMcp.Server` | The MCP server, with every tool. |
+| `Source/TylerWarner.InventorMcp.Contracts` | The pipe messages. No Inventor interop, so the server builds without Inventor. |
+| `Source/TylerWarner.InventorMcp.AddIn` | The Inventor add-in: pipe listener and main thread dispatch. |
+| `Source/TylerWarner.InventorMcp.AddIn.Loader` | Isolates the add-in on Inventor 2025 and 2026. Unused on 2027. |
+| `Source/TylerWarner.InventorMcp.Server` | The MCP server, with every tool. |
 
 ## Debugging the add-in
 
@@ -32,7 +32,7 @@ manifest once first, or Inventor has nothing to load.
 
 The manifest sets `UseInventorAssemblyContext` to `0`, which loads the add-in in its own `AssemblyLoadContext`, so
 its dependencies do not clash with those of Inventor and other add-ins. Inventor 2025 and 2026 ignore that element.
-There, the manifest names `InventorMcp.AddIn.Loader`, which loads the add-in from an `App\` subfolder into an
+There, the manifest names `TylerWarner.InventorMcp.AddIn.Loader`, which loads the add-in from an `App\` subfolder into an
 isolated context.
 
 Keep the `Autodesk.Inventor.Interop` reference `Private=false`. The interop must come from Inventor, and the add-in's

@@ -2,14 +2,14 @@
 name: Add-in Isolation
 description: Why the add-in runs in its own AssemblyLoadContext, and how the loader shim does it on Inventor 2025 and 2026
 triggers:
-  - Editing InventorMcp.AddIn.Loader, the .addin manifest template, or the bundle layout
-  - Changing package references or Private settings in InventorMcp.AddIn.csproj
+  - Editing TylerWarner.InventorMcp.AddIn.Loader, the .addin manifest template, or the bundle layout
+  - Changing package references or Private settings in TylerWarner.InventorMcp.AddIn.csproj
   - Editing the Roslyn scripting host behind inventor_eval_csharp
   - A globals cast failure, a duplicate assembly, or a load context question
 globs:
-  - "Source/InventorMcp.AddIn.Loader/**"
+  - "Source/TylerWarner.InventorMcp.AddIn.Loader/**"
   - "**/*.addin.template"
-  - "Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj"
+  - "Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj"
 ---
 
 ## Assembly isolation is load bearing
@@ -39,7 +39,7 @@ Consequences:
 ## Inventor 2025 and 2026 isolate the add-in through a loader shim
 
 Inventor 2025 and the early updates of 2026 ignore `UseInventorAssemblyContext`. There, the manifest names
-`InventorMcp.AddIn.Loader`, the only assembly loaded into the default context. Inventor 2026.4 honors the element and
+`TylerWarner.InventorMcp.AddIn.Loader`, the only assembly loaded into the default context. Inventor 2026.4 honors the element and
 loads the loader into its own context, so the add-in is isolated two times there, which works. It loads the add-in from `App\<target framework>\` into an isolated context,
 so exactly one copy of the add-in exists in the process. The add-in builds for `net8.0-windows` and `net10.0-windows`
 there, and the loader picks the highest build that the running runtime can run.

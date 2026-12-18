@@ -1,0 +1,25 @@
+// The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md, "Limit what a model
+// can do", describes each layer.
+//
+// A file with the same name in %LOCALAPPDATA%\TylerWarner\InventorMcp\ replaces single keys for one person. The variables
+// INVENTORMCP_TOOLS and INVENTORMCP_CONFIRM_WRITE_TOOLS replace both files. A policy registry key can only make the
+// result stricter.
+{
+	// "all" or "read-only". "read-only" offers only the tools that change no document.
+	"tools": "all",
+
+	// true asks the user before each tool that writes, and before each call with allowUnsavedChanges.
+	"confirmWriteTools": true,
+
+	// The write tools that run with no question while "confirmWriteTools" is true. "Always allow" in the panel, or
+	// "Yes, and don't ask again" in Claude Code, adds a tool to this key in your own file. Remove a name to be asked
+	// again. A tool in the list also runs with no question when the call has allowUnsavedChanges, except
+	// inventor_close_documents, which then throws away the unsaved changes and always asks. A variable or a policy that
+	// sets the confirmation makes each write ask.
+	"alwaysAllowTools": [],
+
+	// A call that would change a document with unsaved changes that you made in Inventor (not a tool call) asks you
+	// first, for each tool. "Always allow" in that question sets this key to true in your own file, for each tool. The
+	// same settings that turn "alwaysAllowTools" off turn it off.
+	"alwaysAllowUnsavedChanges": false
+}

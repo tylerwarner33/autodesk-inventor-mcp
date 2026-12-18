@@ -16,7 +16,7 @@
 		<PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
 		<PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
 		<PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
-		<!-- The .NET 8 build of the add-in only. See InventorMcp.AddIn.csproj. -->
+		<!-- The .NET 8 build of the add-in only. See TylerWarner.InventorMcp.AddIn.csproj. -->
 		<PackageVersion Include="System.Text.Json" Version="10.0.16" />
 		<!-- Follows the release being built. Dependabot must not raise it: see Directory.Build.props. -->
 		<PackageVersion Include="TylerWarner.Inventor.Api.Interop" Version="[$(InventorInteropPackageVersion)]" />

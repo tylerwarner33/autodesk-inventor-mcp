@@ -1,18 +1,18 @@
-# Autodesk Inventor MCP Server
+# TylerWarner Inventor MCP Server
 
 An MCP server that exposes a live Autodesk Inventor session, 2025 through 2027.
 See `README.md` for the quick start, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work.
 
 These are the instructions for a coding agent that works on this repository (ex. Claude Code, GitHub Copilot).
 The rules a model needs to *use* the Inventor tools travel with the server instead, in
-`Source/InventorMcp.Server/ServerInstructions.md`.
+`Source/TylerWarner.InventorMcp.Server/ServerInstructions.md`.
 
 ## Architecture
 
-An MCP client talks stdio to `InventorMcp.Server`, which talks over a named pipe to `InventorMcp.AddIn`,
+An MCP client talks stdio to `TylerWarner.InventorMcp.Server`, which talks over a named pipe to `TylerWarner.InventorMcp.AddIn`,
 which runs inside `Inventor.exe` and calls the COM API on Inventor's main thread.
-`InventorMcp.Contracts` holds the bridge messages both sides share.
-`InventorMcp.AddIn.Loader` isolates the add-in on Inventor 2025 and 2026.
+`TylerWarner.InventorMcp.Contracts` holds the bridge messages both sides share.
+`TylerWarner.InventorMcp.AddIn.Loader` isolates the add-in on Inventor 2025 and 2026.
 
 ## Working Principles
 
@@ -44,7 +44,7 @@ Do not write:
 - Client data: the name of a client or a client project, and the names of its files, folders, rules, parameters,
 	products or jobs. Write a neutral name (ex. `Test Drawing.idw`, `Drawing_Test`, "a client project").
 - Machine and user data: machine names, user names, email addresses (other than the commit author), and absolute
-	user paths. Write a variable (ex. `%LOCALAPPDATA%\InventorMcp`, `%USERPROFILE%`).
+	user paths. Write a variable (ex. `%LOCALAPPDATA%\TylerWarner\InventorMcp`, `%USERPROFILE%`).
 - Text copied from a log, a transcript or a dialog without a check for the data above. Logs on this machine hold
 	real file paths and client names.
 
@@ -57,9 +57,9 @@ The rules are not loaded automatically. Before acting on a task, scan this list 
 the request or the files about to change. If several match, open all of them.
 
 - **`.agents/rules/inventor-modeling.md`** - Open before writing geometry, sketches, or features in a live session, or when a request names a face (ex. "the top face"), a direction, or units. Points to the `inventor-modeling` skill of the `inventor-api` plugin (the ViewCube mapping, sketch-relative extent direction, centimeters and radians) and to the server's `verify-a-write` skill.
-- **`.agents/rules/inventor-interop.md`** - Open when editing `Source/InventorMcp.AddIn/`, or writing a snippet that touches parameters, `UnitsOfMeasure`, health, `ErrorManager`, or transactions. Covers the add-in's interop facts and the long snippet limit, and points to the server's skills (`Source/InventorMcp.Server/Skills/`) for the snippet facts.
-- **`.agents/rules/addin-isolation.md`** - Open when touching `InventorMcp.AddIn.Loader`, the `.addin` manifest template, the bundle layout, add-in package references, or the Roslyn scripting host, or when debugging a load context or globals cast failure.
+- **`.agents/rules/inventor-interop.md`** - Open when editing `Source/TylerWarner.InventorMcp.AddIn/`, or writing a snippet that touches parameters, `UnitsOfMeasure`, health, `ErrorManager`, or transactions. Covers the add-in's interop facts and the long snippet limit, and points to the server's skills (`Source/TylerWarner.InventorMcp.Server/Skills/`) for the snippet facts.
+- **`.agents/rules/addin-isolation.md`** - Open when touching `TylerWarner.InventorMcp.AddIn.Loader`, the `.addin` manifest template, the bundle layout, add-in package references, or the Roslyn scripting host, or when debugging a load context or globals cast failure.
 - **`.agents/rules/changelog.md`** - Open before you create or update a pull request, or when editing `CHANGELOG.md` or the `<Version>` in `Directory.Build.props`.
 - **`.agents/rules/build.md`** - Open before running `dotnet build`, deploying the add-in or bundle, reading logs, or driving the server by hand. Also for an analyzer or style error in the build, the CI workflow, a file lock during a build, the local tool feed, or a client configuration entry for the server.
-- **`.agents/rules/telemetry.md`** - Open when editing `Source/InventorMcp.Server/Telemetry/` or `Tools/Telemetry/`, when adding a span tag, a metric tag or an instrument anywhere in the server, or when updating the `ModelContextProtocol` or `OpenTelemetry` packages.
+- **`.agents/rules/telemetry.md`** - Open when editing `Source/TylerWarner.InventorMcp.Server/Telemetry/` or `Tools/Telemetry/`, when adding a span tag, a metric tag or an instrument anywhere in the server, or when updating the `ModelContextProtocol` or `OpenTelemetry` packages.
 - **`.agents/rules/plugin-loop.md`** - Open before running or iterating on a plugin inside a live Inventor session (ex. a Design Automation plugin), loading a build output from a snippet, validating drawings against a payload set, or building an `inventor_run_plugin` tool.

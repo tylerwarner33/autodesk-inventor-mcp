@@ -14,7 +14,7 @@ measurements in `Docs/Research/OpenTelemetry-Findings.md`.
 | --- | --- | --- |
 | None | Nothing | No |
 | An OTLP viewer, ex. the Aspire dashboard | A live look at traces and metrics | Often in memory only |
-| The stack in `Tools/Telemetry` (Collector, Prometheus, Tempo, Grafana) | The "Inventor MCP" dashboard, and a trace for each call | 90 days, on disk |
+| The stack in `Tools/Telemetry` (Collector, Prometheus, Tempo, Grafana) | The "TylerWarner Inventor MCP" dashboard, and a trace for each call | 90 days, on disk |
 
 ```mermaid
 graph LR
@@ -59,12 +59,12 @@ Set the standard OpenTelemetry variables in the `env` of the server's entry in e
 ## What is sent
 
 Two guards remove each other value. The server removes each span tag that is not on its allowlist
-(`Source/InventorMcp.Server/Telemetry/TelemetryTags.cs`), and each metric keeps only the allowed tags. The Collector
+(`Source/TylerWarner.InventorMcp.Server/Telemetry/TelemetryTags.cs`), and each metric keeps only the allowed tags. The Collector
 applies the same list again. A unit test fails when the two lists differ.
 
 | Kind | Keys |
 | --- | --- |
-| Resource | `service.name` (`InventorMcp.Server`), `service.version`, `service.instance.id` (one for each server process), `telemetry.sdk.*` |
+| Resource | `service.name` (`TylerWarner.InventorMcp.Server`), `service.version`, `service.instance.id` (one for each server process), `telemetry.sdk.*` |
 | The server's tags | `gen_ai.tool.name`, `inventor.outcome`, `error.type`, `inventor.release`, `inventor.release.selection`, `inventor.client.name`, `inventor.bridge.operation`, `inventor.skill.name`, `inventor.dialog.type`, `inventor.dialog.action`, `inventor.health.status` |
 | The MCP library's tags | `gen_ai.operation.name`, `mcp.method.name`, `mcp.protocol.version`, `network.transport`, `rpc.response.status_code`, `jsonrpc.protocol.version`, and on spans only `mcp.session.id` and `jsonrpc.request.id` |
 
@@ -97,7 +97,7 @@ The server sends only to the endpoint that you set. Each program of the stack li
 ## Install the programs
 
 Step A runs the programs by hand. Download each one into its own folder under
-`%LOCALAPPDATA%\InventorMcp\Telemetry\programs`, and compare each file with the published checksum. Extract a
+`%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry\programs`, and compare each file with the published checksum. Extract a
 `.tar.gz` with `tar -xzf <file> -C <folder>`. No program needs administrator rights or runs as a service.
 
 | Program | Version tested | Download | Executable |
@@ -127,7 +127,7 @@ Then set `OTEL_EXPORTER_OTLP_ENDPOINT` to `http://127.0.0.1:4317` in the client 
 To change a port, change it in `powershell/otel-collector.yaml`, `powershell/tempo.yaml` or `Start-TelemetryStack.ps1`,
 and in the files that send to it.
 
-| Data | Folder, under `%LOCALAPPDATA%\InventorMcp\Telemetry\` | Kept |
+| Data | Folder, under `%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry\` | Kept |
 | --- | --- | --- |
 | Prometheus | `prometheus` | 90 days |
 | Tempo | `tempo` | 90 days |
@@ -168,7 +168,7 @@ Then set `OTEL_EXPORTER_OTLP_ENDPOINT` to `http://127.0.0.1:4317` in the client 
 built server, not Inventor.
 
 ```powershell
-dotnet build Source/InventorMcp.Server -c Release
+dotnet build Source/TylerWarner.InventorMcp.Server -c Release
 .\Tools\Telemetry\docker\Test-TelemetryStack.ps1
 ```
 
@@ -185,8 +185,11 @@ Stop the stack, then delete the folders in the table of Step A. For Step B, run 
 
 ## Read the dashboard
 
-Grafana loads "Inventor MCP" from `Tools/Telemetry/grafana/dashboards/inventor-mcp.json`. The time range at the top
+Grafana loads "TylerWarner Inventor MCP" from `Tools/Telemetry/grafana/dashboards/inventor-mcp.json`. The time range at the top
 sets the range of each count.
+
+The service name is `TylerWarner.InventorMcp.Server` from version 4.0.0. Data from an earlier version has the service
+name `InventorMcp.Server`, and the dashboard does not show it.
 
 | Row | Panel | How to read it |
 | --- | --- | --- |

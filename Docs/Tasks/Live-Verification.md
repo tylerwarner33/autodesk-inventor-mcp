@@ -13,9 +13,9 @@ This is a list of checks, not a feature. The review is in `Docs/Research/Task-An
 - Read `.agents/rules/build.md` first. Use test files only (ex. a new part), never a client file.
 - Each item has: **Do** (the steps), **Expect** (the result that checks the item off), and **If not** where a
 	different result needs a decision.
-- Where an item can be a test of the `Live` level (`Tests/InventorMcp.Server.Tests/Live`), it says "Automate".
+- Where an item can be a test of the `Live` level (`Tests/TylerWarner.InventorMcp.Server.Tests/Live`), it says "Automate".
 	Add the test, and the item is then done by the test.
-- Read the logs in `%LOCALAPPDATA%\InventorMcp` (`server-<date>.log`, and `<year>\addin.log`) after each item.
+- Read the logs in `%LOCALAPPDATA%\TylerWarner\InventorMcp` (`server-<date>.log`, and `<year>\addin.log`) after each item.
 - Record measurements in `Docs/Architecture.md` or `Docs/Research/`, not here.
 
 One order that needs the fewest restarts: the items that need Inventor closed ("Starting Inventor"), then the

@@ -2,12 +2,12 @@
 name: Telemetry
 description: How to add a span tag, a metric tag or an instrument to the server's OpenTelemetry, and keep the two allowlists the same
 triggers:
-  - Editing a file in Source/InventorMcp.Server/Telemetry/
+  - Editing a file in Source/TylerWarner.InventorMcp.Server/Telemetry/
   - Adding a SetTag, a TagList, a span or an instrument anywhere in the server
   - Editing a config in Tools/Telemetry/, or the Grafana dashboard
   - Updating the ModelContextProtocol or OpenTelemetry packages
 globs:
-  - "Source/InventorMcp.Server/Telemetry/**"
+  - "Source/TylerWarner.InventorMcp.Server/Telemetry/**"
   - "Tools/Telemetry/**"
 ---
 

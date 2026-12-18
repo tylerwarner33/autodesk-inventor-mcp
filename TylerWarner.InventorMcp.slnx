@@ -1,0 +1,42 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/Solution Items/.agents/">
+    <File Path="AGENTS.md" />
+  </Folder>
+  <Folder Name="/Solution Items/.agents/rules/">
+    <File Path=".agents/rules/addin-isolation.md" />
+    <File Path=".agents/rules/build.md" />
+    <File Path=".agents/rules/inventor-interop.md" />
+    <File Path=".agents/rules/inventor-modeling.md" />
+    <File Path=".agents/rules/plugin-loop.md" />
+    <File Path=".agents/rules/telemetry.md" />
+  </Folder>
+  <Folder Name="/Solution Items/Docs/">
+    <File Path="Docs/Architecture.md" />
+    <File Path="Docs/Plugin-Development-Loop.md" />
+    <File Path="Docs/Setup-and-Usage-Guide.md" />
+    <File Path="Docs/Telemetry.md" />
+  </Folder>
+  <Project Path="Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj" />
+  <Project Path="Source/TylerWarner.InventorMcp.AddIn.Loader/TylerWarner.InventorMcp.AddIn.Loader.csproj" />
+  <Project Path="Source/TylerWarner.InventorMcp.Contracts/TylerWarner.InventorMcp.Contracts.csproj" />
+  <Project Path="Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj" />
+  <Project Path="Source/TylerWarner.InventorMcp.UI/TylerWarner.InventorMcp.UI.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/TylerWarner.InventorMcp.Server.Tests/TylerWarner.InventorMcp.Server.Tests.csproj" />
+    <Project Path="Tests/TylerWarner.InventorMcp.TestDialogs/TylerWarner.InventorMcp.TestDialogs.csproj" />
+  </Folder>
+</Solution>

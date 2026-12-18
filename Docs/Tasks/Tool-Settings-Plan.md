@@ -33,9 +33,9 @@ The server reads four layers one time, at start. Layers 1 to 3 replace each othe
 | Layer | Where | Who changes it |
 | --- | --- | --- |
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository. A change needs a build. |
-| 2. Local value | `%LOCALAPPDATA%\InventorMcp\ToolSettings.json` | One person, for their own machine. An installer never writes or removes it. |
+| 2. Local value | `%LOCALAPPDATA%\TylerWarner\InventorMcp\ToolSettings.json` | One person, for their own machine. An installer never writes or removes it. |
 | 3. Variable | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` | A client entry or a test. It replaces layers 1 and 2, so each existing entry keeps its meaning. |
-| 4. Policy | `HKLM\SOFTWARE\Policies\InventorMcp` and `HKCU\SOFTWARE\Policies\InventorMcp`, values `Tools` (string) and `ConfirmWriteTools` (DWORD) | An IT department, with Group Policy or Intune. A standard user cannot write these keys. |
+| 4. Policy | `HKLM\SOFTWARE\Policies\TylerWarner\InventorMcp` and `HKCU\SOFTWARE\Policies\TylerWarner\InventorMcp`, values `Tools` (string) and `ConfirmWriteTools` (DWORD) | An IT department, with Group Policy or Intune. A standard user cannot write these keys. |
 
 The file has two keys, each with the values of its variable:
 
@@ -147,7 +147,7 @@ Design rules for the panel:
 	app-only tool from the model, so the model cannot confirm its own call.
 - **Store the pending write outside the server process.** Desktop starts the server two times: one process gets the
 	model's calls and the other gets the panel's calls. Keep the pending write in the add-in, which both processes reach
-	over the pipe, or in a file in `%LOCALAPPDATA%\InventorMcp\`.
+	over the pipe, or in a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\`.
 - Check the token format before use. A token works one time only, and expires.
 - Do not rely on `ui/update-model-context` to tell the model about the click. The result of the confirm tool goes to the
 	panel, and the panel shows it.
@@ -194,19 +194,20 @@ banner then says to contact the IT department.
 
 ## Panel design
 
-The panel is the TypeScript project `Source/InventorMcp.UI`, with the `App` class of `@modelcontextprotocol/ext-apps`.
+The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI`, with the `App` class of `@modelcontextprotocol/ext-apps`.
 Vite builds it into one HTML file, which the server embeds. The probe server was the first version. It is removed, and
 stays in the git history at commit 8e9c47d.
 
-- Header: a letter tile and "Inventor MCP · Confirm a change" (or "· Settings"). The tile is 18 px, background
-	`#DBAE03`, the letter "I" in `#222222`, Artifakt Element at 17 px and weight 900, with no stretch. Autodesk products
-	install Artifakt Element, so the panel uses it by name and ships no font. No Autodesk logo and no "PRO".
+- Header: the owner's TW icon at 18 px and "TylerWarner Inventor MCP · Confirm a change" (or "· Settings"). The icon
+	is the trimmed SVG of the brand files, inline, with no change. Version 4.0.0 replaced the yellow "I" tile with it.
+	No Autodesk logo.
 - Colors and fonts: the host's `hostContext.styles.variables` first, then a light and a dark fallback palette. The
 	theme follows `hostContext.theme` and `ui/notifications/host-context-changed`.
 - Settings banner: the host's warning colors, the problem, the full file path, the valid values, "After you save the
 	file, restart Claude", and an "Open File" button at the right.
-- Buttons: Allow is the primary button (`#0696D7`). Each button has a hover color: a 10% mix of the text color into its
-	background.
+- Buttons: the same as the prompts of the host. Deny is on the left, then Always Allow and Allow Once on the right.
+	They are compact and have no border. Allow Once uses the host's inverse colors, and the others a grey fill mixed
+	from the host's text color.
 - The panel reports its height with a `ResizeObserver`, or it shows a scroll bar when its content changes.
 - The resource has a CSP in its `_meta.ui.csp` with no connect domains.
 
@@ -307,14 +308,14 @@ Docs and release:
 ## Open questions
 
 - Whether `INVENTORMCP_RELEASE` moves into the settings file later. This task covers only the two safety settings.
-- The policy key path. The implementation uses `SOFTWARE\Policies\InventorMcp`, with no manufacturer name, because the
-	server is not one company's product. An installer for a company can document the same path.
+- The policy key path is settled: version 4.0.0 uses `SOFTWARE\Policies\TylerWarner\InventorMcp`, the vendor, then the
+	product.
 
 ## Work outside this repository
 
 An installer that ships this server must:
 
-- Keep `%LOCALAPPDATA%\InventorMcp\` on upgrade and uninstall.
+- Keep `%LOCALAPPDATA%\TylerWarner\InventorMcp\` on upgrade and uninstall.
 - Document the policy keys for IT departments, with a Group Policy and an Intune example. An ADMX template can come
 	later.
 - Offer a per-machine install for a deployment that must enforce read-only.

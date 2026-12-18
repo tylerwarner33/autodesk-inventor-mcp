@@ -30,7 +30,7 @@ log lines of the two mix.
 
 ## How a call works
 
-1. **Copy** the build output to `%TEMP%\InventorMcp\plugin-loop\<assembly>\<timestamp>`. Copies older than a day are
+1. **Copy** the build output to `%TEMP%\TylerWarner.InventorMcp\plugin-loop\<assembly>\<timestamp>`. Copies older than a day are
 	removed on later calls.
 2. **Replace files** in the copy with `shadowFiles`, optionally, ex. an `appsettings.json` with trial values.
 3. **Load** the copy into a new collectible `AssemblyLoadContext`. Each dependency comes from the copy, except

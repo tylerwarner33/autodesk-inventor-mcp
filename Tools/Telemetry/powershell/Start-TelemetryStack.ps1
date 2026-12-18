@@ -22,8 +22,8 @@
 #>
 [CmdletBinding()]
 param(
-	[string]$ProgramsFolder = (Join-Path $env:LOCALAPPDATA 'InventorMcp\Telemetry\programs'),
-	[string]$DataFolder = (Join-Path $env:LOCALAPPDATA 'InventorMcp\Telemetry')
+	[string]$ProgramsFolder = (Join-Path $env:LOCALAPPDATA 'TylerWarner\InventorMcp\Telemetry\programs'),
+	[string]$DataFolder = (Join-Path $env:LOCALAPPDATA 'TylerWarner\InventorMcp\Telemetry')
 )
 
 $ErrorActionPreference = 'Stop'

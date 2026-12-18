@@ -2,11 +2,11 @@
 name: Inventor Interop
 description: Non-obvious facts about the Inventor COM interop for the add-in code, the long snippet limit, and where the Inventor API facts and the snippet facts live
 triggers:
-  - Editing add-in code under Source/InventorMcp.AddIn/Operations
+  - Editing add-in code under Source/TylerWarner.InventorMcp.AddIn/Operations
   - Writing a snippet that reads or writes Parameters, UnitsOfMeasure, HealthStatus, ErrorManager, or transactions
   - A compiler error about a COM property or an ambiguous type name
 globs:
-  - "Source/InventorMcp.AddIn/**"
+  - "Source/TylerWarner.InventorMcp.AddIn/**"
 ---
 
 ## Where the facts live
@@ -24,7 +24,7 @@ there, with a pull request to that repository:
 - `inventor-projects-and-files` (plugin `inventor-data`): projects, Vault, saved versions, model states, copies.
 
 The facts that belong to this server stay in the skills that it serves through `inventor_skill`
-(`Source/InventorMcp.Server/Skills/`): the snippet host and its helpers in `snippets`, and the tools for each topic in
+(`Source/TylerWarner.InventorMcp.Server/Skills/`): the snippet host and its helpers in `snippets`, and the tools for each topic in
 `verify-a-write`, `drawing-checks`, `ilogic-tools` and `file-tools`. A skill of this server names only the API facts
 that its steps need, and points to the plugin skill for the rest.
 

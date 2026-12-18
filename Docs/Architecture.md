@@ -8,12 +8,12 @@ and the change history behind each decision are in `Docs/Research/Architecture-E
 ```mermaid
 flowchart LR
     client["<b>MCP client</b><br/>Claude Code, Claude Desktop,<br/>Visual Studio, VS Code"]
-    server["<b>InventorMcp.Server</b><br/>every MCP tool"]
-    addin["<b>InventorMcp.AddIn</b><br/>thin bridge"]
+    server["<b>TylerWarner.InventorMcp.Server</b><br/>every MCP tool"]
+    addin["<b>TylerWarner.InventorMcp.AddIn</b><br/>thin bridge"]
     inventor["<b>Inventor.exe</b><br/>2025, 2026, 2027"]
 
     client -- stdio --> server
-    server -- "named pipe<br/>InventorMcp.Bridge.v3.#lt;year#gt;.#lt;process#gt;" --> addin
+    server -- "named pipe<br/>TylerWarner.InventorMcp.Bridge.#lt;year#gt;.#lt;process#gt;" --> addin
     addin -- "COM, main thread" --> inventor
 ```
 
@@ -27,10 +27,10 @@ through the C# MCP SDK. The pipe carries a second, separate session, whose metho
 
 | Project | Purpose |
 | --- | --- |
-| `InventorMcp.Contracts` | The wire contract. No Inventor interop, so the server builds without Inventor. |
-| `InventorMcp.AddIn` | Runs inside Inventor. Pipe listener and main thread dispatch only. |
-| `InventorMcp.AddIn.Loader` | 2025 and 2026 only. The one assembly that Inventor loads. It loads the add-in from `App\<target framework>\` in isolation. |
-| `InventorMcp.Server` | Every tool. |
+| `TylerWarner.InventorMcp.Contracts` | The wire contract. No Inventor interop, so the server builds without Inventor. |
+| `TylerWarner.InventorMcp.AddIn` | Runs inside Inventor. Pipe listener and main thread dispatch only. |
+| `TylerWarner.InventorMcp.AddIn.Loader` | 2025 and 2026 only. The one assembly that Inventor loads. It loads the add-in from `App\<target framework>\` in isolation. |
+| `TylerWarner.InventorMcp.Server` | Every tool. |
 
 ## Decisions
 
@@ -45,8 +45,8 @@ connection alive while Inventor closes and opens, so Claude gets "Inventor is no
 The endpoint can run any code inside the CAD process. A pipe needs no port, and `PipeSecurity` limits it to the
 account that started Inventor. A loopback TCP port is open to each process and each logged on user.
 
-The pipe name is `InventorMcp.Bridge.v<protocol>.<year>.<process id>`, ex. `InventorMcp.Bridge.v3.2026.12345`. The
-server learns the protocol, the release and the process from the pipe list, with no connect. A first message is not
+The pipe name is `TylerWarner.InventorMcp.Bridge.<year>.<process id>`, ex. `TylerWarner.InventorMcp.Bridge.2026.12345`. The
+server learns the release and the process from the pipe list, with no connect. A first message is not
 possible, because a dialog at the start of Inventor can block it. The add-in reads the release from
 `Application.SoftwareVersion`, not from a build constant, so the name always matches the process.
 
@@ -106,9 +106,10 @@ Each Claude session has its own server process, so one session cannot change the
 not a parameter of each tool, because about 50 tools would carry it. Not selected: a broker process (a third process
 and a new failure point). Only the pipes in the Windows session of the server count.
 
-A pipe of protocol 2 or 1 (`InventorMcp.Bridge.<year>` or `InventorMcp.Bridge`) gives `bridge-outdated`, and a higher
-version gives `version-mismatch`, which tells the user to restart the MCP client. A session that started before an
-update keeps its old server, which finds no pipe and reports `inventor-not-running` until the client restarts.
+The pipe name has no version. The handshake checks it: the add-in sends `BridgeProtocol.Version` as the version of its
+server info, and the server compares it with its own after the connect. An older add-in gives `bridge-outdated`, and a
+newer one gives `version-mismatch`, which tells the user to restart the MCP client. A server never reads the pipe of
+another product name, so a 3.x add-in is not found and gives `inventor-not-running`.
 
 No code uses `GetActiveObject` or `GetObject`. With several releases open, they return the last Inventor that
 registered with COM, not the one that hosts the bridge pipe. Do not add them.
@@ -124,15 +125,15 @@ isolated context (see "The add-in runs in its own assembly load context").
 - **A pinned version.** Both sides set `ProtocolVersion` to `BridgeProtocol.McpVersion` (`2026-07-28`), and the add-in
 	refuses any other, because the add-in is deployed far less often than the server. Change it only when a newer
 	version gives the bridge something it needs, or an SDK release drops the pinned one. Then change
-	`BridgeProtocol.McpVersion` and `BridgeProtocol.Version` in the same pull request (ex. pipe `v3` to `v4`), so an old
-	add-in keeps the old pipe name and gets `bridge-outdated`. Watch the MCP specification and the SDK release notes
+	`BridgeProtocol.McpVersion` and `BridgeProtocol.Version` in the same pull request (ex. `3` to `4`). An old add-in
+	then fails the handshake and gets `bridge-outdated`. Watch the MCP specification and the SDK release notes
 	(https://github.com/modelcontextprotocol/csharp-sdk/releases).
 - **A result is an object.** The value is in `value`, and no value is an empty object (`BridgeResult`). SDK 2.4.0
 	writes a null result with no `result` member, and its client never completes the call.
 - **A failure has the bridge code.** JSON-RPC code `-32000`, with `code`, `message` and `detail` in `error.data`. The
 	server reads the message from `error.data.message`, because the SDK client adds "Request failed (remote): ". Code
 	`-32601` gives `unknown-operation`, which tells the user to deploy the add-in again. A new operation does not change
-	the protocol version.
+	the bridge version.
 - **No MCP method names.** The SDK answers `ping` itself, so the bridge's ping is `bridge.ping`. A new operation must
 	not use an MCP name (ex. `initialize`, or a name with a slash).
 - **One request at a time for each connection.** The server sends one main thread call at a time (`_gate` of
@@ -163,13 +164,13 @@ Windows does not let a build overwrite a running executable or a loaded DLL, and
 its whole session. So nothing runs from `bin\Debug`:
 
 ```
-Source\InventorMcp.Server\bin\Debug\            the build writes here; nothing runs here
-%LOCALAPPDATA%\InventorMcp\Feed\                the build adds a package here; nothing runs here
-%USERPROFILE%\.nuget\packages\inventormcp.server\<version>\   NuGet extracts here; the server runs here
+Source\TylerWarner.InventorMcp.Server\bin\Debug\            the build writes here; nothing runs here
+%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed\                the build adds a package here; nothing runs here
+%USERPROFILE%\.nuget\packages\tylerwarner.inventormcp.server\<version>\   NuGet extracts here; the server runs here
 ```
 
 The Debug build packs a tool package, `<version>-dev.<UTC yyyyMMddHHmmss>`, into the feed. `<Version>` comes from
-`Directory.Build.props`. Each client runs `dotnet tool exec InventorMcp.Server --prerelease --source <feed> --yes`,
+`Directory.Build.props`. Each client runs `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease --source <feed> --yes`,
 which runs the highest version from its own cache folder, the same pattern as `npx`, `uvx` and `dnx`.
 `LocalFeed.targets` holds the build side.
 
@@ -234,7 +235,7 @@ because current models call the tool.
 
 ### Longer knowledge travels as skills, and a tool description names its skill
 
-Text that a model needs only for some tasks is in `Source/InventorMcp.Server/Skills/<name>/SKILL.md`, in the Agent
+Text that a model needs only for some tasks is in `Source/TylerWarner.InventorMcp.Server/Skills/<name>/SKILL.md`, in the Agent
 Skills format. Each place has a different context cost:
 
 | Place | Loaded | Holds |
@@ -314,7 +315,7 @@ fields.
 ### Script helpers travel with the snippet
 
 The helpers for `inventor_eval_csharp` (documents, iLogic, units, user parameters, a time guard) are in
-`Source/InventorMcp.Server/ScriptPrelude.csx`, not in the add-in's script globals, so a change needs no add-in build.
+`Source/TylerWarner.InventorMcp.Server/ScriptPrelude.csx`, not in the add-in's script globals, so a change needs no add-in build.
 The server puts them before a snippet that calls one of them. The snippet's leading `using` directives go first, and
 `#line` keeps its line numbers. The prelude adds a few tens of milliseconds, so move a helper to the globals only if a
 later measurement shows a cost that matters.
@@ -423,7 +424,7 @@ repository builds with no Inventor installed. `InventorInteropPackageVersion` in
 - **The server gets the documentation through `PackageDownload`**, one package for each release, copied to
 	`InventorApi\<year>.xml`.
 - **The documentation is the latest update.** An update adds members, and a snippet compiles against the running
-	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `InventorMcp.Server.csproj`
+	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `TylerWarner.InventorMcp.Server.csproj`
 	names the packages. Raise a version by hand when a newer update is published. The build fails when a supported
 	release has no package. On an earlier update, a missing member fails to compile with a HINT of near members.
 
@@ -437,8 +438,8 @@ three times. `AutodeskVersion` in `Directory.Build.props` drives the rest:
 
 | Inventor | Software version | Target framework | Isolation |
 | --- | --- | --- | --- |
-| 2025 | 29 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
-| 2026 | 30 | `net8.0-windows` and `net10.0-windows` | `InventorMcp.AddIn.Loader` |
+| 2025 | 29 | `net8.0-windows` and `net10.0-windows` | `TylerWarner.InventorMcp.AddIn.Loader` |
+| 2026 | 30 | `net8.0-windows` and `net10.0-windows` | `TylerWarner.InventorMcp.AddIn.Loader` |
 | 2027 | 31 | `net10.0-windows` | Inventor's own, through `UseInventorAssemblyContext` |
 
 An add-in loads into Inventor's running CLR, so the target framework is a hard requirement. The add-in builds to
@@ -468,7 +469,7 @@ a .NET 10 host, and a `net10.0` add-in cannot load on a .NET 8 host.
 **The 2025 and 2026 add-in builds for both runtimes, and the loader picks one.** The loader targets `net8.0-windows`,
 so it loads in each update. It loads the add-in from `App\<target framework>\`, the highest build whose major version
 is not above `Environment.Version` (`AddInLoadContext.FindAddInAssemblyPath`). `AddInTargetFrameworks` in
-`Directory.Build.props` lists the builds, and `InventorMcp.Contracts` builds for `net8.0` and `net10.0` to match. A
+`Directory.Build.props` lists the builds, and `TylerWarner.InventorMcp.Contracts` builds for `net8.0` and `net10.0` to match. A
 `net8.0` build on .NET 10 carries its own copies of out of band packages (ex. `System.Text.Json`), and the `net10.0`
 build uses the runtime's, as the 2027 add-in does.
 
@@ -476,7 +477,7 @@ Delete the `net8.0` build when the project supports 2025.5 and 2026.4 and later 
 
 1. Delete the `AddInTargetFrameworks` value `net8.0-windows` of 2025 and 2026 in `Directory.Build.props`, and set
 	their `AddInTargetFramework` to `net10.0-windows`.
-2. Delete `net8.0` from `InventorMcp.Contracts.csproj`.
+2. Delete `net8.0` from `TylerWarner.InventorMcp.Contracts.csproj`.
 3. Delete the `Lock` alias in `GlobalUsings.cs`, which maps `System.Threading.Lock` to `object` below .NET 9.
 4. Write the minimum update of 2025 and 2026 in `README.md`.
 
@@ -499,7 +500,7 @@ checks are in `Docs/Research/OpenTelemetry-Findings.md`.
 5. **Serilog stays.** With telemetry on, each log line ends with its trace ID.
 6. **Nothing on stdout.** No console exporter.
 7. **The repository holds config, not data.** The programs and the data are in
-	`%LOCALAPPDATA%\InventorMcp\Telemetry` or in container volumes.
+	`%LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry` or in container volumes.
 8. **Two guards for privacy.** `AllowlistProcessor` removes each span tag that is not in `TelemetryTags.Allowed`, and
 	the span status text. A metric view keeps only the allowed tags. The Collector applies the same lists, and a test
 	fails when they differ. A value from outside the server is sent only when it is a known value, and the library's
@@ -676,7 +677,7 @@ into a wait and then every 2 s, finds the dialogs with Win32, reads them with UI
 - waits on a progress dialog set to `"Wait"` (up to `ProgressDialogWaitLimit`, 10 min), or
 - stops the wait with `blocked-by-dialog`.
 
-The settings are a file, so each user chooses the answers, and a user file in `%LOCALAPPDATA%\InventorMcp\` changes
+The settings are a file, so each user chooses the answers, and a user file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\` changes
 them with no build. The server reads both files only at start, so a looser setting that an agent writes has no effect
 until a person restarts the server.
 
@@ -714,7 +715,7 @@ Live tests on Inventor 2025, 2026 and 2027 found each rule. See `Research/Blocki
 Before a click, the server reads the dialog again, and clicks only when it is still open, has the same title, and has
 exactly one visible, enabled button of that name. The server gets the Inventor process id from the pipe
 (`GetNamedPipeServerProcessId`), because a bridge call would wait on the dialog. Only the server that holds the named
-mutex `Local\InventorMcp.Dialogs.<processId>` clicks. The others report that the dialog was closed elsewhere.
+mutex `Local\TylerWarner.InventorMcp.Dialogs.<processId>` clicks. The others report that the dialog was closed elsewhere.
 
 Limits:
 
@@ -731,7 +732,7 @@ The manifest sets `UseInventorAssemblyContext` to `0`, which isolates the add-in
 Roslyn, so Inventor loads 4.6 on 2025 and 4.13 on 2026 and 2027, while this add-in brings 4.14. Isolation keeps them
 from having to agree.
 
-Inventor 2025 and the early updates of 2026 ignore that element, so `InventorMcp.AddIn.Loader` does the same job. It
+Inventor 2025 and the early updates of 2026 ignore that element, so `TylerWarner.InventorMcp.AddIn.Loader` does the same job. It
 must leave no copy of the add-in in the default context, because Roslyn resolves a script's globals type from the
 default context first. A self isolating add-in failed for that reason. The loader sits alone and loads the add-in from
 `App\<target framework>\`, so exactly one copy exists in the process.
@@ -776,8 +777,8 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	write, and a process trusts only the entries from start and from an answer of the user (`AlwaysAllowList`). They
 	limit the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
-	calls. The panel is the TypeScript project `Source/InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
-	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\InventorMcp\Confirmations\`
+	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
+	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
 	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
@@ -799,7 +800,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
 	limit counts the characters after JSON escaping, and the tools use the relaxed encoder
 	(`ToolPipeline.ResultSerializerOptions`). A cut result has `outputTruncated`, `returnValueTruncated` and
-	`fullTextFile`, because cut JSON does not parse. The full text goes to `%LOCALAPPDATA%\InventorMcp\Results` first,
+	`fullTextFile`, because cut JSON does not parse. The full text goes to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Results` first,
 	because a second run would repeat a write, and is deleted after 14 days. `inventor_assembly_tree` uses the same limit.
 - `inventor_test_copy` sends its script to Windows PowerShell through standard input, so no script file exists that
 	another process can change.

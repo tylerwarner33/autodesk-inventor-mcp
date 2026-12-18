@@ -1,0 +1,153 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
+
+using Microsoft.Extensions.DependencyInjection;
+
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace TylerWarner.InventorMcp.Server.McpTools;
+
+internal static partial class InventorTool
+{
+	/// <summary>
+	/// 	Runs or drops a write call with the answer that the user gave in the confirmation panel.
+	/// </summary>
+	/// <remarks>
+	/// 	Only the panel calls it. The tool is app-only, so Claude Desktop hides it from the model, and the server hides it
+	/// 	from a client that shows no panel. The token is in the result <c>_meta</c> of the write call, which the model does
+	/// 	not see. The digest binds the answer to the call that the panel showed. The call runs in this process, which can be
+	/// 	a different process than the one that got the write call. See <see cref="PendingConfirmations"/>.
+	/// 	"Always allow" adds the tool to the user's settings file before the call runs (see <see cref="AlwaysAllowList"/>),
+	/// 	and leaves a grant, so the process of the model trusts the new entry.
+	/// 	For a call of the kind <see cref="PendingConfirmations.UnsavedChangesKind"/>, it lets each tool change a document
+	/// 	with unsaved changes of the user. The result <c>_meta</c> tells the panel if that worked. A write call that finds
+	/// 	unsaved changes of the user gives the panel a second question in its result (see
+	/// 	<see cref="ToolPipeline.UnsavedChangesAsync"/>).
+	/// </remarks>
+	[McpServerTool(Name = ConfirmationPanel.ConfirmTool, Title = "Answer a confirmation", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+	[Description("Only the confirmation panel calls this tool, with the answer of the user. A model must never call it.")]
+	public static async Task<CallToolResult> ConfirmAsync(
+		RequestContext<CallToolRequestParams> context,
+		PendingConfirmations confirmations,
+		ReleaseSelection selection,
+		SafetySettings settings,
+		[Description("The token of the pending call, from the panel.")]
+		string token,
+		[Description("allow, always-allow or deny.")]
+		string answer,
+		[Description("The digest of the pending call, from the panel.")]
+		string digest,
+		CancellationToken cancellationToken)
+	{
+		bool alwaysAllow = string.Equals(answer, "always-allow", StringComparison.Ordinal);
+		bool allow = alwaysAllow || string.Equals(answer, "allow", StringComparison.Ordinal);
+
+		if (allow is false && string.Equals(answer, "deny", StringComparison.Ordinal) is false)
+			return PanelFailure("answer-not-valid", "The answer must be allow, always-allow or deny. Nothing changed.");
+
+		if (confirmations.Take(token, digest) is not { } call)
+			return PanelFailure("token-not-valid", "This call was already answered, or it expired. Nothing changed by this answer. A panel that shows again after a restart of the chat can show a call that you answered before. If the call expired and you still want the change, ask Claude to make it again.");
+
+		if (allow is false)
+			return PanelText(new { denied = call.Tool, message = "The user denied the call. Nothing changed." });
+
+		if (context.Server.ServerOptions.ToolCollection?.FirstOrDefault(tool => string.Equals(tool.ProtocolTool.Name, call.Tool, StringComparison.Ordinal)) is not { } target
+			|| ConfirmationPanel.IsAppOnly(call.Tool))
+		{
+			return PanelFailure("tool-not-found", $"The tool {call.Tool} is not available. Nothing changed.");
+		}
+
+		// The release of the session of the model, because this process can have no choice of its own.
+		if (call.ReleaseYear is { } year)
+		{
+			if (call.ProcessId is { } processId)
+				selection.ChooseProcess(year, processId);
+			else
+				selection.Choose(year);
+		}
+
+		RequestContext<CallToolRequestParams> targetContext = new(context.Server, context.JsonRpcRequest, new CallToolRequestParams { Name = call.Tool, Arguments = call.Arguments })
+		{
+			Services = context.Services,
+			MatchedPrimitive = target
+		};
+
+		bool unsavedChanges = string.Equals(call.Kind, PendingConfirmations.UnsavedChangesKind, StringComparison.Ordinal);
+
+		// Saved before the call runs: the answer is about the tool, or about each document with unsaved changes of the
+		// user, not about the result of this one call.
+		string? saveProblem = null;
+
+		if (alwaysAllow)
+		{
+			AlwaysAllowList? list = context.Services?.GetService<AlwaysAllowList>();
+
+			saveProblem = list is null
+				? "The server has no settings file for this answer."
+				: unsavedChanges ? list.AllowUnsavedChanges() : list.Add(call.Tool);
+
+			// The process of the model trusts the new entry only with the token that it gave.
+			if (saveProblem is null)
+				confirmations.Grant(token);
+		}
+
+		async Task<CallToolResult> RunAsync() =>
+			ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
+
+		CallToolResult result = await RunAsync().ConfigureAwait(false);
+
+		if (unsavedChanges is false)
+			result = await ToolPipeline.UnsavedChangesAsync(targetContext, settings, result, RunAsync, cancellationToken).ConfigureAwait(false);
+
+		if (alwaysAllow)
+		{
+			result.Meta ??= [];
+			result.Meta[ConfirmationPanel.AlwaysAllowKey] = new JsonObject
+			{
+				["tool"] = call.Tool,
+				["kind"] = call.Kind,
+				["saved"] = saveProblem is null,
+				["message"] = saveProblem
+			};
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// 	Opens the user's settings file in its default app.
+	/// </summary>
+	/// <remarks>
+	/// 	Only the panel calls it. It takes no path: it opens only <see cref="SafetySettings.LocalFilePath"/>.
+	/// </remarks>
+	[McpServerTool(Name = ConfirmationPanel.OpenSettingsTool, Title = "Open the settings file", ReadOnly = true, OpenWorld = false)]
+	[Description("Only the settings panel calls this tool. A model must never call it.")]
+	public static CallToolResult OpenSettings()
+	{
+		string path = SafetySettings.LocalFilePath;
+
+		if (File.Exists(path) is false)
+			return PanelFailure("file-not-found", $"{SafetySettings.LocalFileDisplayPath} does not exist.");
+
+		using Process? process = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+		return PanelText(new { opened = SafetySettings.LocalFileDisplayPath, message = "After you save the file, restart Claude." });
+	}
+
+	private static CallToolResult PanelFailure(string error, string message) => new()
+	{
+		Content = [new TextContentBlock { Text = JsonSerializer.Serialize(new { error, message }, ToolPipeline.ResultSerializerOptions) }],
+		IsError = true
+	};
+
+	private static CallToolResult PanelText(object payload) => new()
+	{
+		Content = [new TextContentBlock { Text = JsonSerializer.Serialize(payload, ToolPipeline.ResultSerializerOptions) }]
+	};
+}

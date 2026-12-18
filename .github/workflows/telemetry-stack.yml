@@ -8,10 +8,10 @@ on:
   pull_request:
     paths: &stack-paths
       - Tools/Telemetry/**
-      - Source/InventorMcp.Server/Telemetry/**
-      - Source/InventorMcp.Server/Program.cs
-      - Source/InventorMcp.Server/InventorMcp.Server.csproj
-      - Source/InventorMcp.UI/**
+      - Source/TylerWarner.InventorMcp.Server/Telemetry/**
+      - Source/TylerWarner.InventorMcp.Server/Program.cs
+      - Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj
+      - Source/TylerWarner.InventorMcp.UI/**
       - Directory.Packages.props
       - global.json
       - .github/workflows/telemetry-stack.yml
@@ -45,16 +45,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # The server build type checks and builds the panel (Source/InventorMcp.UI) with npm.
+      # The server build type checks and builds the panel (Source/TylerWarner.InventorMcp.UI) with npm.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: Source/InventorMcp.UI/package-lock.json
+          cache-dependency-path: Source/TylerWarner.InventorMcp.UI/package-lock.json
 
       # The server runs on Linux for inventor_skill, which needs no Inventor.
       - name: Build the server
-        run: dotnet build Source/InventorMcp.Server/InventorMcp.Server.csproj -c Release
+        run: dotnet build Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -c Release
 
       - name: Test the stack
         shell: pwsh

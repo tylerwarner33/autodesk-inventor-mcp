@@ -1,0 +1,182 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<RootNamespace>TylerWarner.InventorMcp.Server</RootNamespace>
+		<AssemblyName>TylerWarner.InventorMcp.Server</AssemblyName>
+
+		<!--
+			Clients run the server as a .NET tool, so no client locks the build output. See Docs/Architecture.md.
+			PackageType McpServer is the shape of the .NET MCP server template. PackAsTool adds DotnetTool by itself.
+		-->
+		<PackAsTool>true</PackAsTool>
+		<ToolCommandName>tylerwarner-inventor-mcp</ToolCommandName>
+		<PackageId>TylerWarner.InventorMcp.Server</PackageId>
+		<PackageType>McpServer</PackageType>
+		<Description>MCP server for a live Autodesk Inventor session.</Description>
+	</PropertyGroup>
+
+	<!--
+		The server reads the registry and starts Inventor through Windows APIs, and already depends on a Windows named
+		pipe. It targets net10.0, not net10.0-windows, because PackAsTool rejects a platform target framework (NETSDK1146).
+		This is the attribute the SDK generates for net10.0-windows, and it keeps the platform analyzer satisfied.
+		SupportedOSPlatformVersion does not replace it: on net10.0 the SDK ignores that property.
+	-->
+	<ItemGroup>
+		<AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+			<_Parameter1>windows</_Parameter1>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!--
+			The UI Automation COM API, for the dialogs that block Inventor. Not System.Windows.Automation, which needs the
+			.NET Desktop Runtime. See Docs/Research/Blocking-Dialog-Detection.md.
+		-->
+		<PackageReference Include="Interop.UIAutomationClient" />
+		<PackageReference Include="Microsoft.Extensions.Hosting" />
+		<PackageReference Include="ModelContextProtocol" />
+		<PackageReference Include="ModelContextProtocol.Extensions.Apps" />
+		<PackageReference Include="ModelContextProtocol.Extensions.Skills" />
+		<PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+		<PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+		<PackageReference Include="Serilog.Extensions.Logging" />
+		<PackageReference Include="Serilog.Sinks.File" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\TylerWarner.InventorMcp.Contracts\TylerWarner.InventorMcp.Contracts.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="TylerWarner.InventorMcp.Server.Tests" />
+	</ItemGroup>
+
+	<!-- The modeling rules sent to every client in the initialize response. .agents/rules points here. -->
+	<ItemGroup>
+		<EmbeddedResource Include="ServerInstructions.md" LogicalName="TylerWarner.InventorMcp.Server.ServerInstructions.md" />
+	</ItemGroup>
+
+	<!-- The owner's TW icon, sent in the initialize response. Services/ServerIdentity.cs reads it. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Assets\*.svg;Assets\*.png" LogicalName="TylerWarner.InventorMcp.Server.Assets.%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<!-- How the server answers each blocking dialog. Services/DialogSettings.cs reads it. Docs/Dialog-Settings.md points here. -->
+	<ItemGroup>
+		<EmbeddedResource Include="DialogSettings.json" LogicalName="TylerWarner.InventorMcp.Server.DialogSettings.json" />
+	</ItemGroup>
+
+	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md points here. -->
+	<ItemGroup>
+		<EmbeddedResource Include="ToolSettings.json" LogicalName="TylerWarner.InventorMcp.Server.ToolSettings.json" />
+	</ItemGroup>
+
+	<!--
+		The MCP App pages: the panel of the confirmation and the settings notice (McpTools/ConfirmationPanel.cs serves it),
+		and the model viewer (McpTools/ModelViewer.cs serves it). Their source is the TypeScript project ../TylerWarner.InventorMcp.UI.
+		BuildPanel type checks it and builds one HTML file for each page with Vite, only when a source file changed.
+		The build needs Node.js and npm.
+	-->
+	<PropertyGroup>
+		<PanelProjectDirectory>$(MSBuildThisFileDirectory)..\TylerWarner.InventorMcp.UI\</PanelProjectDirectory>
+		<PanelOutput>$(PanelProjectDirectory)dist\panel.html</PanelOutput>
+		<ViewerOutput>$(PanelProjectDirectory)dist\viewer.html</ViewerOutput>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PanelSource Include="$(PanelProjectDirectory)src\**\*" />
+		<PanelSource Include="$(PanelProjectDirectory)package.json;$(PanelProjectDirectory)package-lock.json;$(PanelProjectDirectory)tsconfig.json;$(PanelProjectDirectory)vite.config.ts" />
+		<EmbeddedResource Include="$(PanelOutput)" LogicalName="TylerWarner.InventorMcp.Server.Panels.Panel.html" Link="Panels\panel.html" />
+		<EmbeddedResource Include="$(ViewerOutput)" LogicalName="TylerWarner.InventorMcp.Server.Panels.Viewer.html" Link="Panels\viewer.html" />
+	</ItemGroup>
+
+	<!-- Fails the build with a clear message when Node.js is missing or older than the minimum. Keep it equal to "engines" in package.json. -->
+	<Target Name="CheckNodeVersion" Condition="'$(DesignTimeBuild)' != 'true'">
+		<PropertyGroup>
+			<PanelNodeMinimum>22.12.0</PanelNodeMinimum>
+		</PropertyGroup>
+		<Exec Command="node --version" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+			<Output TaskParameter="ExitCode" PropertyName="PanelNodeExitCode" />
+			<Output TaskParameter="ConsoleOutput" PropertyName="PanelNodeOutput" />
+		</Exec>
+		<PropertyGroup>
+			<PanelNodeVersion Condition="'$(PanelNodeExitCode)' == '0'">$([System.Text.RegularExpressions.Regex]::Replace('$(PanelNodeOutput)', '^v?(\d+\.\d+\.\d+).*$', '$1'))</PanelNodeVersion>
+		</PropertyGroup>
+		<Error Condition="'$(PanelNodeExitCode)' != '0' or '$(PanelNodeVersion)' == '' or $([MSBuild]::VersionLessThan('$(PanelNodeVersion)', '$(PanelNodeMinimum)'))"
+			Text="Node.js $(PanelNodeMinimum) or later is needed for the panel build, and it was not found or is too old (found: '$(PanelNodeOutput)'). Install it from https://nodejs.org and run the build again." />
+	</Target>
+
+	<!--
+		npm writes node_modules\.package-lock.json at each install, so the install runs again only when the lock file changes.
+		The ignore-scripts option stops each install script of a package during the build. The panel build needs none.
+	-->
+	<Target Name="InstallPanelPackages" DependsOnTargets="CheckNodeVersion" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="$(PanelProjectDirectory)package-lock.json" Outputs="$(PanelProjectDirectory)node_modules\.package-lock.json">
+		<Exec Command="npm ci --ignore-scripts --no-fund --no-audit" WorkingDirectory="$(PanelProjectDirectory)" />
+	</Target>
+
+	<Target Name="BuildPanel" BeforeTargets="BeforeBuild" DependsOnTargets="InstallPanelPackages" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(PanelSource)" Outputs="$(PanelOutput);$(ViewerOutput)">
+		<Exec Command="npm run build" WorkingDirectory="$(PanelProjectDirectory)" />
+		<!-- Vite keeps the time of an unchanged output, so the next build would run again. -->
+		<Touch Files="$(PanelOutput);$(ViewerOutput)" />
+	</Target>
+
+	<!-- The helpers put before an inventor_eval_csharp snippet that calls one. Services/ScriptPrelude.cs reads it. -->
+	<ItemGroup>
+		<EmbeddedResource Include="ScriptPrelude.csx" LogicalName="TylerWarner.InventorMcp.Server.ScriptPrelude.csx" />
+	</ItemGroup>
+
+	<!--
+		The skills that inventor_skill and the Skills over MCP extension serve, one folder each, embedded with their path.
+		Services/SkillCatalog.cs reads them, and the path in the name gives each file its path in the skill.
+	-->
+	<ItemGroup>
+		<EmbeddedResource Include="Skills\**\*" LogicalName="TylerWarner.InventorMcp.Server.Skills/%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<!-- The Apprentice script of inventor_test_copy, run in a child process. McpTools/InventorTool.Files.cs reads it. -->
+	<ItemGroup>
+		<EmbeddedResource Include="Scripts\Copy-DesignTree.ps1" LogicalName="TylerWarner.InventorMcp.Server.Scripts.Copy-DesignTree.ps1" />
+	</ItemGroup>
+
+	<!--
+		Autodesk's own documentation for the interop assembly, used by inventor_api_lookup.
+		Every supported release ships, because the server is built once and serves whichever session answers.
+		Copied here so the server can answer API questions with Inventor closed.
+		The XML comes from the interop package of the latest update of each release, not from the first build that the
+		add-in compiles against: an update adds members, and a snippet compiles against the interop of the running
+		Inventor. Raise a version when a newer update package is published. Dependabot ignores the package.
+		PackageDownload restores each version without a reference, because one project cannot reference one package three times.
+		Pack="false" keeps only the copy beside the tool's DLL. Without it the package holds the XML three times.
+		IfDifferent, not PreserveNewest: a package file keeps its publish date, so a newer version can be older than the copy.
+		See Docs/Architecture.md, "The interop comes from a package".
+	-->
+	<PropertyGroup>
+		<InventorApiDocumentationVersions>2025.5.0;2026.4.1;2027.2.0</InventorApiDocumentationVersions>
+	</PropertyGroup>
+	<ItemGroup>
+		<InventorApiRelease Include="$(SupportedAutodeskVersions.Split(';'))" />
+		<InventorApiDocumentationPackage Include="$(InventorApiDocumentationVersions.Split(';'))" />
+		<PackageDownload Include="TylerWarner.Inventor.Api.Interop" Version="[$(InventorApiDocumentationVersions.Replace(';', '];['))]" />
+	</ItemGroup>
+
+	<!-- A target, because the package folder exists only after restore, and the framework folder differs by release. -->
+	<Target Name="AddInventorApiDocumentation" BeforeTargets="AssignTargetPaths">
+		<ItemGroup>
+			<InventorApiDocumentation Include="$(NuGetPackageRoot)tylerwarner.inventor.api.interop\%(InventorApiDocumentationPackage.Identity)\ref\*\Autodesk.Inventor.Interop.xml"
+			                          Release="$([System.String]::Copy('%(InventorApiDocumentationPackage.Identity)').Substring(0, 4))" />
+			<Content Include="@(InventorApiDocumentation)"
+			         Link="InventorApi\%(InventorApiDocumentation.Release).xml"
+			         Pack="false"
+			         CopyToOutputDirectory="IfDifferent" />
+			<MissingInventorApiRelease Include="@(InventorApiRelease)" Exclude="@(InventorApiDocumentation->'%(Release)')" />
+		</ItemGroup>
+		<Error Condition="'@(InventorApiDocumentation->Count())' != '@(InventorApiDocumentationPackage->Count())'"
+		       Text="Found the interop documentation of @(InventorApiDocumentation->Count()) of @(InventorApiDocumentationPackage->Count()) packages under $(NuGetPackageRoot)tylerwarner.inventor.api.interop. Run a restore." />
+		<Error Condition="'@(MissingInventorApiRelease)' != ''"
+		       Text="InventorApiDocumentationVersions has no package for the supported release @(MissingInventorApiRelease). Add the latest update package of that release." />
+	</Target>
+
+	<Import Project="LocalFeed.targets" />
+
+</Project>

@@ -5,7 +5,7 @@
 
 .DESCRIPTION
 	Step B of Docs/Telemetry.md, as a test. It needs Docker and a built
-	InventorMcp.Server, not Inventor: each call is inventor_skill, which works
+	TylerWarner.InventorMcp.Server, not Inventor: each call is inventor_skill, which works
 	with Inventor closed.
 
 	Each run gives its calls a new client name ("stack-test <run>"), which the
@@ -16,7 +16,7 @@
 	data volumes. The exit code is 0 when each check passes.
 
 .PARAMETER ServerPath
-	InventorMcp.Server.dll. By default the Release build, else the Debug build,
+	TylerWarner.InventorMcp.Server.dll. By default the Release build, else the Debug build,
 	of this repository.
 
 .PARAMETER KeepRunning
@@ -120,13 +120,13 @@ function Invoke-ServerCall([string]$Dll) {
 
 if (-not $ServerPath) {
 	$ServerPath = 'Release', 'Debug' |
-		ForEach-Object { Join-Path $repositoryRoot "Source/InventorMcp.Server/bin/$_/InventorMcp.Server.dll" } |
+		ForEach-Object { Join-Path $repositoryRoot "Source/TylerWarner.InventorMcp.Server/bin/$_/TylerWarner.InventorMcp.Server.dll" } |
 		Where-Object { Test-Path $_ } |
 		Select-Object -First 1
 }
 
 if (-not $ServerPath -or -not (Test-Path $ServerPath)) {
-	throw 'InventorMcp.Server.dll was not found. Build the server first (dotnet build Source/InventorMcp.Server -c Release), or give -ServerPath.'
+	throw 'TylerWarner.InventorMcp.Server.dll was not found. Build the server first (dotnet build Source/TylerWarner.InventorMcp.Server -c Release), or give -ServerPath.'
 }
 
 Write-Host "Server $ServerPath, client name '$client'"
@@ -147,7 +147,7 @@ try {
 	}
 
 	$dashboards = Invoke-RestMethod 'http://127.0.0.1:3000/api/search?type=dash-db'
-	Write-Check 'Dashboard "Inventor MCP" is loaded' ('Inventor MCP' -in $dashboards.title)
+	Write-Check 'Dashboard "TylerWarner Inventor MCP" is loaded' ('TylerWarner Inventor MCP' -in $dashboards.title)
 
 	$answered = @(1..$calls | Where-Object { Invoke-ServerCall $ServerPath }).Count
 	Write-Check 'The server answered each call' ($answered -eq $calls) "($answered of $calls)"

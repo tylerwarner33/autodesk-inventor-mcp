@@ -6,15 +6,15 @@ triggers:
   - Verifying a change compiles or marking a coding task complete
   - An analyzer or style error in the build (ex. CA1305, MA0009, IDE1006)
   - A file lock during a build
-  - Reading logs or driving InventorMcp.Server with a test client
+  - Reading logs or driving TylerWarner.InventorMcp.Server with a test client
 ---
 
 ## Build and test
 
 ```
-dotnet build InventorMcp.slnx
-dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -p:AutodeskVersion=2025 -p:DeployAddIn=true
-dotnet build Source/InventorMcp.AddIn/InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion=2025 -p:DeployBundle=true
+dotnet build TylerWarner.InventorMcp.slnx
+dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion=2025 -p:DeployAddIn=true
+dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion=2025 -p:DeployBundle=true
 ```
 
 `AutodeskVersion` selects the Inventor release and defaults to 2027. Supported: 2025, 2026, 2027.
@@ -25,9 +25,9 @@ See `Docs/Architecture.md`.
 
 ## The panel is a TypeScript project
 
-`Source/InventorMcp.UI` holds the two MCP App pages, in TypeScript with the `App` class of
+`Source/TylerWarner.InventorMcp.UI` holds the two MCP App pages, in TypeScript with the `App` class of
 `@modelcontextprotocol/ext-apps`: the panel (the confirmation of a write tool, and the settings notice) and the model
-viewer. The target `BuildPanel` in `InventorMcp.Server.csproj` runs
+viewer. The target `BuildPanel` in `TylerWarner.InventorMcp.Server.csproj` runs
 `npm ci` when `package-lock.json` changes, then `npm run build` (`tsc --noEmit` and `vite build`) when a source file
 changes, and embeds `dist/panel.html` and `dist/viewer.html`. The single-file build takes one input, so `npm run build`
 runs Vite once for each page. A type error fails the server build. The build needs Node.js 22.12 or later: the target
@@ -82,28 +82,28 @@ runner, only when a file that can break the telemetry stack changes. See `Docs/T
 
 `ToolPipelineTests.ToolListIsTheSameAsTheSnapshot` fails when a tool name, title, hint or parameter changes. If the
 change is intended, copy `ToolList.actual.txt` from the test output folder over
-`Tests/InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt`. Give each new tool a `Title`, and `ReadOnly`,
+`Tests/TylerWarner.InventorMcp.Server.Tests/Unit/Snapshots/ToolList.txt`. Give each new tool a `Title`, and `ReadOnly`,
 `Destructive` and `OpenWorld` values: `ReadOnly = true` only when the tool changes no document and writes no file.
-A file in the server's own folder under `%LOCALAPPDATA%\InventorMcp` that the server deletes itself (ex. `Results`,
+A file in the server's own folder under `%LOCALAPPDATA%\TylerWarner\InventorMcp` that the server deletes itself (ex. `Results`,
 `Viewer`) does not count.
 
 ```
-dotnet test InventorMcp.slnx
-dotnet test InventorMcp.slnx --filter-not-trait Level=Desktop
+dotnet test TylerWarner.InventorMcp.slnx
+dotnet test TylerWarner.InventorMcp.slnx --filter-not-trait Level=Desktop
 ```
 
-`Tests/InventorMcp.Server.Tests` has three levels, selected by the trait `Level`:
+`Tests/TylerWarner.InventorMcp.Server.Tests` has three levels, selected by the trait `Level`:
 
 - `Unit` needs nothing.
-- `Desktop` needs an interactive desktop, and shows real dialogs from `InventorMcp.TestDialogs.exe`. A build agent
+- `Desktop` needs an interactive desktop, and shows real dialogs from `TylerWarner.InventorMcp.TestDialogs.exe`. A build agent
 	that runs as a Windows service has no desktop, so use the second command there.
 - `Live` needs Inventor with the add-in loaded, and runs only with `INVENTORMCP_LIVE_TESTS=1`. The tests create and
 	close their own parts, and open and close dialogs. Do not use Inventor while they run.
 
-The live level, in PowerShell: `$env:INVENTORMCP_LIVE_TESTS = '1'; dotnet test InventorMcp.slnx --filter-trait Level=Live`.
+The live level, in PowerShell: `$env:INVENTORMCP_LIVE_TESTS = '1'; dotnet test TylerWarner.InventorMcp.slnx --filter-trait Level=Live`.
 In `cmd`, quote the assignment: `set "INVENTORMCP_LIVE_TESTS=1" && dotnet test ...`.
 
-`Tests/InventorMcp.TestDialogs` is the fixture of the desktop level. `InventorMcp.TestDialogs.exe <mode>
+`Tests/TylerWarner.InventorMcp.TestDialogs` is the fixture of the desktop level. `TylerWarner.InventorMcp.TestDialogs.exe <mode>
 [--close-after <ms>]` shows one modal dialog over a main window, and writes `READY <main> <dialog>` when it is
 visible. The modes: `none`, `ok`, `yesno`, `okcancel`, `ilogic-like` (hidden template buttons), `wpf`, `unknown-ok`,
 `advisor` and `advisor-folder` (the iLogic Security Advisor with each radio button selected), `password` (a
@@ -117,9 +117,9 @@ their dialogs, and only the innermost one is enabled.
 
 ## The server runs from a local feed, never from bin
 
-The Debug build of `InventorMcp.Server` adds a tool package to `%LOCALAPPDATA%\InventorMcp\Feed` with a new
+The Debug build of `TylerWarner.InventorMcp.Server` adds a tool package to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed` with a new
 version, `<version>-dev.<UTC yyyyMMddHHmmss>`, where the version is `<Version>` in `Directory.Build.props` (ex.
-`1.0.0-dev.20261119181710`). Every client starts `dotnet tool exec InventorMcp.Server --prerelease
+`1.0.0-dev.20261119181710`). Every client starts `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease
 --source <feed> --yes`, which runs the newest version from its own NuGet cache folder. So a client never locks
 `bin\Debug`, and a server rebuild succeeds with clients connected. `LocalFeed.targets` holds all of it.
 
@@ -127,11 +127,11 @@ version, `<version>-dev.<UTC yyyyMMddHHmmss>`, where the version is `<Version>` 
 - The target is incremental through `obj\Debug\LocalFeed.stamp`. A build with no change adds no package.
 	Delete the stamp to force a new package.
 - The same target keeps the newest `LocalFeedVersionsKept` (default 5) versions in the feed and in
-	`%USERPROFILE%\.nuget\packages\inventormcp.server`. A cache folder is renamed to `_deleting-<version>` before it is
+	`%USERPROFILE%\.nuget\packages\tylerwarner.inventormcp.server`. A cache folder is renamed to `_deleting-<version>` before it is
 	deleted. Windows refuses the rename while a server runs from it, so a folder in use stays until a later build.
 - A running session keeps its version. Restart the server in the client to run a new build.
 - The repository holds no client configuration. Each client has one machine wide entry, listed in
-	`Docs/Connecting-Clients.md`. An entry anywhere that still runs `bin\Debug\InventorMcp.Server.exe` locks the build again.
+	`Docs/Connecting-Clients.md`. An entry anywhere that still runs `bin\Debug\TylerWarner.InventorMcp.Server.exe` locks the build again.
 - The build touches `obj\Debug\LocalFeed.stamp` only after the package exists. A Visual Studio Code workspace file
 	can watch it with `dev.watch` (relative path only) to restart the server on each build.
 
@@ -140,7 +140,7 @@ An assembly level `SupportedOSPlatform("windows")` keeps CA1416 satisfied.
 
 ## Changing the add-in costs an Inventor restart
 
-Rebuilding `InventorMcp.AddIn` requires **Inventor closed**.
+Rebuilding `TylerWarner.InventorMcp.AddIn` requires **Inventor closed**.
 Unloading the add-in through the Add-In Manager runs `Deactivate` but does not release the assembly,
 because Inventor's assembly load context is not collectible, so the build still fails with a file lock.
 
@@ -148,12 +148,12 @@ because Inventor's assembly load context is not collectible, so the build still 
 
 | Path | Contents |
 | --- | --- |
-| `%LOCALAPPDATA%\InventorMcp\<year>\addin.log` | Add-in lifecycle and handler failures of that release |
-| `%LOCALAPPDATA%\InventorMcp\<year>\addin-startup.log` | Loader failures on 2025 and 2026, before `addin.log` exists |
-| `%LOCALAPPDATA%\InventorMcp\<year>\executed-code.log` | Every snippet run through the execution tools, and each dialog the server clicked. An entry has the SHA-256 of its code, and the code in full only the first time in the file. `addin.log` and this log start a new file at 10 MB (`executed-code.1.log` is the newest full file). |
-| `%LOCALAPPDATA%\InventorMcp\server-<date>.log` | MCP server activity, one file for each server process. Each tool call has a line with the release it used, and if the result was an error. |
-| `%LOCALAPPDATA%\InventorMcp\addin.log`, `executed-code.log` | From before the folder for each release, or written before the release was known |
-| `%APPDATA%\Claude\logs\mcp-server-autodesk-inventor.log` | Claude Desktop: a server that failed to start |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\addin.log` | Add-in lifecycle and handler failures of that release |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\addin-startup.log` | Loader failures on 2025 and 2026, before `addin.log` exists |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\executed-code.log` | Every snippet run through the execution tools, and each dialog the server clicked. An entry has the SHA-256 of its code, and the code in full only the first time in the file. `addin.log` and this log start a new file at 10 MB (`executed-code.1.log` is the newest full file). |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\server-<date>.log` | MCP server activity, one file for each server process. Each tool call has a line with the release it used, and if the result was an error. |
+| `%LOCALAPPDATA%\TylerWarner\InventorMcp\addin.log`, `executed-code.log` | From before the folder for each release, or written before the release was known |
+| `%APPDATA%\Claude\logs\mcp-server-tylerwarner-inventor-mcp.log` | Claude Desktop: a server that failed to start |
 
 ## Driving the server by hand
 
@@ -162,7 +162,7 @@ Closing it immediately makes the transport reach end of input before the host st
 go nowhere. The log gives it away, with "transport completed reading messages" appearing before "Application started".
 
 Drive it the way a client does, through `dotnet tool exec` with `DOTNET_NOLOGO=1`. Stdout then holds nothing before
-the first MCP message. Running `bin\Debug\InventorMcp.Server.exe` directly also works, but that process locks the
+the first MCP message. Running `bin\Debug\TylerWarner.InventorMcp.Server.exe` directly also works, but that process locks the
 build output again, and one whose stdin never closes blocks every rebuild until it is stopped.
 
 ## A closed Inventor session must not wedge the server

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+		The only assembly that Inventor 2025 and 2026 load. The early updates load it into the default context, and 2026.4
+		loads it into a context of its own.
+		It loads the real add-in from App\<target framework>\ into an isolated context, so the add-in exists once in the
+		process. It targets the lowest runtime of the release, so it loads in every update, and picks the add-in build
+		for the runtime that Inventor started.
+		Inventor 2027 isolates the add-in itself through the manifest and does not use this.
+		Delete this project when 2025 and 2026 support ends.
+	-->
+	<PropertyGroup>
+		<TargetFramework>$(AddInTargetFramework)</TargetFramework>
+		<OutputPath>$(ProjectDir)bin\$(Configuration)\$(AutodeskVersion)\</OutputPath>
+		<RootNamespace>TylerWarner.InventorMcp.AddIn.Loader</RootNamespace>
+		<AssemblyName>TylerWarner.InventorMcp.AddIn.Loader</AssemblyName>
+
+		<EnableComHosting>false</EnableComHosting>
+		<ComVisible>false</ComVisible>
+	</PropertyGroup>
+
+	<!-- StartupLog reads the release from here, to name its file. -->
+	<ItemGroup>
+		<AssemblyMetadata Include="AutodeskVersion" Value="$(AutodeskVersion)" />
+	</ItemGroup>
+
+	<!--
+		BCL and interop only. Anything more would load into the default context and could conflict.
+		The interop package is compile time only, so the loader uses the copy that Inventor loaded.
+	-->
+	<ItemGroup>
+		<PackageReference Include="TylerWarner.Inventor.Api.Interop" PrivateAssets="all" />
+	</ItemGroup>
+
+</Project>
