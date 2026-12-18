@@ -139,7 +139,7 @@ public sealed class SafetySettingsTests
 	[Fact]
 	public void ReadErrorHasNoUserFolder()
 	{
-		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InventorMcp", "ToolSettings.json");
+		string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TylerWarner", "InventorMcp", "ToolSettings.json");
 
 		SafetySettings settings = Create(readError: $"Access to the path '{path}' is denied.");
 

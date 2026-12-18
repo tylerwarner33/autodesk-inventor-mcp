@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
+using TylerWarner.InventorMcp.Contracts;
 
 using TylerWarner.InventorMcp.Contracts.Models;
 
@@ -51,10 +52,7 @@ internal static class OutputLimit
 	/// <summary>
 	/// 	The folder of the files with the full text.
 	/// </summary>
-	public static readonly string Folder = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		"Results");
+	public static readonly string Folder = Path.Combine(DataFolder.FullPath, "Results");
 
 	private const double HeadShare = 0.7;
 

@@ -33,8 +33,10 @@ internal static class StartupLog
 	{
 		try
 		{
+			// The same folder as DataFolder.FullPath in Contracts, which the loader cannot reference.
 			string directory = Path.Combine(
 				Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+				"TylerWarner",
 				"InventorMcp",
 				_releaseFolder);
 

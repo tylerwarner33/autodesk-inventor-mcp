@@ -1,4 +1,5 @@
 using System.Text;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
@@ -17,10 +18,7 @@ internal static class RuleEdit
 	/// <summary>
 	/// 	The folder of the rule backups.
 	/// </summary>
-	public static string BackupFolder { get; set; } = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		"rule-backups");
+	public static string BackupFolder { get; set; } = Path.Combine(DataFolder.FullPath, "rule-backups");
 
 	/// <summary>
 	/// 	Applies one edit to a rule text.

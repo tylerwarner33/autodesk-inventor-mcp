@@ -159,7 +159,7 @@ internal static partial class InventorTool
 
 		// One folder per call, so the build output is never locked. Copies older than a day are removed, best effort:
 		// a copy an earlier context still holds open is left for next time.
-		string shadowRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "InventorMcp", "plugin-loop", System.IO.Path.GetFileNameWithoutExtension(assemblyFileName));
+		string shadowRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "TylerWarner.InventorMcp", "plugin-loop", System.IO.Path.GetFileNameWithoutExtension(assemblyFileName));
 		foreach (string old in System.IO.Directory.Exists(shadowRoot) ? System.IO.Directory.GetDirectories(shadowRoot) : [])
 		{
 			try

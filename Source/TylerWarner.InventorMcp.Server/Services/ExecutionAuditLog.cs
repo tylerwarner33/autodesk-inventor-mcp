@@ -1,4 +1,5 @@
 using System.Globalization;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
@@ -13,9 +14,7 @@ internal static class ExecutionAuditLog
 	/// <remarks>
 	/// 	Settable so that a test writes its fake dialog clicks to a temporary folder, not to the user's audit trail.
 	/// </remarks>
-	public static string LogRoot { get; set; } = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp");
+	public static string LogRoot { get; set; } = DataFolder.FullPath;
 
 	/// <summary>
 	/// 	Records a click on a dialog button, with the dialog text.

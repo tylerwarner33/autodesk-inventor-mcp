@@ -1,11 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
 /// <summary>
-/// 	The SVF exports of the model viewer: one folder for each model, under <c>%LOCALAPPDATA%\InventorMcp\Viewer</c>.
+/// 	The SVF exports of the model viewer: one folder for each model, under <c>%LOCALAPPDATA%\TylerWarner\InventorMcp\Viewer</c>.
 /// </summary>
 /// <remarks>
 /// 	<para>
@@ -44,10 +45,7 @@ internal static partial class ViewerExports
 	/// <summary>
 	/// 	The folder of all exports. Tests set another folder.
 	/// </summary>
-	public static string Root { get; set; } = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		"Viewer");
+	public static string Root { get; set; } = Path.Combine(DataFolder.FullPath, "Viewer");
 
 	/// <summary>
 	/// 	Finds the export ID of a model: the same document name always gives the same ID.

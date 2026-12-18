@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
@@ -7,7 +8,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// </summary>
 /// <remarks>
 /// 	The defaults are <c>DialogSettings.json</c> in the server project, embedded in the server.
-/// 	A file of the same name in <c>%LOCALAPPDATA%\InventorMcp\</c> replaces single entries, so a user of a packaged
+/// 	A file of the same name in <c>%LOCALAPPDATA%\TylerWarner\InventorMcp\</c> replaces single entries, so a user of a packaged
 /// 	server can change them.
 /// 	A file that cannot be read makes every type "Ask", because a wrong click can lose data and a wrong "Ask" only stops
 /// 	a call.
@@ -45,10 +46,7 @@ internal sealed class DialogSettings
 	/// <summary>
 	/// 	The path of the user's own settings file, which need not exist.
 	/// </summary>
-	public static string UserFilePath => Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		FileName);
+	public static string UserFilePath => Path.Combine(DataFolder.FullPath, FileName);
 
 	/// <summary>
 	/// 	The embedded defaults only, with no user file.

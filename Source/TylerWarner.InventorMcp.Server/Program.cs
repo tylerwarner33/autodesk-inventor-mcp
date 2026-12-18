@@ -1,4 +1,5 @@
 using System.Globalization;
+using TylerWarner.InventorMcp.Contracts;
 
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
@@ -15,9 +16,7 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 
 // Stdio carries the MCP protocol on stdout.
 // Any provider that writes there corrupts the stream, so logging goes to a file and nowhere else.
-string logDirectory = Path.Combine(
-	Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-	"InventorMcp");
+string logDirectory = DataFolder.FullPath;
 
 _ = Directory.CreateDirectory(logDirectory);
 

@@ -31,7 +31,7 @@ public sealed class InputSafetyTests
 
 			Assert.Equal("invalid-arguments", json.GetProperty("error").GetString());
 			Assert.Contains("give a prefix", json.GetProperty("message").GetString(), StringComparison.Ordinal);
-			Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "InventorMcp.TestCopy.*.ps1"));
+			Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "TylerWarner.InventorMcp.TestCopy.*.ps1"));
 		}
 		finally
 		{

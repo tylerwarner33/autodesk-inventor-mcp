@@ -1,4 +1,5 @@
 using System.Globalization;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.AddIn;
 
@@ -18,9 +19,7 @@ internal static class BridgeLog
 	/// <summary>
 	/// 	The root of the logs. Each release writes to its own folder below it, ex. <c>2026</c>.
 	/// </summary>
-	public static string LogDirectory { get; } = Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp");
+	public static string LogDirectory { get; } = DataFolder.FullPath;
 
 	/// <summary>
 	/// 	The folder of this release, or <see cref="LogDirectory"/> before the release is known.

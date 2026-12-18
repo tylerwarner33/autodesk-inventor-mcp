@@ -6,7 +6,7 @@
 // A dialog that is not in this file is always left open, and the call stops with blocked-by-dialog.
 // The server never answers a dialog that comes after a person's own action, only one that blocks its own call.
 //
-// To change a value for yourself only, put a file with the same name in %LOCALAPPDATA%\InventorMcp\.
+// To change a value for yourself only, put a file with the same name in %LOCALAPPDATA%\TylerWarner\InventorMcp\.
 // Each entry in that file replaces the entry here. The server reads it when it starts, so restart the server in the
 // client after a change.
 // Use it when you run the server from a package feed, where you cannot change this file.

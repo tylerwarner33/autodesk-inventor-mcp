@@ -10,7 +10,7 @@ namespace TylerWarner.InventorMcp.Contracts;
 public static class BridgeProtocol
 {
 	/// <summary>
-	/// 	Name of the pipe that the add-in of one Inventor process listens on, ex. <c>InventorMcp.Bridge.v3.2026.12345</c>.
+	/// 	Name of the pipe that the add-in of one Inventor process listens on, ex. <c>TylerWarner.InventorMcp.Bridge.v3.2026.12345</c>.
 	/// </summary>
 	/// <remarks>
 	/// 	The name has the protocol version, the release and the process id, so the server learns the version and the
@@ -97,7 +97,7 @@ public static class BridgeProtocol
 	/// <summary>
 	/// 	The start of every bridge pipe name.
 	/// </summary>
-	public const string PipeNamePrefix = "InventorMcp.Bridge";
+	public const string PipeNamePrefix = "TylerWarner.InventorMcp.Bridge";
 
 	/// <summary>
 	/// 	The pipe name of a protocol 1 add-in, which listened on one name for every release.

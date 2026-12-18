@@ -274,7 +274,7 @@ internal static partial class InventorTool
 				return new { error = "invalid-arguments", message = $"'prefix' must be text for the start of a file name, with no path characters, not '{prefix}'." };
 
 			string folder = sourceFolder ?? Path.GetDirectoryName(sources[0])!;
-			string requestFile = Path.Combine(Path.GetTempPath(), $"InventorMcp.TestCopy.{Guid.NewGuid():N}.json");
+			string requestFile = Path.Combine(Path.GetTempPath(), $"TylerWarner.InventorMcp.TestCopy.{Guid.NewGuid():N}.json");
 
 			try
 			{

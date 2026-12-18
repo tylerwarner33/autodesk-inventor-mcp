@@ -1,6 +1,6 @@
 # Tempo 3 in monolithic mode (target all, no Kafka), with local storage.
 # Start it with -config.expand-env=true. Start-TelemetryStack.ps1 sets INVENTORMCP_TELEMETRY_DATA, ex.
-# %LOCALAPPDATA%\InventorMcp\Telemetry.
+# %LOCALAPPDATA%\TylerWarner\InventorMcp\Telemetry.
 
 stream_over_http_enabled: true
 

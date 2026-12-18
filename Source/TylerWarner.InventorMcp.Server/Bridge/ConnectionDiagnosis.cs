@@ -136,7 +136,7 @@ internal static class ConnectionDiagnosis
 				$"{subject} is running, but its MCP bridge add-in is not loaded: it started more than " +
 				$"{LoadingWindow.TotalSeconds:0} s ago and has no bridge. Ask the user to check Tools > Add-Ins in Inventor, " +
 				"and to read addin-startup.log and addin.log in " +
-				$"%LOCALAPPDATA%\\InventorMcp\\{(releaseYear is int release ? release.ToString(CultureInfo.InvariantCulture) : "<year>")}. " +
+				$"%LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{(releaseYear is int release ? release.ToString(CultureInfo.InvariantCulture) : "<year>")}. " +
 				$"Do not call inventor_start.{hidden}"),
 
 			_ => (

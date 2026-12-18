@@ -43,7 +43,7 @@ internal static partial class InventorTool
 		if (region is not null && (region.Length != 4 || region[2] <= region[0] || region[3] <= region[1]))
 			return [Text(new { error = "invalid-arguments", message = "Give region as [x1, y1, x2, y2] with x2 > x1 and y2 > y1." })];
 
-		string file = Path.Combine(Path.GetTempPath(), $"InventorMcp.Sheet.{Guid.NewGuid():N}.png");
+		string file = Path.Combine(Path.GetTempPath(), $"TylerWarner.InventorMcp.Sheet.{Guid.NewGuid():N}.png");
 		int width = Math.Clamp(widthPixels, 200, MaxSheetImageWidth);
 		string regionLiteral = region is null
 			? "null"

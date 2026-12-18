@@ -1,7 +1,7 @@
 // The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md, "Limit what a model
 // can do", describes each layer.
 //
-// A file with the same name in %LOCALAPPDATA%\InventorMcp\ replaces single keys for one person. The variables
+// A file with the same name in %LOCALAPPDATA%\TylerWarner\InventorMcp\ replaces single keys for one person. The variables
 // INVENTORMCP_TOOLS and INVENTORMCP_CONFIRM_WRITE_TOOLS replace both files. A policy registry key can only make the
 // result stricter.
 {

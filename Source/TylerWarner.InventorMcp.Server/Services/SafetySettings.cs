@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
@@ -8,7 +9,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// </summary>
 /// <remarks>
 /// 	Four layers, read one time at start: the embedded <c>ToolSettings.json</c>, the user's own file of the same name in
-/// 	<c>%LOCALAPPDATA%\InventorMcp\</c>, the variables, and the policy registry key. The first three replace each other
+/// 	<c>%LOCALAPPDATA%\TylerWarner\InventorMcp\</c>, the variables, and the policy registry key. The first three replace each other
 /// 	key by key. The policy is a lock: the stricter value wins.
 /// 	The server reads them at start. Only <c>alwaysAllowTools</c> is read again before each write call, because the
 /// 	"Always allow" answer of the user writes it (see <see cref="AlwaysAllowList"/>). No tool that the model can call
@@ -74,16 +75,13 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// <summary>
 	/// 	The path of the user's own settings file, which need not exist.
 	/// </summary>
-	public static string LocalFilePath => Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		FileName);
+	public static string LocalFilePath => Path.Combine(DataFolder.FullPath, FileName);
 
 	/// <summary>
 	/// 	The path of the user's own settings file with a variable for the user's folder, for a text that the model or a log
 	/// 	can see. The full path holds the user name.
 	/// </summary>
-	public static string LocalFileDisplayPath => Path.Combine("%LOCALAPPDATA%", "InventorMcp", FileName);
+	public static string LocalFileDisplayPath => Path.Combine(DataFolder.DisplayPath, FileName);
 
 	/// <summary>
 	/// 	The variables that version 3.0.0 removed, and what replaces each one.

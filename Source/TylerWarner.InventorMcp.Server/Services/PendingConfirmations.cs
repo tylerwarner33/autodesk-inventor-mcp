@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using TylerWarner.InventorMcp.Contracts;
 
 namespace TylerWarner.InventorMcp.Server.Services;
 
@@ -63,10 +64,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <summary>
 	/// 	The default folder, below the folder of the server log.
 	/// </summary>
-	public static string DefaultFolder => Path.Combine(
-		Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-		"InventorMcp",
-		"Confirmations");
+	public static string DefaultFolder => Path.Combine(DataFolder.FullPath, "Confirmations");
 
 	/// <summary>
 	/// 	Stores a call and gives its token and its digest.

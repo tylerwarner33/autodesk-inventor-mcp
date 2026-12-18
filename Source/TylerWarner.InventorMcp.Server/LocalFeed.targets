@@ -12,7 +12,7 @@
 	-->
 	<PropertyGroup>
 		<PackToLocalFeed Condition="'$(PackToLocalFeed)' == '' and '$(Configuration)' == 'Debug'">true</PackToLocalFeed>
-		<LocalFeedDirectory Condition="'$(LocalFeedDirectory)' == ''">$(LOCALAPPDATA)\InventorMcp\Feed\</LocalFeedDirectory>
+		<LocalFeedDirectory Condition="'$(LocalFeedDirectory)' == ''">$(LOCALAPPDATA)\TylerWarner\InventorMcp\Feed\</LocalFeedDirectory>
 		<LocalFeedVersionsKept Condition="'$(LocalFeedVersionsKept)' == ''">5</LocalFeedVersionsKept>
 	</PropertyGroup>
 

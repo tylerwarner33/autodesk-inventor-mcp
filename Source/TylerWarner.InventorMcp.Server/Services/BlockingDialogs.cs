@@ -132,7 +132,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	private ClickOutcome TryClick(int processId, DialogSnapshot dialog, string buttonName, bool win32Only)
 	{
 		// Up to 16 servers can wait on the same dialog. Only the one that holds the mutex clicks.
-		using Mutex mutex = new(false, $@"Local\InventorMcp.Dialogs.{processId}");
+		using Mutex mutex = new(false, $@"Local\TylerWarner.InventorMcp.Dialogs.{processId}");
 
 		bool owned;
 

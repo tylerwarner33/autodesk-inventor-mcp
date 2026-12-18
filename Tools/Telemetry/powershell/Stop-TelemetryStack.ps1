@@ -11,7 +11,7 @@
 #>
 [CmdletBinding()]
 param(
-	[string]$ProgramsFolder = (Join-Path $env:LOCALAPPDATA 'InventorMcp\Telemetry\programs')
+	[string]$ProgramsFolder = (Join-Path $env:LOCALAPPDATA 'TylerWarner\InventorMcp\Telemetry\programs')
 )
 
 $root = (Resolve-Path $ProgramsFolder).Path

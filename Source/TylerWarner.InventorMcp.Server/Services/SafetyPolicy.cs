@@ -25,7 +25,7 @@ internal sealed record SafetyPolicy(bool LocksReadOnly, bool LocksConfirm, strin
 	/// <summary>
 	/// 	The key below <c>HKEY_LOCAL_MACHINE</c> and <c>HKEY_CURRENT_USER</c> that holds the policy values.
 	/// </summary>
-	public const string KeyPath = @"SOFTWARE\Policies\InventorMcp";
+	public const string KeyPath = @"SOFTWARE\Policies\TylerWarner\InventorMcp";
 
 	/// <summary>
 	/// 	The string value that selects the tools: <c>all</c> or <c>read-only</c>.

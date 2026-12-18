@@ -32,7 +32,7 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings, 
 	/// <summary>
 	/// 	The name of the lock that each server process holds while it writes the file.
 	/// </summary>
-	private const string WriteLockName = @"Local\InventorMcp.ToolSettings";
+	private const string WriteLockName = @"Local\TylerWarner.InventorMcp.ToolSettings";
 
 	private const int WriteAttempts = 3;
 

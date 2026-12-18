@@ -186,7 +186,7 @@ internal static partial class InventorTool
 					"or the add-in did not load. Nothing was started, because a second Inventor of the same release is seldom what the user wants. It would get its own bridge." +
 					" When the user asks for one more Inventor of this release, call inventor_start with newInstance." +
 					" A different release can be started with version. A process with no main window is a hidden " +
-					$"instance, ex. one started through COM. See the logs in %LOCALAPPDATA%\\InventorMcp\\{release.Year}.",
+					$"instance, ex. one started through COM. See the logs in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
 				processes = running
 			};
 		}
@@ -397,7 +397,7 @@ internal static partial class InventorTool
 				{
 					error = "inventor-exited",
 					message = $"{release.DisplayName} started and then exited before the MCP bridge answered. " +
-						$"See addin-startup.log and addin.log in %LOCALAPPDATA%\\InventorMcp\\{release.Year}.",
+						$"See addin-startup.log and addin.log in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
 					exitCode = process.ExitCode
 				};
 			}
