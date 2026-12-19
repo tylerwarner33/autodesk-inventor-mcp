@@ -12,6 +12,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 - The message that the panel sends to the chat after your answer starts with the answer and the tool, and says what happened on the next line (ex. "Denied: inventor_update (Rebuild a document)."). After Always Allow, it says if Always Allow was saved. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 - After Deny, the panel shows one line and no JSON. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- A long argument or result in the panel shows 5 lines, not 10, before you scroll or click Show all. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 - A tool call that waits behind another call tells the client why, as MCP progress (ex. "Waiting behind run.csharp, which has run for 12 s."), after 2 s and then each 5 s. This needs a client that asks for progress (ex. Claude Code). ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 
 ### Fixed

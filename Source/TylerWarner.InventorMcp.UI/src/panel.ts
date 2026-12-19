@@ -326,7 +326,7 @@ function showArguments(json: string): void {
 }
 
 /**
- * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 10 lines and scrolls, so all of
+ * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 5 lines and scrolls, so all of
  * the text is still in it. The button shows only when the text does not fit, which a ResizeObserver checks when the
  * box first shows and when its width changes the line wraps.
  */
@@ -398,7 +398,7 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, res
 	}
 }
 
-/** Shows a result in a box that shows 10 lines until the user clicks Show all. */
+/** Shows a result in a box that shows 5 lines until the user clicks Show all. */
 function showResult(shown: string): void {
 	const box = document.createElement("pre");
 	box.textContent = shown;
