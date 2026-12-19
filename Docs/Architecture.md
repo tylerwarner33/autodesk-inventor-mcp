@@ -257,7 +257,7 @@ them two ways:
 
 The extension API is experimental (`MCPEXP005`), so only `Services/SkillCatalog.cs` uses it, and `.editorconfig`
 suppresses the diagnostic for that file. A read through either route counts in `inventor.skill.reads`.
-`inventor_skill` stays until clients support the extension (`Docs/Tasks/Skills-Over-Mcp-Plan.md`).
+`inventor_skill` stays until the clients that the team uses support the extension.
 
 The instructions tell a model to read `snippets` before its first snippet, because a skill list alone did not make a
 client read a skill. Otherwise they name no skill: they say to call `inventor_skill` with `list` one time, and to read
@@ -408,6 +408,19 @@ elicitation gets `version-required`. Elicitation is not yet seen to work in a cl
 
 After the start, the tool only connects to the pipe and sends no request, because a request can block on a dialog,
 and a canceled read would leave the stream out of step.
+
+### A call that waits behind another call says so
+
+The server sends one bridge call at a time, so a second call waits with no answer. `BridgeClient` reports that wait as
+MCP progress (ex. "Waiting behind run.csharp, which has run for 12 s."): first after 2 s, then each 5 s. The call tool
+filter puts the progress of the call in an `AsyncLocal` (`CallProgress`), so no tool passes it on. A request with no
+progress token gets no report. A report holds only operation names and times.
+
+The wait is one `SemaphoreSlim.WaitAsync` next to a timer, not a wait in steps. A wait in steps gives up its place in
+the queue at each step, which changes the order of the calls.
+
+Claude Code sends a token with each tool call, but progress does not extend its time limit. See
+`Docs/Research/Progress-In-Clients.md`.
 
 ### The interop comes from a package
 

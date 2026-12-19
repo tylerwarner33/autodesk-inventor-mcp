@@ -1,6 +1,6 @@
 # Tool Settings Checks
 
-The checks behind `Docs/Tasks/Tool-Settings-Plan.md`, run on 2026-12-17:
+The checks behind the tool settings of version 3.0.0 (`Docs/Tools.md`, "Limit what a model can do"), run on 2026-12-17:
 
 - How `INVENTORMCP_RELEASE` behaves today, on server 2.4.3.
 - Which clients can ask the user through MCP elicitation.

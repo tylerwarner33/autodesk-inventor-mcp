@@ -199,6 +199,7 @@ const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
 let token: string | null = null;
 let digest = "";
 let toolName = "";
+let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
@@ -360,25 +361,34 @@ function collapsible(box: HTMLElement): HTMLElement {
  * Sends a message to the chat that starts the next turn of the model, so the user does not have to tell Claude to
  * continue. The message shows as the user's own, so it is fixed text from the panel, and never the result: a result
  * can hold text from Inventor or a file, which must stay data and never become an instruction of the user. The
- * result goes only to the model context.
+ * result goes only to the model context. The tool title comes from the server. A document name does not go in, for the
+ * same reason as the result.
+ * The answer and the tool are first, because the host shows this text to the user for approval. The text has no
+ * Markdown, because the host shows it as plain text.
  *
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, resultInContext: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean, resultInContext: boolean): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
 
-	const what = kind === "unsaved-changes" ? `the change of a document with my unsaved changes by ${toolName}` : toolName;
-	const outcome = choice === "deny"
-		? "Nothing changed. Do not try another way to make the same change."
-		: failed ? "The call did not run, or it failed." : "The call ran.";
-	const where = choice === "deny" ? "" : resultInContext ? " Its result is in your context." : " Check its result with a read tool.";
+	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
+	const title = toolTitle === null ? "" : ` (${toolTitle})`;
+	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
+	const where = resultInContext ? "The result is in your context." : "Check the result with a read tool.";
+
+	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
+	const next = choice === "deny"
+		? failed
+			? `The server did not accept this answer. ${where}`
+			: "Nothing changed. Continue without this change, and do not make it another way."
+		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
 		const sent = await app.sendMessage({
 			role: "user",
-			content: [{ type: "text", text: `I answered ${choice} in the TylerWarner Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
+			content: [{ type: "text", text: `${label}: ${toolName}${title}${unsaved}.\n${next}` }],
 		});
 
 		return sent.isError !== true;
@@ -415,6 +425,7 @@ async function answer(choice: Answer): Promise<void> {
 			token = next.token;
 			digest = next.digest;
 			toolName = next.tool;
+			toolTitle = next.title;
 			kind = next.kind;
 			showConfirmation(next);
 			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
@@ -424,7 +435,8 @@ async function answer(choice: Answer): Promise<void> {
 		const failed = result.isError === true;
 		showStatus(doneText(choice, failed, result._meta ?? {}));
 
-		if (text !== "") {
+		// The status line says all that the result of an accepted Deny says.
+		if (text !== "" && (choice !== "deny" || failed)) {
 			page.result.hidden = false;
 			showResult(formatResult(text));
 		}
@@ -435,7 +447,9 @@ async function answer(choice: Answer): Promise<void> {
 		}).then(() => true, () => false);
 
 		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
-		if (await continueChat(choice, failed, inContext)) {
+		const saved = result._meta?.[AlwaysAllowKey];
+
+		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, inContext)) {
 			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
 				/ Tell Claude( to continue)?\.$/,
 				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
@@ -485,6 +499,7 @@ app.ontoolresult = (result) => {
 		token = confirmation.token;
 		digest = confirmation.digest;
 		toolName = confirmation.tool;
+		toolTitle = confirmation.title;
 		kind = confirmation.kind;
 		showConfirmation(confirmation);
 		return;

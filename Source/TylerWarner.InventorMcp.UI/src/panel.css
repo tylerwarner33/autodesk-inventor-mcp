@@ -1,5 +1,5 @@
 /* The host's CSS variables (ex. --color-text-primary) come first. The palettes below are the fallback for a host that
-   sends none. The design is in Docs/Tasks/Tool-Settings-Plan.md, "Panel design". */
+   sends none. */
 :root[data-theme="light"] {
 	--fb-bg: #ffffff; --fb-bg-2: #f5f5f5; --fb-text: #1f1f1f; --fb-text-2: #5f5f5f; --fb-border: #d9d9d9;
 	--fb-warn-bg: #fff4e0; --fb-warn-border: #e8a33d; --fb-inverse-bg: #1f1f1f; --fb-inverse-text: #ffffff;

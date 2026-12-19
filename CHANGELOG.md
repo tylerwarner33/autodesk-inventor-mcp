@@ -6,10 +6,19 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [4.0.1] - 2026-12-18
+## [4.0.1] - 2026-12-19
 
 ### Changed
 - The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- The message that the panel sends to the chat after your answer starts with the answer and the tool, and says what happened on the next line (ex. "Denied: inventor_update (Rebuild a document)."). After Always Allow, it says if Always Allow was saved. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- After Deny, the panel shows one line and no JSON. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- A tool call that waits behind another call tells the client why, as MCP progress (ex. "Waiting behind run.csharp, which has run for 12 s."), after 2 s and then each 5 s. This needs a client that asks for progress (ex. Claude Code). ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+
+### Fixed
+- When the server refuses a Deny (ex. in an old panel, for a call that already ran), the message to the chat no longer says that nothing changed. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+
+### Removed
+- `Docs/Tasks/Tool-Settings-Plan.md`, because the tool settings are in the server since 3.0.0, and `Docs/Tasks/Skills-Over-Mcp-Plan.md`, which moved to another repository. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 
 ## [4.0.0] - 2026-12-18
 

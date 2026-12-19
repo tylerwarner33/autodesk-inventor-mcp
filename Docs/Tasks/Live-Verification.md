@@ -114,6 +114,11 @@ bridge items, then the dialog items, then the checks of the other plans.
 - [ ] `dev.watch`: a restart while a tool call runs.
 - [ ] Copilot in Visual Studio Code reads `AGENTS.md`.
 - [ ] `inventor_auto_balloon`: the open items in `Docs/Research/Auto-Balloon.md`.
+- [ ] Progress in clients (`Docs/Research/Progress-In-Clients.md`).
+	- **Do:** in Claude Code, Visual Studio Code and Claude Desktop, start two parallel calls, the first one a snippet
+		that takes 15 s.
+	- **Expect:** the client shows "Waiting behind run.csharp" on the second call. Record what each client shows, and
+		whether Visual Studio Code and Claude Desktop send a progress token.
 - [ ] The tool hints in clients. No Inventor is necessary.
 	- **Do:** in Claude Code and in Visual Studio Code, call a read tool and a write tool with the default
 		permission mode.

@@ -3,7 +3,7 @@
 Status: **research.** Real usage of the server found traps, missing tools and knowledge that does not reach the
 clients. This document records the findings, where each one should go, and how the Skills over MCP extension fits.
 The work that came from it is done. The checks of how the skills reach a client are in "Checks of the skill delivery"
-below. The rest is in `Docs/Tasks/Skills-Over-Mcp-Plan.md`.
+below. Only the removal of `inventor_skill` is left, which waits for the clients to support the extension.
 
 ## Source of the findings
 
