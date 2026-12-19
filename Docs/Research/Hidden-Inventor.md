@@ -1,7 +1,7 @@
 # Hidden Inventor
 
-What an Inventor with no window does, measured live on 2026-12-19 with Inventor 2025.4 and 2027.2. The decision is in
-`Docs/Architecture.md`, "A hidden Inventor is a separate process of one session". Inventor 2026 was not tested.
+What an Inventor with no window does, measured live on 2026-12-19 with Inventor 2025.4, 2026.4 and 2027.2. The
+decision is in `Docs/Architecture.md`, "A hidden Inventor is a separate process of one session".
 
 ## The start switch
 
@@ -23,8 +23,8 @@ the bridge pipe, for Inventor 2025:
 | Hidden, a console program as parent | 5.8 s |
 | Normal window, Explorer as parent | 8.4 s |
 
-So a hidden start is not faster than a normal one. `inventor_start` with `hidden` returned after 10 to 16 s on 2025
-and after 26 to 36 s on 2027.
+So a hidden start is not faster than a normal one. `inventor_start` with `hidden` returned after 10 to 16 s on 2025,
+after 15 to 21 s on 2026 (15 s for one normal start), and after 26 to 36 s on 2027.
 
 ## COM gives the hidden process away
 
