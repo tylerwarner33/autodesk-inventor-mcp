@@ -368,7 +368,8 @@ connections, so the tool does only what the server knows for certain:
 - The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. There is no force option.
 - `confirmWriteTools` confirms it, and the read-only tool set does not have it.
 
-Not selected: `Application.Quit()` over the bridge, which would end the add-in that must answer. A count of other
+Not selected: `Application.Quit()` over the bridge for an Inventor with a window, because it would end the add-in that
+must answer. A hidden Inventor ignores `WM_CLOSE`, so there it is the only close that works. A count of other
 connections would need a new bridge operation, so the description tells the model to ask the user.
 
 ### A process started through COM belongs to its program
@@ -387,6 +388,24 @@ process (`NtQueryInformationProcess`, with only `PROCESS_QUERY_LIMITED_INFORMATI
 - `inventor_session` and `inventor_use_release` list it with `automation` set.
 
 Not selected: a mark in the pipe name, which changes the protocol.
+
+### A hidden Inventor is a separate process of one session
+
+`inventor_start` with `hidden` starts `Inventor.exe /Automation`, which has no window and no Vault sign-in. It is an
+option and not the default, because the user often wants to see the model. The measurements are in
+`Docs/Research/Hidden-Inventor.md`.
+
+- It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
+	the same server uses the first process again.
+- The command line marks it `automation`, so no other session chooses it unasked.
+- `DetachedProcess.DisablePowerThrottling` is necessary. Without it, Windows slows a process with no window, and the
+	start can take minutes.
+- `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it.
+- Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
+	does not disable that window, so each titled window on its thread counts.
+- `inventor_window` shows it, and hides only an Inventor that this server started hidden.
+- `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. A client
+	that kills the server skips this, and the process stays.
 
 ### The server waits for Inventor, not the model
 

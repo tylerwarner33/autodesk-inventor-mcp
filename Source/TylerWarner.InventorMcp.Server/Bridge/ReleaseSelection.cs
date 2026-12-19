@@ -391,7 +391,7 @@ internal sealed class ReleaseSelection
 				year,
 				BridgeErrorCodes.NotRunning,
 				$"Inventor {(year is int runningYear ? runningYear.ToString(CultureInfo.InvariantCulture) + " " : string.Empty)}" +
-				$"runs only in a process that a program started through COM: {automation}. That program owns it, so this session " +
+				$"runs only in a process that a program started through COM, or that another session started hidden: {automation}. Its owner uses it, so this session " +
 				"does not use it unasked. Ask the user whether to start Inventor with inventor_start, or to use that process with " +
 				"inventor_use_release and its processId.");
 		}
@@ -491,7 +491,7 @@ internal sealed class ReleaseSelection
 			string started = process.StartTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 			string title = process.MainWindowTitle;
 
-			string automation = instance.IsAutomation ? ", started by a program through COM" : string.Empty;
+			string automation = instance.IsAutomation ? ", started through COM or hidden" : string.Empty;
 
 			return string.IsNullOrWhiteSpace(title)
 				? string.Create(CultureInfo.InvariantCulture, $"process {instance.ProcessId} (started {started}{automation})")

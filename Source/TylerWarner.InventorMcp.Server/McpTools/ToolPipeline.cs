@@ -27,7 +27,7 @@ internal static class ToolPipeline
 	/// <remarks>
 	/// 	They select and start the Inventor session, and change no document.
 	/// </remarks>
-	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release" };
+	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release", "inventor_window" };
 
 	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
@@ -122,6 +122,7 @@ internal static class ToolPipeline
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
 			.AddSingleton(static _ => new StartedInventors())
+			.AddHostedService<HiddenInventorCleanup>()
 			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
 
 	/// <summary>

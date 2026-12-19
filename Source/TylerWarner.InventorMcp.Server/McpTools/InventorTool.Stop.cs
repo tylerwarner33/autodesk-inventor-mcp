@@ -135,13 +135,18 @@ internal static partial class InventorTool
 		if (inventor is null)
 			return Closed(selection, processId);
 
+		// An Inventor that was started hidden ignores the close message, and the close button only hides its window.
+		if (AutomationProcess.IsAutomation(processId))
+		{
+			await QuitAsync(bridge, cancellationToken).ConfigureAwait(false);
+		}
 		// The same message as a click on the close button: Inventor runs its own shutdown, and the add-in closes its pipe.
-		if (inventor.CloseMainWindow() is false)
+		else if (inventor.CloseMainWindow() is false)
 		{
 			return new
 			{
 				error = "no-main-window",
-				message = $"The Inventor process {processId} has no main window that takes a close request now (ex. a hidden instance, or a window " +
+				message = $"The Inventor process {processId} has no main window that takes a close request now (ex. a window " +
 					"that a dialog disables). Nothing was closed. Tell the user."
 			};
 		}

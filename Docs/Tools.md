@@ -10,7 +10,8 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | Tool | Purpose |
 | --- | --- |
 | `inventor_session` | Is Inventor reachable, which version, which document is active, the active project, and which open documents are modifiable. `waitSeconds` waits for an Inventor that is still starting |
-| `inventor_start` | Start an Inventor release when its bridge is not running, asking which release when several can, and use it. `newInstance` starts one more process of a release that runs |
+| `inventor_start` | Start an Inventor release when its bridge is not running, asking which release when several can, and use it. `newInstance` starts one more process of a release that runs. `hidden` starts a separate Inventor with no window, for this session only |
+| `inventor_window` | Show the Inventor of this session, or hide one that `inventor_start` started with `hidden` |
 | `inventor_stop` | Close an Inventor that `inventor_start` started in this server, and that this session uses. It refuses when a document has unsaved changes, and never forces the close |
 | `inventor_use_release` | Choose the Inventor release this session talks to, with no restart of the server |
 | `inventor_documents` | Every open document with path, type, and unsaved state |
@@ -124,7 +125,7 @@ limits that a model cannot change. The server reads them at start, and reads `al
 
 | Setting | Values | Effect |
 | --- | --- | --- |
-| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
+| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start`, `inventor_use_release` and `inventor_window`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
 | `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before a call changes a document with your own unsaved changes. If you deny, the call does not run. |
 | `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
 | `alwaysAllowUnsavedChanges` | `true` or `false` (default) | `true` lets each tool change a document with your own unsaved changes with no question. Always Allow in that question sets it. See "Your unsaved changes". |

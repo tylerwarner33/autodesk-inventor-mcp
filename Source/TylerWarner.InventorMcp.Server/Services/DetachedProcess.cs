@@ -24,6 +24,9 @@ internal sealed class DetachedProcess : IDisposable
 	private const uint CreateUnicodeEnvironment = 0x00000400;
 	private const int ProcThreadAttributeParentProcess = 0x00020000;
 	private const uint WaitObject0 = 0x00000000;
+	private const int ProcessPowerThrottling = 4;
+	private const uint PowerThrottlingVersion = 1;
+	private const uint PowerThrottlingExecutionSpeed = 1;
 	private const uint TokenQuery = 0x0008;
 	private const uint TokenDuplicate = 0x0002;
 
@@ -61,6 +64,9 @@ internal sealed class DetachedProcess : IDisposable
 	/// <param name="executablePath">
 	/// 	Full path of the program.
 	/// </param>
+	/// <param name="arguments">
+	/// 	The command line after the program, or null for none.
+	/// </param>
 	/// <param name="workingDirectory">
 	/// 	Working directory, or null for the program's own folder.
 	/// </param>
@@ -70,7 +76,7 @@ internal sealed class DetachedProcess : IDisposable
 	/// <exception cref="Win32Exception">
 	/// 	The shell is not running, or Windows refused a step.
 	/// </exception>
-	public static DetachedProcess Start(string executablePath, string? workingDirectory = null)
+	public static DetachedProcess Start(string executablePath, string? arguments = null, string? workingDirectory = null)
 	{
 		IntPtr shellWindow = GetShellWindow();
 
@@ -116,7 +122,7 @@ internal sealed class DetachedProcess : IDisposable
 			};
 
 			// CreateProcess may write to the command line buffer, so it cannot be a string.
-			char[] commandLine = $"\"{executablePath}\"\0".ToCharArray();
+			char[] commandLine = $"\"{executablePath}\"{(arguments is null ? string.Empty : " " + arguments)}\0".ToCharArray();
 
 			uint creationFlags = ExtendedStartupInfoPresent | (environment == IntPtr.Zero ? 0 : CreateUnicodeEnvironment);
 
@@ -150,6 +156,24 @@ internal sealed class DetachedProcess : IDisposable
 			Marshal.FreeHGlobal(parentHandleValue);
 			Marshal.FreeHGlobal(attributeList);
 		}
+	}
+
+	/// <summary>
+	/// 	Keeps Windows from running the process at its low power level.
+	/// </summary>
+	/// <remarks>
+	/// 	Windows slows a program that has no window and Explorer as its parent, so a hidden Inventor then loads many
+	/// 	times slower. See <c>Docs/Research/Hidden-Inventor.md</c>.
+	/// </remarks>
+	/// <returns>
+	/// 	False when Windows refused. The process then runs, but slowly.
+	/// </returns>
+	public bool DisablePowerThrottling()
+	{
+		// The control bit with no state bit means: never throttle the speed.
+		PowerThrottlingState state = new() { Version = PowerThrottlingVersion, ControlMask = PowerThrottlingExecutionSpeed };
+
+		return SetProcessInformation(_handle, ProcessPowerThrottling, ref state, Marshal.SizeOf<PowerThrottlingState>());
 	}
 
 	/// <summary>
@@ -211,6 +235,14 @@ internal sealed class DetachedProcess : IDisposable
 		public int ThreadId;
 	}
 
+	[StructLayout(LayoutKind.Sequential)]
+	private struct PowerThrottlingState
+	{
+		public uint Version;
+		public uint ControlMask;
+		public uint StateMask;
+	}
+
 	[DllImport("user32.dll")]
 	private static extern IntPtr GetShellWindow();
 
@@ -247,6 +279,9 @@ internal sealed class DetachedProcess : IDisposable
 
 	[DllImport("kernel32.dll", SetLastError = true)]
 	private static extern bool GetExitCodeProcess(SafeProcessHandle handle, out uint exitCode);
+
+	[DllImport("kernel32.dll", SetLastError = true)]
+	private static extern bool SetProcessInformation(SafeProcessHandle handle, int informationClass, ref PowerThrottlingState information, int size);
 
 	[DllImport("kernel32.dll", SetLastError = true)]
 	private static extern bool CloseHandle(IntPtr handle);

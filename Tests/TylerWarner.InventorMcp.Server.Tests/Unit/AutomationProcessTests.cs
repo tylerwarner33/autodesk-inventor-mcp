@@ -12,17 +12,18 @@ public sealed class AutomationProcessTests
 	[InlineData("\"C:\\Program Files\\Autodesk\\Inventor 2025\\Bin\\Inventor.exe\" /Automation -Embedding")]
 	[InlineData("Inventor.exe /Embedding")]
 	[InlineData("Inventor.exe -EMBEDDING")]
-	public void EmbeddingSwitchMarksAutomation(string commandLine) =>
-		Assert.True(AutomationProcess.HasEmbeddingSwitch(commandLine));
+	[InlineData("\"C:\\Program Files\\Autodesk\\Inventor 2025\\Bin\\Inventor.exe\" " + AutomationProcess.HiddenArguments)]
+	public void AutomationSwitchMarksAutomation(string commandLine) =>
+		Assert.True(AutomationProcess.HasAutomationSwitch(commandLine));
 
 	[Theory]
 	[InlineData("\"C:\\Program Files\\Autodesk\\Inventor 2025\\Bin\\Inventor.exe\"")]
-	[InlineData("Inventor.exe /Automation")]
+	[InlineData("Inventor.exe /AutomationX")]
 	[InlineData("Inventor.exe \"C:\\Embedding\\Part.ipt\"")]
 	[InlineData("Inventor.exe -EmbeddingX")]
 	[InlineData("")]
 	public void OtherCommandLinesAreNotAutomation(string commandLine) =>
-		Assert.False(AutomationProcess.HasEmbeddingSwitch(commandLine));
+		Assert.False(AutomationProcess.HasAutomationSwitch(commandLine));
 
 	[Fact]
 	public void TestProcessIsNotAutomation() =>

@@ -58,6 +58,12 @@ internal static partial class InventorTool
 		Inventor 2026). It always starts a new process, and this session then uses that process only. The Inventor
 		processes that already run, and the sessions that use them, do not change.
 
+		Set hidden when the user wants Inventor to run in the background, with no window and no Vault sign-in prompt. It
+		always starts a separate process, next to an Inventor that the user has open, and only this session uses it. A
+		dialog still opens on the user's screen. Show the window with inventor_window, and close the process with
+		inventor_stop when the work is done. It closes by itself when this server ends and no document has unsaved
+		changes.
+
 		On success, call inventor_session to confirm the session. Inventor can still be at a sign-in or recovery dialog.
 		On still-starting or inventor-starting-or-no-bridge, wait with inventor_session and waitSeconds. On
 		waiting-for-user, a dialog holds the start (ex. a Vault sign-in): tell the user, never answer it for them, and
@@ -72,10 +78,28 @@ internal static partial class InventorTool
 		IProgress<ProgressNotificationValue> progress,
 		[Description("Release year to start, ex. 2025. Omit to start the release this session uses, or the only release with the add-in deployed, or to let the user choose.")] int? version = null,
 		[Description("True to start one more Inventor process even when the release already runs. Only when the user asks for it. Default false.")] bool newInstance = false,
+		[Description("True to start a separate Inventor with no window, for this session only. A hidden Inventor that this server started and that still runs is used again. Default false.")] bool hidden = false,
 		CancellationToken cancellationToken = default)
 	{
 		// A release that is named, or already chosen, is the one that this call is about.
 		int? requested = version ?? selection.Chosen;
+
+		if (hidden && newInstance is false && FindHidden(selection, started, requested) is { } running)
+		{
+			selection.ChooseProcess(running.ReleaseYear, running.ProcessId);
+
+			try
+			{
+				return await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
+			}
+			catch (InventorBridgeException exception)
+			{
+				return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
+			}
+		}
+
+		// A hidden Inventor is always its own process, so it never takes the one that the user works in.
+		newInstance |= hidden;
 
 		// A new instance skips this check, because one more process of a release that runs is what the user asked for.
 		if (newInstance is false && await ReportRunningBridgeAsync(bridge, selection, requested, cancellationToken).ConfigureAwait(false) is object bridgeRuns)
@@ -175,9 +199,9 @@ internal static partial class InventorTool
 
 		// Only a process of the target release can be the one that is still starting, or that has no bridge.
 		// A process that a program started through COM belongs to that program, so it does not count as the release running.
-		IReadOnlyList<RunningInventor> running = [.. InventorInstallations.FindRunning(release.Year).Where(static inventor => inventor.IsAutomation is false)];
+		IReadOnlyList<RunningInventor> others = [.. InventorInstallations.FindRunning(release.Year).Where(static inventor => inventor.IsAutomation is false)];
 
-		if (running.Count > 0 && newInstance is false)
+		if (others.Count > 0 && newInstance is false)
 		{
 			return new
 			{
@@ -187,18 +211,18 @@ internal static partial class InventorTool
 					" When the user asks for one more Inventor of this release, call inventor_start with newInstance." +
 					" A different release can be started with version. A process with no main window is a hidden " +
 					$"instance, ex. one started through COM. See the logs in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
-				processes = running
+				processes = others
 			};
 		}
 
 		// The processes that ran before the start. They are never the new instance, and the session never moves to one.
-		HashSet<int> existing = newInstance ? [.. running.Select(static inventor => inventor.ProcessId)] : [];
+		HashSet<int> existing = newInstance ? [.. others.Select(static inventor => inventor.ProcessId)] : [];
 
 		DetachedProcess process;
 
 		try
 		{
-			process = DetachedProcess.Start(release.ExecutablePath);
+			process = DetachedProcess.Start(release.ExecutablePath, hidden ? AutomationProcess.HiddenArguments : null);
 		}
 		catch (Win32Exception exception)
 		{
@@ -209,6 +233,9 @@ internal static partial class InventorTool
 				detail = $"{exception.Message} (Win32 error {exception.NativeErrorCode})"
 			};
 		}
+
+		if (hidden)
+			_ = process.DisablePowerThrottling();
 
 		// Only a process that this server started can be closed with inventor_stop.
 		started.Add(process.Id);
@@ -359,12 +386,18 @@ internal static partial class InventorTool
 				if (bridge.InventorProcessId is int hosting && hosting != process.Id && process.HasExited && existing?.Contains(hosting) is not true)
 					started.Add(hosting);
 
+				bool hidden = AutomationProcess.IsAutomation(processId);
+
+				if (hidden)
+					await ShieldHiddenAsync(bridge, started, cancellationToken).ConfigureAwait(false);
+
 				return new
 				{
 					status = "started",
 					release = release.DisplayName,
 					processId,
 					newInstance = existing is not null,
+					hidden,
 					message = (existing is not null
 						? $"A new Inventor process {processId} started next to the Inventor processes that ran, and this session uses it only. "
 						: string.Empty) +
