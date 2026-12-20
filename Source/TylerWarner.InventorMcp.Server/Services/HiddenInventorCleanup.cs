@@ -10,7 +10,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	Closes the hidden Inventors of this server when it ends, because no user can see them to close them.
 /// </summary>
 /// <remarks>
-/// 	A client that kills the server skips this, and the hidden Inventor then stays.
+/// 	A client that kills the server skips this.
+/// 	The job object of <c>dotnet tool exec</c> then ends the hidden Inventor.
 /// </remarks>
 internal sealed partial class HiddenInventorCleanup(
 	BridgeClient bridge,

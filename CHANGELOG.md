@@ -12,6 +12,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - `inventor_start` has `hidden`, which starts a separate Inventor with no window and no Vault sign-in prompt, for this session only. It does not touch an Inventor that you have open. It closes when the server ends, or shows its window if a document has unsaved changes. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - `inventor_window` shows the Inventor of the session, or hides one that was started with `hidden`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 
+### Changed
+- `inventor_start` starts Inventor as a normal child process, and no longer assigns Explorer as its parent, which security software can report. Inventor stays open when the client closes normally. When the client crashes or is ended by force, Inventor can end too, and unsaved changes are lost. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
 ### Fixed
 - `inventor_dialogs` and the blocked-call check find a dialog of an Inventor that has no window. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 

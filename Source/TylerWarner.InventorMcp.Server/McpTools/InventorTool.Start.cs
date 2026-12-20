@@ -64,6 +64,9 @@ internal static partial class InventorTool
 		inventor_stop when the work is done. It closes by itself when this server ends and no document has unsaved
 		changes.
 
+		An Inventor that this tool starts can end with the MCP client when the client crashes or is ended by force, and
+		unsaved changes are then lost. For important work, the user can open Inventor themselves.
+
 		On success, call inventor_session to confirm the session. Inventor can still be at a sign-in or recovery dialog.
 		On still-starting or inventor-starting-or-no-bridge, wait with inventor_session and waitSeconds. On
 		waiting-for-user, a dialog holds the start (ex. a Vault sign-in): tell the user, never answer it for them, and
@@ -218,11 +221,11 @@ internal static partial class InventorTool
 		// The processes that ran before the start. They are never the new instance, and the session never moves to one.
 		HashSet<int> existing = newInstance ? [.. others.Select(static inventor => inventor.ProcessId)] : [];
 
-		DetachedProcess process;
+		Process process;
 
 		try
 		{
-			process = DetachedProcess.Start(release.ExecutablePath, hidden ? AutomationProcess.HiddenArguments : null);
+			process = InventorLauncher.Start(release.ExecutablePath, hidden ? AutomationProcess.HiddenArguments : null);
 		}
 		catch (Win32Exception exception)
 		{
@@ -235,7 +238,7 @@ internal static partial class InventorTool
 		}
 
 		if (hidden)
-			_ = process.DisablePowerThrottling();
+			_ = InventorLauncher.DisablePowerThrottling(process);
 
 		// Only a process that this server started can be closed with inventor_stop.
 		started.Add(process.Id);
@@ -340,7 +343,7 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		StartedInventors started,
 		InventorRelease release,
-		DetachedProcess process,
+		Process process,
 		HashSet<int>? existing,
 		IProgress<ProgressNotificationValue> progress,
 		CancellationToken cancellationToken)

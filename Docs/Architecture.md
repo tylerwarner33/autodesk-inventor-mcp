@@ -191,8 +191,8 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
-kills only its child still stops the server. That makes `DetachedProcess` more important (see "The server may start
-Inventor, with Explorer as its parent").
+kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server
+starts Inventor as its child process").
 
 Each client is configured in its own user file, and the repository holds no client configuration.
 `Docs/Connecting-Clients.md` has a "Using the server" setup against a team feed and a "Developing the server" setup
@@ -341,19 +341,27 @@ See `Research/Auto-Balloon.md`.
 `inventor_run_plugin` loads a copy of a plugin's build output into a new collectible context on each call, so the
 build output is never locked and a code change needs no Inventor restart. See `Plugin-Development-Loop.md`.
 
-### The server may start Inventor, with Explorer as its parent
+### The server starts Inventor as its child process
 
 `inventor_start` starts Inventor only on an explicit call. Starting Inventor is heavy and visible, so the tool
 description and the `inventor-not-running` message tell the model to ask the user first.
 
-The server is a child of the MCP client. A job object with `KILL_ON_JOB_CLOSE`, or a tree kill such as `taskkill /T`,
-can kill a child. So `DetachedProcess` starts Inventor with `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS` set to the shell's
-Explorer. Inventor gets Explorer's job, token and parent, the same as a Start menu launch. The server keeps the process
-handle, for the process id and exit code. No handle is inherited, because stdout carries the MCP protocol, and the
-environment is built new for the user. If the parent attribute fails, nothing starts.
+`InventorLauncher` uses `Process.Start`, for a normal and for a hidden Inventor. `UseShellExecute` is true, so Inventor
+inherits no handle: stdout carries the MCP protocol. .NET cannot change the environment of such a start, so Inventor
+gets the variables of the MCP client.
 
-Rejected: `Process.Start` and `CREATE_BREAKAWAY_FROM_JOB` leave Inventor a child of the server. `explorer.exe "<path>"`
-gives no process id or exit code.
+`dotnet tool exec` puts the server in a job object with `KILL_ON_JOB_CLOSE`, and Inventor is in that job too:
+
+- When the server ends normally, the SDK removes the kill flag. A normal Inventor stays open, and
+	`HiddenInventorCleanup` closes a hidden one.
+- When `dotnet tool exec` is killed, Windows ends Inventor too, and unsaved changes are lost. For a hidden Inventor that
+	is better than a process that no user can see. The tool description tells it to the model.
+- An Inventor that the user opened is never in the job.
+
+Rejected: Explorer as the assigned parent (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), which the server used before 4.1.0.
+Inventor then survives a kill, but security software can report it as parent PID spoofing (MITRE ATT&CK T1134.004).
+`CREATE_BREAKAWAY_FROM_JOB` does not work, because the job of the SDK does not permit a breakaway. COM gives no choice
+of the release, and can return an Inventor that already runs.
 
 ### The server closes only an Inventor that it started
 
@@ -398,14 +406,14 @@ option and not the default, because the user often wants to see the model. The m
 - It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
 	the same server uses the first process again.
 - The command line marks it `automation`, so no other session chooses it unasked.
-- `DetachedProcess.DisablePowerThrottling` is necessary. Without it, Windows slows a process with no window, and the
-	start can take minutes.
+- `InventorLauncher.DisablePowerThrottling` stays until live starts prove that a child process does not need it. Windows
+	can slow a process with no window, and the start can then take minutes.
 - `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it.
 - Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
 - `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. A client
-	that kills the server skips this, and the process stays.
+	that kills the server skips this, and the job of `dotnet tool exec` then ends the process.
 
 ### The server waits for Inventor, not the model
 
@@ -416,8 +424,6 @@ sends no request until the pipe connects, so a startup dialog cannot block it, a
 `waitSeconds`. A client limit of 60 s for one call is common, so 45 s leaves room for the report. The instructions say
 to wait with `waitSeconds`, never with a shell loop, because a pipe name in a shell listing does not prove that the
 add-in accepts calls.
-
-Do not change `DetachedProcess` without a new test that Inventor survives a kill of `dotnet tool exec`.
 
 The release is resolved before anything starts. The tool offers only installed releases with a deployed manifest. When
 several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool

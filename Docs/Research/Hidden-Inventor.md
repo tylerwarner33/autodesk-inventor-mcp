@@ -13,6 +13,9 @@ decision is in `Docs/Architecture.md`, "A hidden Inventor is a separate process 
 
 ## Windows slows a hidden Inventor
 
+The server no longer assigns Explorer as the parent. The rows with Explorer, and the times of `inventor_start`, are from
+before that change.
+
 With Explorer as its parent and no window, Windows runs the process at a low power level. The time from the start to
 the bridge pipe, for Inventor 2025:
 
@@ -41,5 +44,5 @@ could then quit it. After `CoSuspendClassObjects` in the hidden process, COM sta
 | `Application.Visible = false` after that | The main window hides. Two or three small helper windows of Inventor (ex. 150 x 5 pixels) stay. |
 | The close button, or `WM_CLOSE` | The window hides, and the process stays. |
 | `Application.Quit()` from a snippet | The process exits. |
-| A tree kill of the server process | The hidden Inventor stays. |
+| A tree kill of the server process, with Explorer as the assigned parent | The hidden Inventor stays. |
 | The end of the server, right after a start of 2027 | The quit took 8 s, because Inventor still finished its start. |

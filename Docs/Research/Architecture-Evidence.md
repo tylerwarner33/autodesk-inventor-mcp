@@ -131,7 +131,9 @@ No client of this server supported the Skills over MCP extension when it was add
 On Inventor 2026, the prelude added a few tens of milliseconds to a snippet, which is small against a typical snippet
 call.
 
-## The server may start Inventor, with Explorer as its parent
+## The server starts Inventor as its child process
+
+Until 4.1.0, the server assigned Explorer as the parent of Inventor. These checks are of that method.
 
 Each process checked was in a job, including Claude Code, the server, and Inventor started from Explorer. The innermost
 job under Claude Code had `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK` and no `KILL_ON_JOB_CLOSE`, but outer jobs cannot
@@ -139,6 +141,9 @@ be queried, and other clients may differ.
 
 Inventor 2025 started with Explorer as its parent survived the server's normal exit, and survived `taskkill /T /F` of
 the server.
+
+The job of `dotnet tool exec` comes from `ProcessReaper` in the .NET SDK. It sets only `KILL_ON_JOB_CLOSE`, and removes it
+when the child ends. That the child process start behaves so with Inventor is read from that source, not measured.
 
 ## The server waits for Inventor, not the model
 
