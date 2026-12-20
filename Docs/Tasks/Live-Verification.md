@@ -33,7 +33,9 @@ bridge items, then the dialog items, then the checks of the other plans.
 - [ ] `inventor_start`: a native 2026-07-28 MRTR client.
 	- **Do:** the same call from a client that sends the base protocol 2026-07-28 (ex. MCP Inspector).
 	- **Expect:** an input request, then a start after the answer.
-- [ ] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor.
+- [ ] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor. A test client
+	passed on 2025 (see `Docs/Research/Architecture-Evidence.md`). Claude Code itself, and a normal Inventor with a client
+	that is ended by force, are open.
 	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
 	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
 		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
