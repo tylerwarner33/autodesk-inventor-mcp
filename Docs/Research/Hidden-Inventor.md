@@ -14,8 +14,8 @@ decision is in `Docs/Architecture.md`, "A hidden Inventor is a separate process 
 ## Windows slows a hidden Inventor
 
 The server no longer assigns Explorer as the parent. The rows with Explorer, and the times of `inventor_start`, are from
-before that change. As a child process, with power throttling off, `inventor_start` with `hidden` returned after 7.8 s
-and 8.0 s on 2025 (2 starts).
+before that change. As a child process, with power throttling off, `inventor_start` with `hidden` returned after 8 s
+on 2025, 9 s on 2026 and 23 to 24 s on 2027 (2 starts on each release).
 
 With Explorer as its parent and no window, Windows runs the process at a low power level. The time from the start to
 the bridge pipe, for Inventor 2025:

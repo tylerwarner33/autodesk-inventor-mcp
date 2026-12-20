@@ -145,8 +145,8 @@ the server.
 The job of `dotnet tool exec` comes from `ProcessReaper` in the .NET SDK. It sets only `KILL_ON_JOB_CLOSE`, and removes it
 when the child ends.
 
-Measured on 2026-12-20 with Inventor 2025.4, with the child process start and a test client that ran
-`dotnet tool exec`, one start for each row:
+Measured on 2026-12-20 with Inventor 2025.4, 2026.4 and 2027.2, with the child process start and a test client that ran
+`dotnet tool exec`. Each row is one start on each release, and the result was the same on all three:
 
 | Start | The client | Inventor |
 | --- | --- | --- |
@@ -154,8 +154,8 @@ Measured on 2026-12-20 with Inventor 2025.4, with the child process start and a 
 | Hidden | Closed stdin | Ended |
 | Hidden | Ended `dotnet tool exec` by force | Ended |
 
-Inventor got `DOTNET_ROLL_FORWARD=Major` from the start chain. It still loaded .NET 8.0.34, because `Major` applies only
-when the required major version is missing.
+Inventor got `DOTNET_ROLL_FORWARD=Major` from the start chain. Inventor 2025 still loaded .NET 8.0.34, and 2026
+and 2027 loaded .NET 10.0.16, because `Major` applies only when the required major version is missing.
 
 ## The server waits for Inventor, not the model
 
