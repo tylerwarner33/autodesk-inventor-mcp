@@ -712,10 +712,20 @@ public sealed class ToolPipelineTests
 		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: false), replace: tool);
 		ConcurrentQueue<string?> messages = new();
 
+		// The client removes the handler of a call's progress when the response comes, and it can handle the
+		// notification after the response, so that handler loses it. This handler stays until the end of the test.
+		await using IAsyncDisposable handler = server.Client.RegisterNotificationHandler(
+			NotificationMethods.ProgressNotification,
+			(notification, _) =>
+			{
+				messages.Enqueue(notification.Params?.Deserialize<ProgressNotificationParams>(McpJsonUtilities.DefaultOptions)?.Progress.Message);
+				return ValueTask.CompletedTask;
+			});
+
 		CallToolResult without = await server.Client.CallToolAsync("inventor_documents", cancellationToken: TestContext.Current.CancellationToken);
 		CallToolResult with = await server.Client.CallToolAsync(
 			"inventor_documents",
-			progress: new QueueingProgress(messages),
+			progress: new IgnoredProgress(),
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.Equal("no token", Text(without));
@@ -724,9 +734,12 @@ public sealed class ToolPipelineTests
 		Assert.Equal("Waiting behind session.", Assert.Single(messages));
 	}
 
-	private sealed class QueueingProgress(ConcurrentQueue<string?> messages) : IProgress<ProgressNotificationValue>
+	// Only gives the call a progress token. The notification handler of the test reads the messages.
+	private sealed class IgnoredProgress : IProgress<ProgressNotificationValue>
 	{
-		public void Report(ProgressNotificationValue value) => messages.Enqueue(value.Message);
+		public void Report(ProgressNotificationValue value)
+		{
+		}
 	}
 
 	[Fact]
