@@ -6,7 +6,7 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [4.0.1] - 2026-12-19
+## [4.0.3] - 2026-12-21
 
 ### Changed
 - The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
@@ -20,6 +20,16 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Removed
 - `Docs/Tasks/Tool-Settings-Plan.md`, because the tool settings are in the server since 3.0.0, and `Docs/Tasks/Skills-Over-Mcp-Plan.md`, which moved to another repository. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+
+## [4.0.2] - 2026-12-21
+
+### Changed
+- Update the npm package `typescript` from 7.0.2 to 7.1.2. ([PR #71](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/71))
+
+## [4.0.1] - 2026-12-21
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.358 to 3.0.359. ([PR #72](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/72))
 
 ## [4.0.0] - 2026-12-18
 
