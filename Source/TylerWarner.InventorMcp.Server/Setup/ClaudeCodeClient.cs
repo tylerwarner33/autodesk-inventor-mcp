@@ -141,7 +141,19 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 		return null;
 	}
 
-	private static (int ExitCode, string Output) Run(string path, IReadOnlyList<string> arguments)
+	/// <summary>
+	/// 	Runs a <c>claude</c> program or script, and waits for its end.
+	/// </summary>
+	/// <param name="path">
+	/// 	The full path of <c>claude.exe</c> or <c>claude.cmd</c>.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The arguments, with no quotes in them.
+	/// </param>
+	/// <returns>
+	/// 	The exit code, or -1 when the program did not start or did not end in time, and its output.
+	/// </returns>
+	internal static (int ExitCode, string Output) Run(string path, IReadOnlyList<string> arguments)
 	{
 		bool isScript = path.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase);
 
@@ -157,12 +169,14 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 
 		if (isScript)
 		{
-			startInfo.ArgumentList.Add("/c");
-			startInfo.ArgumentList.Add(path);
+			// With /s, cmd removes only the outer quotes. Without it, a second path with a space breaks the command.
+			startInfo.Arguments = $"/d /s /c \"{string.Join(' ', arguments.Prepend(path).Select(static argument => $"\"{argument}\""))}\"";
 		}
-
-		foreach (string argument in arguments)
-			startInfo.ArgumentList.Add(argument);
+		else
+		{
+			foreach (string argument in arguments)
+				startInfo.ArgumentList.Add(argument);
+		}
 
 		try
 		{

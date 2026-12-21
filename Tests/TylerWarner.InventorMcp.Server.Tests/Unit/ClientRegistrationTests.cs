@@ -154,6 +154,19 @@ public sealed class ClientRegistrationTests : IDisposable
 	}
 
 	[Fact]
+	public void ScriptGetsEachArgumentWhenThePathsHaveSpaces()
+	{
+		string folder = Directory.CreateDirectory(Path.Combine(_folder, "npm folder")).FullName;
+		string script = Path.Combine(folder, "claude.cmd");
+		File.WriteAllText(script, "@echo [%~1] [%~2]\r\n@exit /b 3\r\n");
+
+		(int exitCode, string output) = ClaudeCodeClient.Run(script, ["add", @"C:\Users\a user\server.exe"]);
+
+		Assert.Equal(3, exitCode);
+		Assert.Equal(@"[add] [C:\Users\a user\server.exe]", output.Trim());
+	}
+
+	[Fact]
 	public void WrongArgumentGivesTheUsageAndChangesNothing()
 	{
 		using StringWriter output = new();

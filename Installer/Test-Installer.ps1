@@ -73,9 +73,15 @@ function Get-RegisteredCommand {
 	(Get-Content $claudeConfig -Raw | ConvertFrom-Json).mcpServers.'tylerwarner-inventor-mcp'.command
 }
 
+# From the Windows Installer, because a per-user MSI has no entry in the Uninstall key of the registry.
 function Get-InstalledVersion {
-	@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-			Where-Object DisplayName -EQ 'TylerWarner Inventor MCP Server').DisplayVersion
+	$perUser = 2
+
+	foreach ($product in (New-Object -ComObject WindowsInstaller.Installer).ProductsEx('', '', $perUser)) {
+		if ($product.InstallProperty('ProductName') -eq 'TylerWarner Inventor MCP Server') {
+			$product.InstallProperty('VersionString')
+		}
+	}
 }
 
 # Starts the installed server as a client does, with no .NET that it could find, and reads its first answer.
