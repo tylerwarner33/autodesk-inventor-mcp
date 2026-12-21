@@ -126,6 +126,7 @@ Workflows:
 2. **`release.yml` (new):** starts from a tag `v<version>`, in a protected environment that needs an approval. Check
 	that the tag is the `<Version>` in `Directory.Build.props`, test, publish the server and build the three bundles,
 	sign our files, build the MSI, sign it, check the signatures, add the attestations, and make the draft release.
+	The order of the signing and the attestations is in "Two kinds of proof".
 
 Rules from the prototype:
 
@@ -148,8 +149,7 @@ security. **Do not publish an unsigned installer.**
 
 - **Do not use a certificate of an employer.** The signature names that company as the publisher, the company is the
 	subscriber of the certificate, and the use is outside its purpose.
-- **Add GitHub artifact attestations in all cases.** They are free for a public repository and prove which workflow
-	built a file. Windows does not read them, so they do not replace a signature.
+- **Add GitHub artifact attestations in all cases.** See "Two kinds of proof".
 - Add a timestamp, so a signature stays valid after the certificate expires.
 - SmartScreen trust grows with the downloads. Tell the first users which publisher to expect.
 
@@ -163,6 +163,40 @@ What SignPath needs (from its terms, read on 2026-12-21):
 - The software must already be released in the form to sign: release one unsigned MSI first.
 - **Ask them before you apply:** the build downloads the package `TylerWarner.Inventor.Api.Interop`, which holds
 	Autodesk files but is not shipped. The tool needs Inventor, which is proprietary, to run.
+
+### Two kinds of proof
+
+Use both. They answer different questions for different readers.
+
+| | SignPath signature, with origin verification | GitHub artifact attestation |
+| --- | --- | --- |
+| What it proves | A trusted publisher signed the file. Before it signs, SignPath checks that a GitHub workflow of this repository built the file: the repository, the branch, the commit and the run. | Which workflow, commit and run built the file, signed by GitHub's Sigstore instance. |
+| Who checks it | Windows, SmartScreen and endpoint security, with no action of the user | A person or a script, with `gh attestation verify <file> --repo tylerwarner33/autodesk-inventor-mcp` |
+| Where the proof is | In the file (Authenticode) | Beside the file, in GitHub's attestation store |
+| Cost | Free for open source, after SignPath accepts the project | Free for a public repository |
+
+The order in `release.yml`:
+
+1. Build on GitHub-hosted runners only. SignPath requires them for open source projects, and its origin verification
+	needs a build from source control with no cache from an earlier build. Do not use `actions/cache` in this workflow.
+2. Upload our files with `actions/upload-artifact` (v4 or later), and send the artifact id to
+	`signpath/github-action-submit-signing-request`. The SignPath GitHub connector checks that the workflow made the
+	artifact. A person approves the request in SignPath.
+3. Download the signed files, build the MSI, and send the MSI for signing the same way. That is a second request and a
+	second approval.
+4. **Attest the signed MSI** with `actions/attest-build-provenance`, after step 3. A signature changes the bytes, so an
+	attestation of the unsigned file does not match the file that users download.
+5. Check the signatures, then make the draft release.
+
+Configure SignPath to match: the repository URL in the project, the allowed branches or tags in the release signing
+policy, GitHub-hosted runners only, and no reruns (its `github-build-policies`). Ask SignPath how a release from a tag
+`v<version>` meets a branch rule.
+
+SignPath's artifact configuration also has attestation options (ex. SLSA). Read them before step 4. If they cover the
+same need, keep the GitHub attestation anyway, because `gh attestation verify` needs no SignPath account.
+
+SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github> and
+<https://docs.signpath.io/origin-verification>.
 
 ## The SignPath application
 
