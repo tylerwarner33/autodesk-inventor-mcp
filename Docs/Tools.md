@@ -258,6 +258,10 @@ program: in a per-user install the user can replace the server files. See `SECUR
 | `visible` | Inventor with its window. When an Inventor with the bridge runs, the session uses it. | You and Claude work in the same model, or you want to watch. |
 | `hidden` | A separate Inventor with no window and no Vault sign-in prompt, for this session only. `inventor_window` shows it, and it closes when the session ends, unless a document has unsaved changes. | Claude does the work alone, and you keep working in your own Inventor. |
 
+When a session ends with unsaved changes in its hidden Inventor, the window opens and the Inventor is yours. Save or
+close the documents, then click the close button: Inventor ends. With unsaved changes, the close button does not end
+it, and the window comes back.
+
 A hidden start is not faster than a visible one (see `Docs/Research/Hidden-Inventor.md`). It keeps the window off your
 screen, but a dialog still opens there.
 
@@ -266,12 +270,13 @@ setting `startMode` decides:
 
 - `visible` or `hidden`: Inventor starts that way, with no question.
 - `ask` (the default): the server asks you, only when a new Inventor must start. An Inventor that already hosts the
-	bridge needs no answer.
+	bridge needs no answer, and neither does the hidden Inventor that this session started. The question comes last,
+	after the checks that the release is installed and has the add-in.
 
 | Client | How it asks |
 | --- | --- |
-| Claude Code | A question in the terminal, with the window choice and **Remember my choice**. Decline starts nothing. |
-| `claude -p`, or any run where nobody answers | The question gets no answer, so Inventor starts **hidden**: nobody watches the screen. |
+| Claude Code | A question in the terminal, with the window choice and **Remember my choice**. Decline and Esc start nothing. |
+| `claude -p`, or any run where nobody answers | The question closes with no answer, so nothing starts. The result tells Claude to call again with `hidden`. To start with no question, say "hidden" in the prompt, or set `INVENTORMCP_START_MODE` to `hidden`. |
 | Claude Desktop chat | A panel under the call, with **Show It**, **Hidden**, **Don't Start** (Esc) and **Remember my choice**. The panel sends your choice to the chat, and Claude calls `inventor_start` again with it. |
 | A client that can do neither | `start-mode-required`: Claude asks you in the chat, then calls again. |
 

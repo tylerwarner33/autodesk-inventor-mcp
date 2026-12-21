@@ -61,11 +61,37 @@ internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, Da
 /// <summary>
 /// 	Finds the Inventor releases installed on this machine, and the Inventor processes running now.
 /// </summary>
-internal sealed partial class InventorInstallations(ILogger<InventorInstallations> logger)
+/// <param name="logger">
+/// 	The server log.
+/// </param>
+/// <param name="findInstalled">
+/// 	Lists the installed releases. Null reads the machine registry. Only a test passes it.
+/// </param>
+/// <param name="findRunning">
+/// 	Lists the Inventor processes of a release, or of every release for null. Null for <see cref="FindRunning"/>. Only a
+/// 	test passes it.
+/// </param>
+internal sealed partial class InventorInstallations(
+	ILogger<InventorInstallations> logger,
+	Func<IReadOnlyList<InventorRelease>>? findInstalled = null,
+	Func<int?, IReadOnlyList<RunningInventor>>? findRunning = null)
 {
 	private const string AddInName = "TylerWarner.InventorMcp.AddIn";
 
 	private readonly ILogger<InventorInstallations> _logger = logger;
+	private readonly Func<IReadOnlyList<InventorRelease>>? _findInstalled = findInstalled;
+	private readonly Func<int?, IReadOnlyList<RunningInventor>> _findRunning = findRunning ?? FindRunning;
+
+	/// <summary>
+	/// 	Lists the Inventor processes of a release, the same as <see cref="FindRunning"/>.
+	/// </summary>
+	/// <param name="releaseYear">
+	/// 	Keeps only the processes of this release, or null for every release.
+	/// </param>
+	/// <returns>
+	/// 	The running processes, or an empty list.
+	/// </returns>
+	public IReadOnlyList<RunningInventor> Running(int? releaseYear) => _findRunning(releaseYear);
 
 	/// <summary>
 	/// 	Lists the supported releases installed on this machine, oldest first.
@@ -75,6 +101,9 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </returns>
 	public IReadOnlyList<InventorRelease> FindInstalled()
 	{
+		if (_findInstalled is not null)
+			return _findInstalled();
+
 		// Inventor is 64-bit only, so its keys live in the 64-bit view whatever the server's own bitness.
 		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 

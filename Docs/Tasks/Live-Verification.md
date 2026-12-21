@@ -44,8 +44,8 @@ bridge items, then the dialog items, then the checks of the other plans.
 	checked yet.
 	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code, in `claude -p`, and in Claude Desktop chat.
 		In Claude Code, also press Esc on the question. In Desktop, tick Remember my choice, then start again.
-	- **Expect:** Claude Code shows the window question, and Decline starts nothing. Record what Esc sends: `cancel`
-		starts hidden. `claude -p` starts hidden with no question. Desktop shows the start panel, sends "Chose ...", and
+	- **Expect:** Claude Code shows the window question, and Decline and Esc start nothing. Record what Esc sends.
+		`claude -p` starts nothing on the first call, and the model then calls again with `hidden`. Desktop shows the start panel, sends "Chose ...", and
 		the model calls `inventor_start` again with `hidden`. After Remember, the next start asks nothing.
 - [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
 	`start-failed`.

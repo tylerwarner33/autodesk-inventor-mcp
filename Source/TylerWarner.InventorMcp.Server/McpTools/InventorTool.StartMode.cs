@@ -37,17 +37,18 @@ internal static partial class InventorTool
 	/// 	Inventor itself: Claude Desktop sends its calls to a second server process, which would then own the Inventor (the
 	/// 	end-of-session cleanup and <c>inventor_window</c> follow the process that started it). So the panel sends the
 	/// 	choice to the chat, and the model calls <c>inventor_start</c> again with <c>hidden</c>.
-	/// 	When nobody answers the form (ex. <c>claude -p</c>, which answers each form with cancel), Inventor starts hidden,
-	/// 	because nobody watches. A decline starts nothing.
+	/// 	A form that closes with no answer starts nothing: Esc in a client and a run with no person (ex. <c>claude -p</c>)
+	/// 	both send cancel, so the server cannot tell them apart. The result tells the model what to do in each case.
 	/// </remarks>
 	/// <returns>
 	/// 	The choice, or a result to return in place of the start.
 	/// </returns>
-	private static async Task<StartChoice> ChooseStartModeAsync(RequestContext<CallToolRequestParams> context, SafetySettings settings, CancellationToken cancellationToken)
+	private static async Task<StartChoice> ChooseStartModeAsync(
+		RequestContext<CallToolRequestParams> context,
+		SafetySettings settings,
+		StartModeSetting setting,
+		CancellationToken cancellationToken)
 	{
-		// The file that "Remember my choice" writes.
-		StartModeSetting setting = StartMode.Current(settings, context.Services?.GetService<AlwaysAllowList>()?.FilePath ?? SafetySettings.LocalFilePath);
-
 		if (setting.Mode is not StartMode.Ask)
 			return new StartChoice(setting.Mode is StartMode.Hidden, setting.Source);
 
@@ -73,6 +74,12 @@ internal static partial class InventorTool
 	}
 
 	/// <summary>
+	/// 	Reads the mode that applies now, from the file that "Remember my choice" writes.
+	/// </summary>
+	private static StartModeSetting CurrentStartMode(RequestContext<CallToolRequestParams> context, SafetySettings settings) =>
+		StartMode.Current(settings, context.Services?.GetService<AlwaysAllowList>()?.FilePath ?? SafetySettings.LocalFilePath);
+
+	/// <summary>
 	/// 	Asks the user through elicitation, the same way as the confirmation of a write tool.
 	/// </summary>
 	private static async Task<StartChoice> AskStartModeAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
@@ -95,9 +102,15 @@ internal static partial class InventorTool
 
 		if (answer.IsAccepted is false)
 		{
-			return string.Equals(answer.Action, "decline", StringComparison.Ordinal)
-				? StartChoice.Return(new { status = "canceled", message = "The user chose not to start Inventor. Nothing was started. Do not start it another way." })
-				: new StartChoice(Hidden: true, StartMode.FromNoAnswer);
+			return StartChoice.Return(string.Equals(answer.Action, "decline", StringComparison.Ordinal)
+				? new { status = "canceled", message = "The user chose not to start Inventor. Nothing was started. Do not start it another way." }
+				: new
+				{
+					error = "start-mode-required",
+					message = "The question about the Inventor window closed with no answer. Nothing was started. When a person is in this chat, they " +
+						"closed the question: ask them if and how to start Inventor, and do not start it before they answer. In a run with " +
+						"no person to ask (ex. claude -p), call inventor_start again with hidden set to true."
+				});
 		}
 
 		string? window = answer.Content?.TryGetValue(WindowField, out JsonElement value) is true && value.ValueKind is JsonValueKind.String

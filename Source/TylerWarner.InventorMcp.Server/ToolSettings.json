@@ -25,7 +25,7 @@
 
 	// How inventor_start starts Inventor when the request does not say: "visible" (a window that you and the model
 	// share), "hidden" (a separate Inventor with no window, for the model only), or "ask". "ask" asks you when Inventor
-	// must start. When nobody answers (ex. claude -p), Inventor starts hidden. "Remember my choice" in that question
+	// must start. A question that closes with no answer starts nothing. "Remember my choice" in that question
 	// sets this key in your own file. The variable INVENTORMCP_START_MODE replaces it for one client entry, ex. a project.
 	"startMode": "ask"
 }

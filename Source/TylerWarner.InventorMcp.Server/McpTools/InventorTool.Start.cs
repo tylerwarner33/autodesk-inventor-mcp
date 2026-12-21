@@ -32,6 +32,8 @@ internal static partial class InventorTool
 	/// <remarks>
 	/// 	Stays under what clients wait for one call. Progress resets a client's timeout only where the client supports it.
 	/// </remarks>
+	private static readonly SemaphoreSlim _startGate = new(1, 1);
+
 	private static readonly TimeSpan _startWaitLimit = TimeSpan.FromSeconds(45);
 
 	/// <summary>
@@ -67,7 +69,7 @@ internal static partial class InventorTool
 
 		On waiting-for-user with a panel, the user chooses the window in the panel under the call: stop, and wait for the
 		message from the panel. On start-mode-required, ask the user if Inventor starts with its window or hidden, then
-		call again with hidden.
+		call again with hidden. In a run with no person to ask (ex. claude -p), call again with hidden set to true.
 
 		An Inventor that this tool starts can end with the MCP client when the client crashes or is ended by force, and
 		unsaved changes are then lost. For important work, the user can open Inventor themselves.
@@ -93,54 +95,10 @@ internal static partial class InventorTool
 	{
 		// A release that is named, or already chosen, is the one that this call is about.
 		int? requested = version ?? selection.Chosen;
-		string modeSource = StartMode.FromArgument;
-		string? saved = null;
-
-		// The retry after the release form carries the window choice that came before it.
-		if (hidden is null && ChosenModeOf(context.Params) is { } fromState)
-		{
-			hidden = fromState.Hidden;
-			modeSource = fromState.Source;
-		}
-
-		if (hidden is null)
-		{
-			// An Inventor that already hosts the bridge needs no choice.
-			if (newInstance is false && await ReportRunningBridgeAsync(bridge, selection, requested, cancellationToken).ConfigureAwait(false) is object runs)
-				return runs;
-
-			StartChoice choice = await ChooseStartModeAsync(context, settings, cancellationToken).ConfigureAwait(false);
-
-			if (choice.Result is { } instead)
-				return instead;
-
-			hidden = choice.Hidden;
-			modeSource = choice.Source;
-			saved = choice.Saved;
-		}
-
-		bool startHidden = hidden is true;
-
-		if (startHidden && newInstance is false && FindHidden(selection, started, requested) is { } running)
-		{
-			selection.ChooseProcess(running.ReleaseYear, running.ProcessId);
-
-			try
-			{
-				return await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
-			}
-			catch (InventorBridgeException exception)
-			{
-				return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
-			}
-		}
-
-		// A hidden Inventor is always its own process, so it never takes the one that the user works in.
-		newInstance |= startHidden;
 
 		// A new instance skips this check, because one more process of a release that runs is what the user asked for.
-		if (newInstance is false && await ReportRunningBridgeAsync(bridge, selection, requested, cancellationToken).ConfigureAwait(false) is object bridgeRuns)
-			return bridgeRuns;
+		if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, requested, hidden, cancellationToken).ConfigureAwait(false) is object runs)
+			return runs;
 
 		IReadOnlyList<InventorRelease> installed = installations.FindInstalled();
 
@@ -220,7 +178,7 @@ internal static partial class InventorTool
 		{
 			throw new InputRequiredException(
 				new Dictionary<string, InputRequest>(StringComparer.Ordinal) { [ReleaseField] = InputRequest.ForElicitation(ChooseReleaseForm(deployed)) },
-				$"{ChooseReleaseState}:{(startHidden ? StartMode.Hidden : StartMode.Visible)}:{modeSource}");
+				ChooseReleaseState);
 		}
 		else
 		{
@@ -234,32 +192,61 @@ internal static partial class InventorTool
 			};
 		}
 
-		// Only a process of the target release can be the one that is still starting, or that has no bridge.
-		// A process that a program started through COM belongs to that program, so it does not count as the release running.
-		IReadOnlyList<RunningInventor> others = [.. InventorInstallations.FindRunning(release.Year).Where(static inventor => inventor.IsAutomation is false)];
+		string modeSource = StartMode.FromArgument;
+		string? saved = null;
 
-		if (others.Count > 0 && newInstance is false)
+		// The question comes last, so the user is not asked about a start that cannot happen.
+		if (hidden is null)
 		{
-			return new
-			{
-				error = "inventor-starting-or-no-bridge",
-				message = $"{release.DisplayName} is running, but it does not host the MCP bridge. Either it is still starting, " +
-					"or the add-in did not load. Nothing was started, because a second Inventor of the same release is seldom what the user wants. It would get its own bridge." +
-					" When the user asks for one more Inventor of this release, call inventor_start with newInstance." +
-					" A different release can be started with version. A process with no main window is a hidden " +
-					$"instance, ex. one started through COM. See the logs in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
-				processes = others
-			};
+			StartModeSetting setting = CurrentStartMode(context, settings);
+
+			if (setting.Mode is StartMode.Ask && newInstance is false && OtherInventors(installations, release.Year) is { Count: > 0 } withoutBridge)
+				return StartingOrNoBridge(release, withoutBridge);
+
+			StartChoice choice = await ChooseStartModeAsync(context, settings, setting, cancellationToken).ConfigureAwait(false);
+
+			if (choice.Result is { } instead)
+				return instead;
+
+			hidden = choice.Hidden;
+			modeSource = choice.Source;
+			saved = choice.Saved;
+
+			// An Inventor can start while the question is open.
+			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, release.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedMeanwhile)
+				return startedMeanwhile;
 		}
 
-		// The processes that ran before the start. They are never the new instance, and the session never moves to one.
-		HashSet<int> existing = newInstance ? [.. others.Select(static inventor => inventor.ProcessId)] : [];
-
+		bool startHidden = hidden is true;
+		HashSet<int> existing;
 		Process process;
+
+		// One start at a time, from the last check to the record of the new process. Else two calls at the same moment
+		// both find nothing, and both start an Inventor.
+		await _startGate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
 		try
 		{
+			if (startHidden && newInstance is false
+				&& await ReportOwnHiddenAsync(bridge, selection, installations, started, release.Year, onlyProcess: null, cancellationToken).ConfigureAwait(false) is object startedByOtherCall)
+			{
+				return startedByOtherCall;
+			}
+
+			IReadOnlyList<RunningInventor> others = OtherInventors(installations, release.Year);
+
+			// A hidden Inventor is always its own process, so it never takes the one that the user works in.
+			newInstance |= startHidden;
+
+			if (others.Count > 0 && newInstance is false)
+				return StartingOrNoBridge(release, others);
+
+			// The processes that ran before the start. They are never the new instance, and the session never moves to one.
+			existing = newInstance ? [.. others.Select(static inventor => inventor.ProcessId)] : [];
 			process = InventorLauncher.Start(release.ExecutablePath, startHidden ? AutomationProcess.HiddenArguments : null);
+
+			// Only a process that this server started can be closed with inventor_stop.
+			started.Add(process.Id);
 		}
 		catch (Win32Exception exception)
 		{
@@ -270,6 +257,10 @@ internal static partial class InventorTool
 				detail = $"{exception.Message} (Win32 error {exception.NativeErrorCode})"
 			};
 		}
+		finally
+		{
+			_ = _startGate.Release();
+		}
 
 		if (startHidden)
 		{
@@ -278,9 +269,6 @@ internal static partial class InventorTool
 			// No user can see a hidden Inventor, so it ends with the server, also when the server is ended by force.
 			_ = jobs.Add(process);
 		}
-
-		// Only a process that this server started can be closed with inventor_stop.
-		started.Add(process.Id);
 
 		// The session uses the release that it started, so the wait and every later call reach its pipe only.
 		// A new instance locks the session to its process at once, so the wait never takes the pipe of an Inventor that
@@ -294,6 +282,122 @@ internal static partial class InventorTool
 		{
 			return await WaitForBridgeAsync(bridge, selection, started, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved), progress, cancellationToken).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>
+	/// 	Lists the Inventor processes of a release that can be the one that still starts, or that has no bridge.
+	/// </summary>
+	/// <remarks>
+	/// 	A process that a program started through COM belongs to that program, so it does not count as the release running.
+	/// </remarks>
+	private static IReadOnlyList<RunningInventor> OtherInventors(InventorInstallations installations, int releaseYear) =>
+		[.. installations.Running(releaseYear).Where(static inventor => inventor.IsAutomation is false)];
+
+	private static object StartingOrNoBridge(InventorRelease release, IReadOnlyList<RunningInventor> processes) => new
+	{
+		error = "inventor-starting-or-no-bridge",
+		message = $"{release.DisplayName} is running, but it does not host the MCP bridge. Either it is still starting, " +
+			"or the add-in did not load. Nothing was started, because a second Inventor of the same release is seldom what the user wants. It would get its own bridge." +
+			" When the user asks for one more Inventor of this release, call inventor_start with newInstance." +
+			" A different release can be started with version. A process with no main window is a hidden " +
+			$"instance, ex. one started through COM. See the logs in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
+		processes
+	};
+
+	/// <summary>
+	/// 	Reports the Inventor that this call can use in place of a new one, so that nothing starts.
+	/// </summary>
+	/// <remarks>
+	/// 	The list of running releases leaves out each automation process, so it never has a hidden Inventor of this
+	/// 	server. That Inventor is examined on its own.
+	/// </remarks>
+	/// <returns>
+	/// 	The result of the call, or null when nothing that fits runs.
+	/// </returns>
+	private static async Task<object?> ReportRunningAsync(
+		BridgeClient bridge,
+		ReleaseSelection selection,
+		InventorInstallations installations,
+		StartedInventors started,
+		int? requested,
+		bool? hidden,
+		CancellationToken cancellationToken)
+	{
+		if (hidden is true)
+			return await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false);
+
+		// The hidden Inventor that this session uses now comes before an Inventor that the user opened.
+		if (hidden is null
+			&& selection.ChosenProcessId is int current
+			&& await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, current, cancellationToken).ConfigureAwait(false) is object own)
+		{
+			return own;
+		}
+
+		if (await ReportRunningBridgeAsync(bridge, selection, requested, cancellationToken).ConfigureAwait(false) is object bridgeRuns)
+			return bridgeRuns;
+
+		return hidden is null
+			? await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false)
+			: null;
+	}
+
+	/// <summary>
+	/// 	Reports a hidden Inventor that this server started, and makes this session use it.
+	/// </summary>
+	/// <remarks>
+	/// 	An Inventor that still loads has no pipe, so it comes from the process list. Without that check, a second call
+	/// 	during the start opens a second Inventor.
+	/// </remarks>
+	/// <returns>
+	/// 	The result of the call, or null when this server has no such Inventor.
+	/// </returns>
+	private static async Task<object?> ReportOwnHiddenAsync(
+		BridgeClient bridge,
+		ReleaseSelection selection,
+		InventorInstallations installations,
+		StartedInventors started,
+		int? requested,
+		int? onlyProcess,
+		CancellationToken cancellationToken)
+	{
+		if (FindHidden(selection, started, requested, onlyProcess) is { } running)
+		{
+			selection.ChooseProcess(running.ReleaseYear, running.ProcessId);
+
+			try
+			{
+				return await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
+			}
+			catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
+			{
+				// The process ended since the pipe check, or its pipe is gone. The process list tells which.
+			}
+			catch (InventorBridgeException exception)
+			{
+				return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
+			}
+		}
+
+		RunningInventor? loading = installations.Running(requested).FirstOrDefault(inventor =>
+			inventor.IsAutomation
+			&& (onlyProcess is null || inventor.ProcessId == onlyProcess)
+			&& started.Contains(inventor.ProcessId));
+
+		if (loading is null)
+			return null;
+
+		if ((loading.ReleaseYear ?? requested) is int year)
+			selection.ChooseProcess(year, loading.ProcessId);
+
+		return new
+		{
+			status = "still-starting",
+			processId = loading.ProcessId,
+			message = $"The hidden Inventor process {loading.ProcessId}, which this server started before, still loads. Nothing more was started. " +
+				"Call inventor_session with waitSeconds to wait for it. If it never answers, tell the user. Only when the user then " +
+				"asks for one more Inventor, call inventor_start with newInstance."
+		};
 	}
 
 	/// <summary>
@@ -561,7 +665,7 @@ internal static partial class InventorTool
 	{
 		answer = null;
 
-		if (parameters?.RequestState?.StartsWith(ChooseReleaseState, StringComparison.Ordinal) is not true
+		if (parameters?.RequestState != ChooseReleaseState
 			|| parameters.InputResponses?.TryGetValue(ReleaseField, out InputResponse? response) is not true)
 		{
 			return false;
@@ -570,21 +674,6 @@ internal static partial class InventorTool
 		answer = response.Deserialize(InputResponse.ElicitResultJsonTypeInfo);
 
 		return answer is not null;
-	}
-
-	/// <summary>
-	/// 	Reads the window choice that the release form carries in its request state, so the retry does not ask again.
-	/// </summary>
-	/// <returns>
-	/// 	The choice, or null when this call is not the retry after the release form.
-	/// </returns>
-	private static StartChoice? ChosenModeOf(CallToolRequestParams? parameters)
-	{
-		string[] parts = parameters?.RequestState?.Split(':', 3) ?? [];
-
-		return parts is [ChooseReleaseState, string mode, string source] && StartMode.Parse(mode) is { } parsed and not StartMode.Ask
-			? new StartChoice(parsed is StartMode.Hidden, source)
-			: null;
 	}
 
 	private static int? ReadChosenYear(ElicitResult answer)
