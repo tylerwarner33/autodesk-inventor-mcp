@@ -22,7 +22,7 @@ internal static class StartMode
 	public const string Hidden = "hidden";
 
 	/// <summary>
-	/// 	Ask the user when Inventor must start. When nobody answers, start it hidden.
+	/// 	Ask the user when Inventor must start. A question that closes with no answer starts nothing.
 	/// </summary>
 	public const string Ask = "ask";
 
@@ -40,11 +40,6 @@ internal static class StartMode
 	/// 	The source of a mode that came from the user's answer.
 	/// </summary>
 	public const string FromAnswer = "your answer";
-
-	/// <summary>
-	/// 	The source of a mode that the server chose because nobody answered.
-	/// </summary>
-	public const string FromNoAnswer = "no answer to the question";
 
 	/// <summary>
 	/// 	Reads a value of the setting.

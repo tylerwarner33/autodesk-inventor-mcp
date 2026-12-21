@@ -5,12 +5,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -23,7 +27,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	The tools as a client sees them, through the same registration as <c>Program.cs</c>.
 /// </summary>
 /// <remarks>
-/// 	No test here calls a tool that uses the bridge, because the bridge of the host would find a real Inventor.
+/// 	The host looks for pipes with a test prefix and sees a fake release, so no test finds or starts a real Inventor.
 /// </remarks>
 [Trait("Level", "Unit")]
 public sealed class ToolPipelineTests
@@ -1048,23 +1052,113 @@ public sealed class ToolPipelineTests
 	}
 
 	/// <summary>
-	/// 	The arguments of a start that never starts a real Inventor: no release 1999 is installed.
+	/// 	The release that the start tests see as installed. Its program does not exist, so no test starts a real Inventor.
 	/// </summary>
-	private static Dictionary<string, object?> StartArguments(bool? hidden = null)
+	private static readonly InventorRelease _fakeRelease = new(2025, 29, @"C:\InventorMcp.Tests\Missing\Inventor.exe", AddInDeployed: true);
+
+	private static InventorInstallations FakeInstallations(IReadOnlyList<InventorRelease>? installed = null, IReadOnlyList<RunningInventor>? running = null) =>
+		new(NullLogger<InventorInstallations>.Instance, () => installed ?? [_fakeRelease], _ => running ?? []);
+
+	private static Dictionary<string, object?> StartArguments(bool? hidden = null, bool newInstance = false)
 	{
-		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["version"] = 1999 };
+		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["version"] = 2025 };
 
 		if (hidden is { } value)
 			arguments["hidden"] = value;
+
+		if (newInstance)
+			arguments["newInstance"] = true;
 
 		return arguments;
 	}
 
 	/// <summary>
-	/// 	The error of a start that went on to find the release, which proves that it did not stop at the question.
+	/// 	The error of a start that tried to run the program, which proves that it did not stop at the question.
 	/// </summary>
 	private static void AssertWentOnToStart(CallToolResult result) =>
-		Assert.Matches("inventor-not-installed|version-not-installed", Text(result));
+		Assert.Contains("start-failed", Text(result), StringComparison.Ordinal);
+
+	/// <summary>
+	/// 	A hidden Inventor of this server that still loads. The test process stands for it.
+	/// </summary>
+	private static (InventorInstallations Installations, StartedInventors Started) LoadingHidden()
+	{
+		StartedInventors started = new(static _ => DateTime.UnixEpoch);
+		started.Add(Environment.ProcessId);
+
+		return (FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: false, 2025, IsAutomation: true)]), started);
+	}
+
+	private static ValueTask<ElicitResult> NoQuestionAsync(ElicitRequestParams? request, CancellationToken cancellationToken) =>
+		throw new InvalidOperationException("The start asked a question.");
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData(true)]
+	public async Task StartUsesItsOwnHiddenInventorThatStillLoads(bool? hidden)
+	{
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(hidden), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("still-starting", Text(result), StringComparison.Ordinal);
+		Assert.Contains(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(result), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(true, true)]
+	[InlineData(false, false)]
+	public async Task StartOpensOneMoreInventorWhenTheCallSaysSo(bool hidden, bool newInstance)
+	{
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(hidden, newInstance), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	/// <summary>
+	/// 	The session uses its own hidden Inventor again, with no question and no second process.
+	/// </summary>
+	[Fact]
+	public async Task StartUsesItsOwnHiddenInventorThatHostsTheBridge()
+	{
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		ReleaseSelection selection = new(inventor.Prefix, environmentValue: string.Empty, isAutomation: static _ => true, isAddInDeployed: static _ => true);
+		// The test process hosts the pipe, and it is not Inventor, so the check of the host accepts it.
+		await using BridgeClient bridge = new(
+			NullLogger<BridgeClient>.Instance, new FakeDialogs(), TimeProvider.System, selection, static () => DialogSettings.Defaults, static _ => null, static _ => [], static _ => true, static _ => true);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started, selection: selection, bridge: bridge);
+
+		Task<CallToolResult> call = server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken).AsTask();
+		TestConnection connection = await inventor.AcceptAsync();
+		TestRequest request = await connection.ReadRequestAsync();
+		Assert.Equal(BridgeOperations.Session, request.Operation);
+		await connection.RespondAsync(request.Id, new SessionInfo("2025", 2025, Environment.ProcessId, null, 0, IsBusy: false));
+
+		Assert.Contains("already-running", Text(await call), StringComparison.Ordinal);
+		Assert.Equal(Environment.ProcessId, selection.ChosenProcessId);
+	}
+
+	[Fact]
+	public async Task StartDoesNotAskAboutAReleaseThatCannotStart()
+	{
+		InventorInstallations notDeployed = FakeInstallations([_fakeRelease with { AddInDeployed = false }]);
+		await using (ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: notDeployed))
+		{
+			CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+			Assert.Contains("addin-not-deployed", Text(result), StringComparison.Ordinal);
+		}
+
+		InventorInstallations noBridge = FakeInstallations(running: [new RunningInventor(4242, null, null, HasMainWindow: true, 2025)]);
+		await using (ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: noBridge))
+		{
+			CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+			Assert.Contains("inventor-starting-or-no-bridge", Text(result), StringComparison.Ordinal);
+		}
+	}
 
 	[Fact]
 	public async Task StartPanelAsksAndSavesTheChoiceOneTime()
@@ -1152,8 +1246,8 @@ public sealed class ToolPipelineTests
 
 	[Theory]
 	[InlineData("decline", "canceled")]
-	[InlineData("cancel", null)]
-	public async Task StartQuestionDeclineStartsNothingAndNoAnswerStartsHidden(string action, string? status)
+	[InlineData("cancel", "start-mode-required")]
+	public async Task StartQuestionWithoutAChoiceStartsNothing(string action, string status)
 	{
 		List<ElicitRequestParams?> questions = [];
 
@@ -1170,10 +1264,8 @@ public sealed class ToolPipelineTests
 		ElicitRequestParams question = Assert.Single(questions)!;
 		Assert.Contains("window", question.RequestedSchema!.Properties.Keys);
 
-		if (status is null)
-			AssertWentOnToStart(result);
-		else
-			Assert.Contains(status, Text(result), StringComparison.Ordinal);
+		Assert.Contains(status, Text(result), StringComparison.Ordinal);
+		Assert.Contains("Nothing was started", Text(result), StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -1214,7 +1306,7 @@ public sealed class ToolPipelineTests
 
 		await using ToolServer server = await ToolServer.StartAsync(
 			settings,
-			static (_, _) => throw new InvalidOperationException("The start asked a question."));
+			NoQuestionAsync);
 
 		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(hidden), cancellationToken: TestContext.Current.CancellationToken));
 	}
@@ -1591,7 +1683,11 @@ public sealed class ToolPipelineTests
 			bool panels = false,
 			McpServerTool? replace = null,
 			string? confirmationFolder = null,
-			string? settingsFile = null)
+			string? settingsFile = null,
+			InventorInstallations? installations = null,
+			StartedInventors? started = null,
+			ReleaseSelection? selection = null,
+			BridgeClient? bridge = null)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
@@ -1604,7 +1700,14 @@ public sealed class ToolPipelineTests
 			_ = builder.Logging.ClearProviders();
 			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
 			_ = builder.Services.AddSingleton(confirmations);
+			_ = builder.Services.AddSingleton(installations ?? FakeInstallations());
+			_ = builder.Services.AddSingleton(started ?? new StartedInventors());
+			// A prefix of this test only, so a start never finds a real Inventor on the test machine.
+			_ = builder.Services.AddSingleton(selection ?? new ReleaseSelection($"InventorMcp.Test.{Guid.NewGuid():N}", environmentValue: string.Empty));
 			_ = builder.Services.AddSingleton(new AlwaysAllowList(settingsFile, settings, confirmations));
+
+			if (bridge is not null)
+				_ = builder.Services.AddSingleton(bridge);
 
 			_ = builder.Services.AddMcpServer()
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())

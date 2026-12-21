@@ -48,6 +48,20 @@ could then quit it. After `CoSuspendClassObjects` in the hidden process, COM sta
 | A tree kill of the server process, with Explorer as the assigned parent | The hidden Inventor stays. |
 | The end of the server, right after a start of 2027 | The quit took 8 s, because Inventor still finished its start. |
 
+## Two starts at once, and an Inventor whose server ended
+
+2026-12-21, the server 4.1.0 run directly by a stdio client, with a hidden Inventor.
+
+| Check | Release | Result |
+| --- | --- | --- |
+| Two `inventor_start` calls at the same moment, and two more after 2 s | 2026.4 | One process. The three later calls returned `still-starting` with its id. |
+| `inventor_start` with no `hidden` while it ran, with `ask` | 2025.4 | `already-running`, with no question |
+| The server ends with an unsaved part. The documents then close, and the close button is clicked | 2025.4, 2026.4, 2027.2 | The window opened. After the click, the process ended in less than 8 s. |
+| The same, with the click while the part is unsaved | 2027.2 | The process and its window were still there 6 s later. |
+
+Before the timer of `LeaveOrQuitSnippet`, the third check left a process with no window on 2025, which no server could
+close.
+
 ## The start question with the handshake of Claude Desktop
 
 2026-12-21, Inventor 2027.2, the server 4.1.0 from the local feed through `dotnet tool exec`. A stdio client sent what

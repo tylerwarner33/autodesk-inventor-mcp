@@ -22,6 +22,50 @@ internal static partial class InventorTool
 		return System.Text.Json.JsonSerializer.Serialize(new { result = CoSuspendClassObjects() });
 		""";
 
+	/// <summary>
+	/// 	Closes an Inventor that was started hidden, or leaves it to the user when it has unsaved changes or is in view with
+	/// 	a document open.
+	/// </summary>
+	/// <remarks>
+	/// 	The close button of such an Inventor only hides its window. With the server gone, nothing could show or close it
+	/// 	again. So a timer on the main thread stays in Inventor, and quits it after the window hides.
+	/// 	The timer type comes by name, because a snippet has no reference to Windows Forms, which Inventor loads.
+	/// 	A tick must not throw, because Inventor would get the exception. Inventor can refuse a call while it is busy, and
+	/// 	the next tick tries again.
+	/// </remarks>
+	internal const string LeaveOrQuitSnippet = """
+		var inventor = Application;
+		Func<bool> unsaved = () => inventor.Documents.OfType<Document>().Any(document => document.Dirty);
+		bool keep = unsaved();
+		if (keep) inventor.Visible = true;
+		else keep = inventor.Visible && inventor.Documents.Count > 0;
+
+		if (keep is false)
+		{
+			inventor.Quit();
+			return "{}";
+		}
+
+		dynamic watch = Activator.CreateInstance(Type.GetType("System.Windows.Forms.Timer, System.Windows.Forms", throwOnError: true));
+		watch.Interval = 1000;
+		watch.Tick += new EventHandler((sender, arguments) =>
+		{
+			try
+			{
+				if (inventor.Visible) return;
+				if (unsaved()) { inventor.Visible = true; return; }
+				watch.Stop();
+				inventor.Quit();
+			}
+			catch (Exception)
+			{
+				watch.Start();
+			}
+		});
+		watch.Start();
+		return "{}";
+		""";
+
 	private const string QuitSnippet = """
 		Application.Quit();
 		return "{}";
@@ -76,9 +120,10 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Finds a hidden Inventor that this server started and that hosts the bridge.
 	/// </summary>
-	private static PipeInstance? FindHidden(ReleaseSelection selection, StartedInventors started, int? releaseYear) =>
+	private static PipeInstance? FindHidden(ReleaseSelection selection, StartedInventors started, int? releaseYear, int? onlyProcess = null) =>
 		selection.RunningInstances().FirstOrDefault(instance =>
 			instance.IsAutomation
+			&& (onlyProcess is null || instance.ProcessId == onlyProcess)
 			&& started.Contains(instance.ProcessId)
 			&& (releaseYear is null || instance.ReleaseYear == releaseYear));
 
@@ -130,6 +175,7 @@ internal static partial class InventorTool
 	/// <remarks>
 	/// 	In one snippet, so no document can change between the check and the quit. An Inventor with unsaved changes shows
 	/// 	its window, so the user can find the work. An Inventor that the user has in view with a document open stays.
+	/// 	See <see cref="LeaveOrQuitSnippet"/>.
 	/// </remarks>
 	internal static async Task CloseHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
 	{
@@ -138,15 +184,7 @@ internal static partial class InventorTool
 			started.Remove(hidden.ProcessId);
 			selection.ChooseProcess(hidden.ReleaseYear, hidden.ProcessId);
 
-			_ = await RunJsonSnippetAsync(
-				bridge,
-				"""
-				bool unsaved = Application.Documents.OfType<Document>().Any(document => document.Dirty);
-				if (unsaved) Application.Visible = true;
-				else if (Application.Visible is false || Application.Documents.Count == 0) Application.Quit();
-				return "{}";
-				""",
-				cancellationToken).ConfigureAwait(false);
+			_ = await RunJsonSnippetAsync(bridge, LeaveOrQuitSnippet, cancellationToken).ConfigureAwait(false);
 		}
 	}
 }

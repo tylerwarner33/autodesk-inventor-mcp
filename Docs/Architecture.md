@@ -409,8 +409,10 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 
 - The question uses `ElicitAsync`, the path of the write confirmation, which Claude Code shows. The release choice
 	uses a Multi Round-Trip Request, which no client is seen to show yet.
-- No answer (`cancel`, ex. `claude -p`) starts hidden, because nobody watches the screen. A decline starts nothing.
-	For a write confirmation, no answer stays a refusal: a start is easy to undo, a write is not.
+- No answer (`cancel`) and a decline start nothing. A client sends `cancel` for Esc and for a run with no person (ex.
+	`claude -p`), so the server cannot tell them apart, and Esc must never start an Inventor. The result tells the model
+	to start hidden only when there is no person to ask. `INVENTORMCP_START_MODE` avoids the question.
+- The question comes after the checks of the release, so the user is not asked about a start that cannot happen.
 - The Claude Desktop panel only records the choice and sends it to the chat. Desktop sends panel calls to a second
 	server process, and `StartedInventors`, the cleanup and `inventor_window` belong to the process that starts
 	Inventor. So the model calls `inventor_start` again with `hidden`, in its own process.
@@ -420,7 +422,8 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	file. The mode is read again before each start, so the saved choice applies at once.
 
 - It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
-	the same server uses the first process again.
+	the same server uses the first process again, also while that process still loads and has no pipe. A gate lets one
+	start run at a time, so two calls at the same moment give one process. `newInstance` starts one more.
 - The command line marks it `automation`, so no other session chooses it unasked.
 - `InventorLauncher.DisablePowerThrottling` stays until live starts prove that a child process does not need it. Windows
 	can slow a process with no window, and the start can then take minutes.
@@ -428,7 +431,9 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
-- `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. A client
+- `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. The
+	close button of such an Inventor only hides the window, so a timer stays in Inventor and quits it when the window
+	hides. Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of `dotnet tool exec` then ends the process.
 
 ### The server waits for Inventor, not the model
