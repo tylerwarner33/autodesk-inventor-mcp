@@ -51,7 +51,8 @@ internal static partial class InventorTool
 		if (allow is false && string.Equals(answer, "deny", StringComparison.Ordinal) is false)
 			return PanelFailure("answer-not-valid", "The answer must be allow, always-allow or deny. Nothing changed.");
 
-		if (confirmations.Take(token, digest) is not { } call)
+		// A start question is no call to run: only inventor_choose_start answers it.
+		if (confirmations.Take(token, digest) is not { Kind: not PendingConfirmations.StartModeKind } call)
 			return PanelFailure("token-not-valid", "This call was already answered, or it expired. Nothing changed by this answer. A panel that shows again after a restart of the chat can show a call that you answered before. If the call expired and you still want the change, ask Claude to make it again.");
 
 		if (allow is false)

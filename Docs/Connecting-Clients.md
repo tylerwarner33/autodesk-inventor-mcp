@@ -108,8 +108,9 @@ The entry for developing the server, as Visual Studio Code writes it:
 - Use Copilot Chat in **Agent** mode, and trust the server on its first start.
 - "MCP: List Servers" starts, stops and restarts the server. "Show Output" opens its log.
 - "MCP: Reset Cached Tools" clears the cached tool list, when a new tool does not appear.
-- The tools picker lists the server by the name or the title that the server sends: `tylerwarner-inventor-mcp`, or
-	"TylerWarner Inventor MCP".
+- The tools picker shows the server as the TW icon, the title "TylerWarner Inventor MCP", and the key of the entry,
+	`tylerwarner-inventor-mcp`. A client without MCP Apps lists fewer tools, because the panel and viewer tools need MCP
+	Apps. Visual Studio Code has MCP Apps, so it lists all of them.
 - Automatic restart (`dev.watch`) works only from a workspace `.vscode/mcp.json`, with a relative path, ex.
 	`"watch": "Source/TylerWarner.InventorMcp.Server/obj/Debug/LocalFeed.stamp"`. That file adds a second entry beside the user entry.
 - If `chat.mcp.discovery.enabled` includes `claude-desktop`, Visual Studio Code also starts the Claude Desktop entry.

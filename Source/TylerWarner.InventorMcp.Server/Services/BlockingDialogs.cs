@@ -47,6 +47,8 @@ internal interface IBlockingDialogs
 /// 	UI Automation reads the text and the buttons of each window, in all three of Inventor's UI frameworks.
 /// 	A Win32 dialog in which UI Automation finds no button is read, and clicked, through its Win32 child windows.
 /// 	A Win32 dialog with no owner leaves the main window enabled, so it is found by its owner and its thread.
+/// 	In a hidden Inventor, a WinForms dialog leaves the main window enabled too, so each titled window on the main
+/// 	thread counts.
 /// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>.
 /// </remarks>
 /// <param name="isMainWindow">
@@ -83,18 +85,24 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 
 	public BlockState Detect(int processId)
 	{
-		List<WindowInfo> windows = VisibleTopLevelWindows(processId);
-		WindowInfo? main = windows.FirstOrDefault(window => _isMainWindow(window.ClassName, window.Title));
+		List<WindowInfo> all = TopLevelWindows(processId);
+		List<WindowInfo> mains = [.. all.Where(window => _isMainWindow(window.ClassName, window.Title))];
+
+		// A dialog of a hidden Inventor still opens on the screen, so a hidden main window counts too.
+		WindowInfo? main = mains.Find(static window => window.Visible) ?? mains.FirstOrDefault();
 
 		if (main is null)
 			return new BlockState(processId, Blocked: false, MainWindowFound: false, []);
 
 		// A modal dialog disables its owner, so a disabled main window is the block signal.
 		// With the main window enabled, only a dialog with no owner can hold the main thread.
-		List<WindowInfo> blocking = [.. windows.Where(window => window != main
+		List<WindowInfo> blocking = [.. all.Where(window => window != main
+			&& window.Visible
 			&& window.Enabled
 			&& window.Title.Length > 0
-			&& (main.Enabled is false || IsDialogWithNoOwner(window, main)))];
+			&& (main.Enabled is false
+				|| (main.Visible is false && IsOnSameThread(window, main))
+				|| IsDialogWithNoOwner(window, main)))];
 
 		return new BlockState(
 			processId,
@@ -115,7 +123,10 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	private static bool IsDialogWithNoOwner(WindowInfo window, WindowInfo main) =>
 		window.ClassName == Win32DialogClass
 		&& GetWindow(window.Handle, GetWindowOwner) == IntPtr.Zero
-		&& GetWindowThreadProcessId(window.Handle, out _) == GetWindowThreadProcessId(main.Handle, out _);
+		&& IsOnSameThread(window, main);
+
+	private static bool IsOnSameThread(WindowInfo window, WindowInfo main) =>
+		GetWindowThreadProcessId(window.Handle, out _) == GetWindowThreadProcessId(main.Handle, out _);
 
 	public ClickOutcome TryClick(int processId, DialogSnapshot dialog, string buttonName) =>
 		TryClick(processId, dialog, buttonName, win32Only: false);
@@ -511,15 +522,15 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 
 	private static bool IsOpen(IntPtr handle) => IsWindow(handle) && IsWindowVisible(handle);
 
-	private static List<WindowInfo> VisibleTopLevelWindows(int processId)
+	private static List<WindowInfo> TopLevelWindows(int processId)
 	{
 		List<WindowInfo> windows = [];
 
 		_ = EnumWindows((handle, _) =>
 		{
 			// The call returns 0 when it fails, and then owner is not read.
-			if (GetWindowThreadProcessId(handle, out uint owner) != 0 && owner == processId && IsWindowVisible(handle))
-				windows.Add(new WindowInfo(handle, GetClassName(handle), GetTitle(handle), IsWindowEnabled(handle)));
+			if (GetWindowThreadProcessId(handle, out uint owner) != 0 && owner == processId)
+				windows.Add(new WindowInfo(handle, GetClassName(handle), GetTitle(handle), IsWindowEnabled(handle), IsWindowVisible(handle)));
 
 			return true;
 		}, IntPtr.Zero);
@@ -547,7 +558,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 		return new string(className, 0, Math.Max(length, 0));
 	}
 
-	private sealed record WindowInfo(IntPtr Handle, string ClassName, string Title, bool Enabled);
+	private sealed record WindowInfo(IntPtr Handle, string ClassName, string Title, bool Enabled, bool Visible);
 
 	/// <summary>
 	/// 	One Win32 child window of a dialog.

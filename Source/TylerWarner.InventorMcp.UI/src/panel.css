@@ -1,5 +1,5 @@
 /* The host's CSS variables (ex. --color-text-primary) come first. The palettes below are the fallback for a host that
-   sends none. The design is in Docs/Tasks/Tool-Settings-Plan.md, "Panel design". */
+   sends none. */
 :root[data-theme="light"] {
 	--fb-bg: #ffffff; --fb-bg-2: #f5f5f5; --fb-text: #1f1f1f; --fb-text-2: #5f5f5f; --fb-border: #d9d9d9;
 	--fb-warn-bg: #fff4e0; --fb-warn-border: #e8a33d; --fb-inverse-bg: #1f1f1f; --fb-inverse-text: #ffffff;
@@ -68,8 +68,8 @@ button {
 button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 24%, transparent); }
 
 /* Deny is a step quieter than the buttons that allow, as Decline is in the host. */
-#deny { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, transparent); }
-#deny:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 18%, transparent); }
+#deny, #start-cancel { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, transparent); }
+#deny:hover:not(:disabled), #start-cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 18%, transparent); }
 
 button.primary {
 	background: var(--color-background-inverse, var(--fb-inverse-bg));
@@ -97,11 +97,16 @@ kbd {
 #arguments { margin-bottom: 12px; }
 #arguments pre { margin: 0 0 6px; }
 
-/* A long box shows 10 lines and scrolls. Show all shows all of its lines, and Collapse goes back. */
-pre.collapsed { max-height: calc(10lh + 12px); }
+/* A long box shows 5 lines and scrolls. Show all shows all of its lines, and Collapse goes back. */
+pre.collapsed { max-height: calc(5lh + 12px); }
 .box > pre { margin-bottom: 4px; }
 button.toggle { min-height: 0; padding: 2px 10px; margin: 0 0 10px; font-size: 12px; }
 .argument-name { font-family: var(--font-mono, ui-monospace, Consolas, monospace); font-size: 12px; margin-bottom: 2px; }
 
 /* An invisible character, or one that changes the order of text, shown as \uXXXX. */
 .hidden-character { color: #ffffff; background: #c62828; border-radius: 3px; padding: 0 2px; }
+
+/* The start question: one line for each choice, and the box that saves the choice. */
+.options { margin: 0 0 8px; padding-left: 18px; color: var(--color-text-secondary, var(--fb-text-2)); font-size: 13px; }
+.options strong { color: var(--color-text-primary, var(--fb-text)); }
+.remember { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; cursor: pointer; }

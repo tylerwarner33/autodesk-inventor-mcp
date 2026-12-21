@@ -23,7 +23,8 @@ If Inventor is already open, make sure the TylerWarner Inventor MCP Bridge add-i
 - `newInstance` starts one more process of a release that runs. Claude sets it only when you ask for one more Inventor.
 - After a start, the session uses the release, or the new process, that it started.
 
-Inventor starts with Explorer as its parent, so it stays open when Claude closes. The call waits up to 45 s for the
+Inventor starts as a child process of the server. It stays open when Claude closes normally, but it can end, with your
+unsaved changes, when Claude crashes or is ended by force. For important work, open Inventor yourself. The call waits up to 45 s for the
 add-in, then returns `still-starting`, because a sign-in or recovery dialog can hold Inventor. `inventor_session`
 with `waitSeconds` waits longer.
 

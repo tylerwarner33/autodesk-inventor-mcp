@@ -90,6 +90,16 @@ internal sealed partial class BridgeClient(
 	/// </remarks>
 	public static readonly TimeSpan ProgressDialogWaitLimit = TimeSpan.FromMinutes(10);
 
+	/// <summary>
+	/// 	The wait behind another call before the first progress report. A shorter wait reports nothing.
+	/// </summary>
+	public static readonly TimeSpan FirstQueueReport = TimeSpan.FromSeconds(2);
+
+	/// <summary>
+	/// 	The time between progress reports after the first.
+	/// </summary>
+	public static readonly TimeSpan QueueReportInterval = TimeSpan.FromSeconds(5);
+
 	private static readonly TimeSpan _connectTimeout = TimeSpan.FromSeconds(3);
 
 	/// <summary>
@@ -130,6 +140,11 @@ internal sealed partial class BridgeClient(
 	private readonly Func<int, bool> _isAddInDeployed = isAddInDeployed ?? InventorInstallations.IsAddInDeployed;
 	private readonly Func<int, bool> _processRuns = processRuns ?? ProcessRuns;
 	private readonly SemaphoreSlim _gate = new(1, 1);
+
+	/// <summary>
+	/// 	The operation that holds <see cref="_gate"/>, for the progress of the calls that wait, or null for none.
+	/// </summary>
+	private volatile GateHolder? _gateHolder;
 
 	/// <summary>
 	/// 	Guards the connect, the reconnect and the close.
@@ -287,7 +302,7 @@ internal sealed partial class BridgeClient(
 		if (usesMainThread)
 		{
 			long waitStarted = Stopwatch.GetTimestamp();
-			await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+			await WaitForGateAsync(operation, cancellationToken).ConfigureAwait(false);
 			ServerTelemetry.RecordQueueWait(Stopwatch.GetElapsedTime(waitStarted), ReleaseYear);
 		}
 
@@ -346,9 +361,59 @@ internal sealed partial class BridgeClient(
 			ServerTelemetry.RecordBridgeCall(span, operation, outcome, errorType, Stopwatch.GetElapsedTime(started), ReleaseYear);
 
 			if (usesMainThread)
-				_ = _gate.Release();
+				ReleaseGate();
 		}
 	}
+
+	/// <summary>
+	/// 	Waits for <see cref="_gate"/>, and tells the client what the call waits for.
+	/// </summary>
+	/// <remarks>
+	/// 	One wait for the full time, next to a timer. A wait in steps would give up its place in the queue at each step.
+	/// 	Nothing can throw between the start of the wait and its await, or the gate could stay held.
+	/// </remarks>
+	private async Task WaitForGateAsync(string operation, CancellationToken cancellationToken)
+	{
+		Task turn = _gate.WaitAsync(cancellationToken);
+
+		if (CallProgress.Current is { } progress)
+		{
+			TimeSpan pause = FirstQueueReport;
+
+			while (turn.IsCompleted is false)
+			{
+				using CancellationTokenSource timer = new();
+				Task first = await Task.WhenAny(turn, Task.Delay(pause, _timeProvider, timer.Token)).ConfigureAwait(false);
+
+				if (first == turn)
+				{
+					await timer.CancelAsync().ConfigureAwait(false);
+					break;
+				}
+
+				_ = await progress.ReportAsync(DescribeQueue(), cancellationToken).ConfigureAwait(false);
+				pause = QueueReportInterval;
+			}
+		}
+
+		await turn.ConfigureAwait(false);
+		_gateHolder = new GateHolder(operation, _timeProvider.GetTimestamp());
+	}
+
+	private void ReleaseGate()
+	{
+		_gateHolder = null;
+		_ = _gate.Release();
+	}
+
+	private string DescribeQueue() => _gateHolder is { } holder
+		? string.Create(CultureInfo.InvariantCulture, $"Waiting behind {holder.Operation}, which has run for {_timeProvider.GetElapsedTime(holder.Since).TotalSeconds:0} s.")
+		: "Waiting behind another call.";
+
+	/// <summary>
+	/// 	The operation that holds <see cref="_gate"/>, and the timestamp when it got it.
+	/// </summary>
+	private sealed record GateHolder(string Operation, long Since);
 
 	/// <summary>
 	/// 	Turns the iLogic rules on before a call, after <see cref="OweILogicRulesRestore"/>.
@@ -408,7 +473,7 @@ internal sealed partial class BridgeClient(
 	/// </returns>
 	public async Task<bool> TryConnectAsync(CancellationToken cancellationToken)
 	{
-		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+		await WaitForGateAsync("connect", cancellationToken).ConfigureAwait(false);
 
 		try
 		{
@@ -422,7 +487,7 @@ internal sealed partial class BridgeClient(
 		}
 		finally
 		{
-			_ = _gate.Release();
+			ReleaseGate();
 		}
 	}
 

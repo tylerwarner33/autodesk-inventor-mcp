@@ -1,4 +1,5 @@
-// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
+// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, the start question of
+// inventor_start, and the notice of a settings problem.
 // All data comes from the tool result and goes into the page through textContent, never as HTML.
 // The keys and the tool names must match McpTools/ConfirmationPanel.cs in the server.
 
@@ -29,6 +30,14 @@ interface Confirmation {
 	discardsUnsavedChanges: boolean;
 }
 
+/** The start question, from the result `_meta` of inventor_start when the user's start mode is "ask". */
+interface StartChoice {
+	token: string;
+	digest: string;
+	/** False when a variable of the client entry sets the mode, so a saved choice would not apply. */
+	canRemember: boolean;
+}
+
 /** The settings problems, from the result `_meta` of any call while a problem exists. */
 interface SettingsNotice {
 	problems: string[];
@@ -42,6 +51,9 @@ const AlwaysAllowKey = "inventormcp/always-allow";
 const SettingsKey = "inventormcp/settings";
 const ConfirmTool = "inventor_confirm";
 const OpenSettingsTool = "inventor_open_settings";
+const StartChoiceKey = "inventormcp/start-choice";
+const StartSavedKey = "inventormcp/start-saved";
+const ChooseStartTool = "inventor_choose_start";
 
 
 /** The most characters of a result that go to the context of the model. */
@@ -77,6 +89,12 @@ const page = {
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
 	result: element("result"),
+	start: element("start"),
+	remember: element<HTMLInputElement>("remember"),
+	rememberLabel: element("remember-label"),
+	startVisible: element<HTMLButtonElement>("start-visible"),
+	startHidden: element<HTMLButtonElement>("start-hidden"),
+	startCancel: element<HTMLButtonElement>("start-cancel"),
 	status: element("status"),
 };
 
@@ -102,6 +120,14 @@ function readConfirmation(value: unknown): Confirmation | null {
 		document: typeof value.document === "string" ? value.document : null,
 		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
 	};
+}
+
+function readStartChoice(value: unknown): StartChoice | null {
+	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.digest !== "string") {
+		return null;
+	}
+
+	return { token: value.token, digest: value.digest, canRemember: value.canRemember === true };
 }
 
 function readSettings(value: unknown): SettingsNotice | null {
@@ -199,6 +225,7 @@ const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
 let token: string | null = null;
 let digest = "";
 let toolName = "";
+let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
@@ -325,7 +352,7 @@ function showArguments(json: string): void {
 }
 
 /**
- * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 10 lines and scrolls, so all of
+ * Puts a box in a wrapper with a Show all / Collapse button. The collapsed box shows 5 lines and scrolls, so all of
  * the text is still in it. The button shows only when the text does not fit, which a ResizeObserver checks when the
  * box first shows and when its width changes the line wraps.
  */
@@ -360,25 +387,34 @@ function collapsible(box: HTMLElement): HTMLElement {
  * Sends a message to the chat that starts the next turn of the model, so the user does not have to tell Claude to
  * continue. The message shows as the user's own, so it is fixed text from the panel, and never the result: a result
  * can hold text from Inventor or a file, which must stay data and never become an instruction of the user. The
- * result goes only to the model context.
+ * result goes only to the model context. The tool title comes from the server. A document name does not go in, for the
+ * same reason as the result.
+ * The answer and the tool are first, because the host shows this text to the user for approval. The text has no
+ * Markdown, because the host shows it as plain text.
  *
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, resultInContext: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean, resultInContext: boolean): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
 
-	const what = kind === "unsaved-changes" ? `the change of a document with my unsaved changes by ${toolName}` : toolName;
-	const outcome = choice === "deny"
-		? "Nothing changed. Do not try another way to make the same change."
-		: failed ? "The call did not run, or it failed." : "The call ran.";
-	const where = choice === "deny" ? "" : resultInContext ? " Its result is in your context." : " Check its result with a read tool.";
+	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
+	const title = toolTitle === null ? "" : ` (${toolTitle})`;
+	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
+	const where = resultInContext ? "The result is in your context." : "Check the result with a read tool.";
+
+	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
+	const next = choice === "deny"
+		? failed
+			? `The server did not accept this answer. ${where}`
+			: "Nothing changed. Continue without this change, and do not make it another way."
+		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
 		const sent = await app.sendMessage({
 			role: "user",
-			content: [{ type: "text", text: `I answered ${choice} in the TylerWarner Inventor MCP panel for ${what}. ${outcome}${where} Continue.` }],
+			content: [{ type: "text", text: `${label}: ${toolName}${title}${unsaved}.\n${next}` }],
 		});
 
 		return sent.isError !== true;
@@ -388,7 +424,7 @@ async function continueChat(choice: Answer, failed: boolean, resultInContext: bo
 	}
 }
 
-/** Shows a result in a box that shows 10 lines until the user clicks Show all. */
+/** Shows a result in a box that shows 5 lines until the user clicks Show all. */
 function showResult(shown: string): void {
 	const box = document.createElement("pre");
 	box.textContent = shown;
@@ -415,6 +451,7 @@ async function answer(choice: Answer): Promise<void> {
 			token = next.token;
 			digest = next.digest;
 			toolName = next.tool;
+			toolTitle = next.title;
 			kind = next.kind;
 			showConfirmation(next);
 			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
@@ -424,7 +461,8 @@ async function answer(choice: Answer): Promise<void> {
 		const failed = result.isError === true;
 		showStatus(doneText(choice, failed, result._meta ?? {}));
 
-		if (text !== "") {
+		// The status line says all that the result of an accepted Deny says.
+		if (text !== "" && (choice !== "deny" || failed)) {
 			page.result.hidden = false;
 			showResult(formatResult(text));
 		}
@@ -435,7 +473,9 @@ async function answer(choice: Answer): Promise<void> {
 		}).then(() => true, () => false);
 
 		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
-		if (await continueChat(choice, failed, inContext)) {
+		const saved = result._meta?.[AlwaysAllowKey];
+
+		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, inContext)) {
 			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
 				/ Tell Claude( to continue)?\.$/,
 				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
@@ -445,15 +485,124 @@ async function answer(choice: Answer): Promise<void> {
 	}
 }
 
+let startChoice: StartChoice | null = null;
+
+type StartAnswer = "visible" | "hidden" | "cancel";
+
+function showStartChoice(choice: StartChoice): void {
+	startChoice = choice;
+	page.title.textContent = "TylerWarner Inventor MCP · Start Inventor";
+	page.start.hidden = false;
+	page.rememberLabel.hidden = choice.canRemember === false;
+	page.remember.checked = false;
+	setStartButtons(true);
+	showStatus("Nothing starts until you answer.");
+}
+
+function setStartButtons(enabled: boolean): void {
+	page.startVisible.disabled = enabled === false;
+	page.startHidden.disabled = enabled === false;
+	page.startCancel.disabled = enabled === false;
+	page.remember.disabled = enabled === false;
+}
+
+/**
+ * Sends the choice to the chat, so the model calls inventor_start again with it. The panel does not start Inventor:
+ * Claude Desktop sends the calls of a panel to a second server process, and the process that starts Inventor owns it.
+ * The text is fixed, as in continueChat.
+ */
+async function continueStart(choice: StartAnswer, saved: boolean): Promise<boolean> {
+	if (app.getHostCapabilities()?.message === undefined) {
+		return false;
+	}
+
+	const text = choice === "cancel"
+		? "Canceled: inventor_start (Start Inventor).\nNothing was started. Do not start Inventor another way."
+		: `Chose ${choice === "hidden" ? "Hidden" : "Show It"}: inventor_start (Start Inventor).\nCall inventor_start again with hidden ${choice === "hidden" ? "true" : "false"}.${saved ? " The choice is saved for the next starts." : ""}`;
+
+	try {
+		const sent = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
+		return sent.isError !== true;
+	} catch {
+		// The host refused the message. The status still tells the user to tell Claude.
+		return false;
+	}
+}
+
+async function answerStart(choice: StartAnswer): Promise<void> {
+	if (startChoice === null) {
+		return;
+	}
+
+	const remember = choice !== "cancel" && page.remember.checked;
+	setStartButtons(false);
+	showStatus("Sending your answer...");
+
+	try {
+		const result = await app.callServerTool({
+			name: ChooseStartTool,
+			arguments: { token: startChoice.token, digest: startChoice.digest, answer: choice, remember },
+		});
+
+		if (result.isError === true) {
+			showStatus(`The answer was not accepted. ${formatMessage(firstText(result))}`);
+			return;
+		}
+
+		const saved = result._meta?.[StartSavedKey] === true;
+		const what = choice === "cancel" ? "Inventor does not start." : `Inventor starts ${choice === "hidden" ? "hidden" : "with its window"}.`;
+		const savedText = remember ? (saved ? " Your choice is saved." : " Your choice was not saved.") : "";
+		showStatus(`${what}${savedText} Tell Claude to continue.`);
+
+		void app.updateModelContext({
+			content: [{ type: "text", text: `The user answered ${choice} in the start panel of inventor_start.` }],
+		}).catch(() => undefined);
+
+		if (await continueStart(choice, saved)) {
+			showStatus(`${what}${savedText} A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue.`);
+		}
+	} catch (error) {
+		setStartButtons(true);
+		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	}
+}
+
+/** The message of a JSON result, else the text as it came. */
+function formatMessage(text: string): string {
+	try {
+		const parsed: unknown = JSON.parse(text);
+
+		if (isRecord(parsed) && typeof parsed.message === "string") {
+			return parsed.message;
+		}
+	} catch {
+		// Not JSON, so the text shows as it came.
+	}
+
+	return text;
+}
+
+page.startVisible.addEventListener("click", () => void answerStart("visible"));
+page.startHidden.addEventListener("click", () => void answerStart("hidden"));
+page.startCancel.addEventListener("click", () => void answerStart("cancel"));
+
 page.allow.addEventListener("click", () => void answer("allow"));
 page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
 page.deny.addEventListener("click", () => void answer("deny"));
 
 // Esc denies, as in the prompts of the host. No key allows a call: a key pressed by mistake must never change a model.
+// In the start question, Esc starts nothing.
 document.addEventListener("keydown", (event) => {
-	if (event.key === "Escape" && page.deny.disabled === false && page.deny.offsetParent !== null) {
+	if (event.key !== "Escape") {
+		return;
+	}
+
+	if (page.deny.disabled === false && page.deny.offsetParent !== null) {
 		event.preventDefault();
 		void answer("deny");
+	} else if (page.startCancel.disabled === false && page.startCancel.offsetParent !== null) {
+		event.preventDefault();
+		void answerStart("cancel");
 	}
 });
 
@@ -485,13 +634,27 @@ app.ontoolresult = (result) => {
 		token = confirmation.token;
 		digest = confirmation.digest;
 		toolName = confirmation.tool;
+		toolTitle = confirmation.title;
 		kind = confirmation.kind;
 		showConfirmation(confirmation);
 		return;
 	}
 
-	page.title.textContent = "TylerWarner Inventor MCP · Settings";
-	showStatus(settings === null ? "No settings problems." : "The call ran. Fix the settings to stop this notice.");
+	const start = readStartChoice(meta[StartChoiceKey]);
+
+	if (start !== null) {
+		showStartChoice(start);
+		return;
+	}
+
+	if (settings !== null) {
+		page.title.textContent = "TylerWarner Inventor MCP · Settings";
+		showStatus("The call ran. Fix the settings to stop this notice.");
+		return;
+	}
+
+	// A call that asked nothing (ex. a start that the setting decided, or a tool that Always Allow lets run).
+	showStatus(formatMessage(firstText(result)) || "The call ran with no question.");
 };
 
 app.onhostcontextchanged = (context) => applyHostContext(context);

@@ -6,13 +6,43 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [4.0.3] - 2026-12-21
+## [4.2.0] - 2026-12-21
 
 ### Changed
 - `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release, and gives no results on a PC with no Inventor. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Removed
-- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. The build property `BundleInventorApiDocumentation` of 4.1.0 is gone. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+## [4.1.0] - 2026-12-21
+
+### Added
+- `inventor_start` has `hidden`, which starts a separate Inventor with no window and no Vault sign-in prompt, for this session only. It does not touch an Inventor that you have open. It closes when the server ends, or shows its window if a document has unsaved changes. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- `inventor_window` shows the Inventor of the session, or hides one that was started with `hidden`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- The setting `startMode` (`ask`, `visible` or `hidden`) decides how `inventor_start` starts Inventor when the request does not say. The default `ask` asks you only when a new Inventor must start: a question in Claude Code, or a panel in Claude Desktop chat, with **Remember my choice**. When nobody answers (ex. `claude -p`), Inventor starts hidden. `INVENTORMCP_START_MODE` sets the mode for one client entry, ex. one project. See "Start Inventor hidden or visible" in `Docs/Tools.md`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- `inventor_api_lookup` reads Autodesk's API documentation from the folder of each installed Inventor when the server has no copy of it. Build the server with `-p:BundleInventorApiDocumentation=false` to leave the copy out, ex. for an installer. `Docs/Tasks/Install-Without-Sdk.md` plans that installer. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
+### Changed
+- `inventor_start` starts Inventor as a normal child process, and no longer assigns Explorer as its parent, which security software can report. Inventor stays open when the client closes normally. When the client crashes or is ended by force, Inventor can end too, and unsaved changes are lost. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
+### Fixed
+- `inventor_dialogs` and the blocked-call check find a dialog of an Inventor that has no window. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- A Claude Desktop panel under a write tool that Always Allow lets run no longer shows "Settings" and "No settings problems". It shows the message of the result. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
+## [4.0.3] - 2026-12-21
+
+### Changed
+- The Visual Studio Code notes in `Docs/Connecting-Clients.md` say how the tools picker shows the server: the TW icon, the title and the key. They also say why a client without MCP Apps lists fewer tools. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- The message that the panel sends to the chat after your answer starts with the answer and the tool, and says what happened on the next line (ex. "Denied: inventor_update (Rebuild a document)."). After Always Allow, it says if Always Allow was saved. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- After Deny, the panel shows one line and no JSON. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- A long argument or result in the panel shows 5 lines, not 10, before you scroll or click Show all. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- A tool call that waits behind another call tells the client why, as MCP progress (ex. "Waiting behind run.csharp, which has run for 12 s."), after 2 s and then each 5 s. This needs a client that asks for progress (ex. Claude Code). ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+
+### Fixed
+- When the server refuses a Deny (ex. in an old panel, for a call that already ran), the message to the chat no longer says that nothing changed. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+
+### Removed
+- `Docs/Tasks/Tool-Settings-Plan.md`, because the tool settings are in the server since 3.0.0, and `Docs/Tasks/Skills-Over-Mcp-Plan.md`, which moved to another repository. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 
 ## [4.0.2] - 2026-12-21
 

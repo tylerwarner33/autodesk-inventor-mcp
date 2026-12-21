@@ -14,7 +14,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	key by key. The policy is a lock: the stricter value wins.
 /// 	The server reads them at start. Only <c>alwaysAllowTools</c> is read again before each write call, because the
 /// 	"Always allow" answer of the user writes it (see <see cref="AlwaysAllowList"/>). No tool that the model can call
-/// 	writes the file.
+/// 	writes the file. <c>startMode</c> is also read again before each start, because "Remember my choice" writes it (see
+/// 	<see cref="Services.StartMode"/>).
 /// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
 /// </remarks>
 /// <param name="ReadOnlyTools">
@@ -64,6 +65,16 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// 	tool.
 	/// </summary>
 	public const string AlwaysAllowUnsavedChangesKey = "alwaysAllowUnsavedChanges";
+
+	/// <summary>
+	/// 	The key that tells <c>inventor_start</c> how to start Inventor when the call does not say (see <see cref="StartMode"/>).
+	/// </summary>
+	public const string StartModeKey = "startMode";
+
+	/// <summary>
+	/// 	The variable that replaces <see cref="StartModeKey"/> for one client entry (ex. a project).
+	/// </summary>
+	public const string StartModeVariable = "INVENTORMCP_START_MODE";
 
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.ToolSettings.json";
 
@@ -152,6 +163,21 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	public bool DefaultAlwaysAllowUnsavedChanges { get; init; }
 
 	/// <summary>
+	/// 	The value of <see cref="StartModeKey"/> from the files and the variable, as the server read it at start.
+	/// </summary>
+	public string StartMode { get; init; } = Services.StartMode.Ask;
+
+	/// <summary>
+	/// 	The value of <see cref="StartModeKey"/> in the embedded file, which applies when the user's file has no such key.
+	/// </summary>
+	public string DefaultStartMode { get; init; } = Services.StartMode.Ask;
+
+	/// <summary>
+	/// 	The value of <see cref="StartModeVariable"/>, or null when it is not set or not correct. It wins over the files.
+	/// </summary>
+	public string? VariableStartMode { get; init; }
+
+	/// <summary>
 	/// 	True when <see cref="AlwaysAllowKey"/> applies, and the user can answer "Always allow".
 	/// </summary>
 	/// <remarks>
@@ -225,6 +251,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 
 		IReadOnlyList<string> defaultAlwaysAllow = values.AlwaysAllow;
 		bool defaultAlwaysAllowUnsavedChanges = values.AlwaysAllowUnsavedChanges;
+		string defaultStartMode = values.StartMode;
 
 		if (localReadError is not null)
 			problems.Add($"{LocalFileDisplayPath} could not be read: {WithoutUserPath(localReadError)}");
@@ -255,6 +282,9 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			DefaultAlwaysAllowTools = defaultAlwaysAllow,
 			AlwaysAllowUnsavedChanges = values.AlwaysAllowUnsavedChanges,
 			DefaultAlwaysAllowUnsavedChanges = defaultAlwaysAllowUnsavedChanges,
+			StartMode = values.StartMode,
+			DefaultStartMode = defaultStartMode,
+			VariableStartMode = values.VariableStartMode,
 			CanAlwaysAllow = confirm && problems.Count == 0 && confirmVariableSet is false && policy.LocksConfirm is false,
 			LocalFileProblem = localFileProblem,
 			PolicyProblem = policyProblem
@@ -347,6 +377,42 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	}
 
 	/// <summary>
+	/// 	Reads the value of <see cref="StartModeKey"/> from the text of a settings file.
+	/// </summary>
+	/// <param name="text">
+	/// 	The text of the file.
+	/// </param>
+	/// <param name="mode">
+	/// 	The value (see <see cref="StartMode"/>), or null when the file has no such key.
+	/// </param>
+	/// <returns>
+	/// 	False when the file or the value is not correct.
+	/// </returns>
+	internal static bool TryReadStartMode(string text, out string? mode)
+	{
+		mode = null;
+
+		try
+		{
+			using JsonDocument document = JsonDocument.Parse(text, _jsonOptions);
+
+			if (document.RootElement.ValueKind is not JsonValueKind.Object)
+				return false;
+
+			if (document.RootElement.TryGetProperty(StartModeKey, out JsonElement value) is false)
+				return true;
+
+			mode = value.ValueKind is JsonValueKind.String ? Services.StartMode.Parse(value.GetString()) : null;
+
+			return mode is not null;
+		}
+		catch (JsonException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
 	/// 	Reads a list of tool names, and finds what is wrong with it.
 	/// </summary>
 	private static List<string> ToolList(JsonElement value, out string? problem)
@@ -404,6 +470,21 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		{
 			if (string.IsNullOrWhiteSpace(variable(name)) is false)
 				problems.Add($"{name} was removed in version 3.0.0 and has no effect now. Use {replacement}, and remove {name} from the client entry.");
+		}
+
+		string? startMode = variable(StartModeVariable)?.Trim();
+
+		if (string.IsNullOrEmpty(startMode) is false)
+		{
+			if (Services.StartMode.Parse(startMode) is { } mode)
+			{
+				values.StartMode = mode;
+				values.VariableStartMode = mode;
+			}
+			else
+			{
+				problems.Add($"{StartModeVariable} is '{startMode}'. The values are {Services.StartMode.Values}.");
+			}
 		}
 
 		string? confirm = variable(ConfirmVariable)?.Trim();
@@ -490,8 +571,14 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			case AlwaysAllowUnsavedChangesKey:
 				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{AlwaysAllowUnsavedChangesKey}\". The values are true and false, with no quotation marks.");
 				break;
+			case StartModeKey when entry.Value.ValueKind is JsonValueKind.String && Services.StartMode.Parse(entry.Value.GetString()) is { } mode:
+				values.StartMode = mode;
+				break;
+			case StartModeKey:
+				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{StartModeKey}\". The values are {Services.StartMode.Values}.");
+				break;
 			default:
-				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\", \"{AlwaysAllowKey}\" and \"{AlwaysAllowUnsavedChangesKey}\".");
+				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\", \"{AlwaysAllowKey}\", \"{AlwaysAllowUnsavedChangesKey}\" and \"{StartModeKey}\".");
 				break;
 		}
 	}
@@ -535,5 +622,9 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		public IReadOnlyList<string> AlwaysAllow { get; set; } = [];
 
 		public bool AlwaysAllowUnsavedChanges { get; set; }
+
+		public string StartMode { get; set; } = Services.StartMode.Ask;
+
+		public string? VariableStartMode { get; set; }
 	}
 }

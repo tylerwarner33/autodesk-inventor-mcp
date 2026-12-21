@@ -33,9 +33,20 @@ bridge items, then the dialog items, then the checks of the other plans.
 - [ ] `inventor_start`: a native 2026-07-28 MRTR client.
 	- **Do:** the same call from a client that sends the base protocol 2026-07-28 (ex. MCP Inspector).
 	- **Expect:** an input request, then a start after the answer.
-- [ ] `inventor_start`: close Claude Code while Inventor runs, and check that Inventor keeps running.
+- [ ] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor. A test client
+	passed on 2025, 2026 and 2027 (see `Docs/Research/Architecture-Evidence.md`). Claude Code itself, and a normal Inventor with a client
+	that is ended by force, are open.
 	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
-	- **Expect:** Inventor still runs, and its parent process is Explorer.
+	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
+		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
+- [ ] `inventor_start` with `startMode` `ask`, in each client. The unit tests, a fake panel host, and a client with the
+	handshake of Claude Desktop against Inventor 2027 passed (see `Docs/Research/Hidden-Inventor.md`). No real client is
+	checked yet.
+	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code, in `claude -p`, and in Claude Desktop chat.
+		In Claude Code, also press Esc on the question. In Desktop, tick Remember my choice, then start again.
+	- **Expect:** Claude Code shows the window question, and Decline starts nothing. Record what Esc sends: `cancel`
+		starts hidden. `claude -p` starts hidden with no question. Desktop shows the start panel, sends "Chose ...", and
+		the model calls `inventor_start` again with `hidden`. After Remember, the next start asks nothing.
 - [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
 	`start-failed`.
 	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed
@@ -114,6 +125,11 @@ bridge items, then the dialog items, then the checks of the other plans.
 - [ ] `dev.watch`: a restart while a tool call runs.
 - [ ] Copilot in Visual Studio Code reads `AGENTS.md`.
 - [ ] `inventor_auto_balloon`: the open items in `Docs/Research/Auto-Balloon.md`.
+- [ ] Progress in clients (`Docs/Research/Progress-In-Clients.md`).
+	- **Do:** in Claude Code, Visual Studio Code and Claude Desktop, start two parallel calls, the first one a snippet
+		that takes 15 s.
+	- **Expect:** the client shows "Waiting behind run.csharp" on the second call. Record what each client shows, and
+		whether Visual Studio Code and Claude Desktop send a progress token.
 - [ ] The tool hints in clients. No Inventor is necessary.
 	- **Do:** in Claude Code and in Visual Studio Code, call a read tool and a write tool with the default
 		permission mode.

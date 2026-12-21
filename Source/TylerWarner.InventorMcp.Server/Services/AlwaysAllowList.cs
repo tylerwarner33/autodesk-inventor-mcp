@@ -229,6 +229,32 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings, 
 	}
 
 	/// <summary>
+	/// 	Sets <see cref="SafetySettings.StartModeKey"/> in the user's file, for "Remember my choice". Makes the file when it
+	/// 	does not exist.
+	/// </summary>
+	/// <remarks>
+	/// 	The mode is a preference, not a permission, so the settings that turn "Always allow" off do not stop it. Only the
+	/// 	answer of the user calls it: the question of <c>inventor_start</c>, and the panel through
+	/// 	<c>inventor_choose_start</c>, which the model cannot call.
+	/// </remarks>
+	/// <param name="mode">
+	/// 	<see cref="StartMode.Visible"/> or <see cref="StartMode.Hidden"/>.
+	/// </param>
+	/// <returns>
+	/// 	Null when the file holds the mode now, or why the server did not change the file.
+	/// </returns>
+	public string? SaveStartMode(string mode)
+	{
+		if (mode is not (StartMode.Visible or StartMode.Hidden))
+			return $"\"{mode}\" is not a mode to remember. Nothing was saved.";
+
+		return WriteKey(SafetySettings.StartModeKey, text =>
+			text is null ? (true, $"\"{mode}\"")
+			: SafetySettings.TryReadStartMode(text, out string? current) is false ? (false, null)
+			: (true, current == mode ? null : $"\"{mode}\""));
+	}
+
+	/// <summary>
 	/// 	Writes one key of the user's file, and keeps the comments and the other keys.
 	/// </summary>
 	/// <param name="key">
@@ -333,6 +359,7 @@ internal sealed class AlwaysAllowList(string filePath, SafetySettings settings, 
 			updated =
 				"// Your own TylerWarner Inventor MCP settings. Each key replaces the same key of the shared default.\n" +
 				$"// The \"Always allow\" answers write \"{SafetySettings.AlwaysAllowKey}\" and \"{SafetySettings.AlwaysAllowUnsavedChangesKey}\". Remove a name, or set false, to be asked again.\n" +
+				$"// \"Remember my choice\" writes \"{SafetySettings.StartModeKey}\". Set it to \"{StartMode.Ask}\" to be asked again.\n" +
 				$"{{\n\t\"{key}\": {value}\n}}\n";
 		}
 

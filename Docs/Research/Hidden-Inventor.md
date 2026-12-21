@@ -1,0 +1,66 @@
+# Hidden Inventor
+
+What an Inventor with no window does, measured live on 2026-12-19 with Inventor 2025.4, 2026.4 and 2027.2. The
+decision is in `Docs/Architecture.md`, "A hidden Inventor is a separate process of one session".
+
+## The start switch
+
+| Start | Result |
+| --- | --- |
+| A hidden window request in the startup info (`SW_HIDE`) | Inventor ignores it. The main window and the Vault sign-in open. |
+| `/Automation` | No window and no Vault sign-in. The add-ins load, the bridge answers, and the process stays with no COM client. |
+| `/Automation -Embedding` | The same. |
+
+## Windows slows a hidden Inventor
+
+The server no longer assigns Explorer as the parent. The rows with Explorer, and the times of `inventor_start`, are from
+before that change. As a child process, with power throttling off, `inventor_start` with `hidden` returned after 8 s
+on 2025, 9 s on 2026 and 23 to 24 s on 2027 (2 starts on each release).
+
+With Explorer as its parent and no window, Windows runs the process at a low power level. The time from the start to
+the bridge pipe, for Inventor 2025:
+
+| Start | Result |
+| --- | --- |
+| Hidden, Explorer as parent | No pipe in 20 to 25 s, in 3 of 3 starts. Through `inventor_start`, one opened its pipe after 117 s, and one had none when the wait of 45 s ended. |
+| Hidden, Explorer as parent, power throttling off | 7.8 to 8.2 s, in 4 of 4 starts |
+| Hidden, a console program as parent | 5.8 s |
+| Normal window, Explorer as parent | 8.4 s |
+
+So a hidden start is not faster than a normal one. `inventor_start` with `hidden` returned after 10 to 16 s on 2025,
+after 15 to 21 s on 2026 (15 s for one normal start), and after 26 to 36 s on 2027.
+
+## COM gives the hidden process away
+
+With only an `/Automation` process of 2025 running, a program that created `Inventor.Application` got that process. It
+could then quit it. After `CoSuspendClassObjects` in the hidden process, COM started its own Inventor instead.
+
+## Dialogs, show, hide and close
+
+| Action | Result |
+| --- | --- |
+| A message box with the hidden main window as owner | It opens on the screen, and the main window is disabled. |
+| A WinForms dialog (ex. an iLogic rule error) | It opens on the screen, and the main window stays enabled. |
+| `Application.Visible = true` | The window is painted the same as that of a normal start. |
+| `Application.Visible = false` after that | The main window hides. Two or three small helper windows of Inventor (ex. 150 x 5 pixels) stay. |
+| The close button, or `WM_CLOSE` | The window hides, and the process stays. |
+| `Application.Quit()` from a snippet | The process exits. |
+| A tree kill of the server process, with Explorer as the assigned parent | The hidden Inventor stays. |
+| The end of the server, right after a start of 2027 | The quit took 8 s, because Inventor still finished its start. |
+
+## The start question with the handshake of Claude Desktop
+
+2026-12-21, Inventor 2027.2, the server 4.1.0 from the local feed through `dotnet tool exec`. A stdio client sent what
+Claude Desktop chat sends: protocol 2025-11-25, `roots`, the MCP Apps extension, and no elicitation. The client made the
+calls of the panel itself, so the panel in Desktop and the message to the chat are not part of this check.
+
+| Step | Result |
+| --- | --- |
+| `tools/list` | `inventor_start` names the panel with the visibility `model`. `hidden` has the type `boolean` or `null`. `inventor_choose_start` is in the list. |
+| `inventor_start` with `version` 2027 and no `hidden`, with `startMode` not set (`ask`) | `waiting-for-user` with the token in `_meta`. No Inventor started. |
+| `inventor_choose_start` with `hidden` and `remember` | The user's file got `"startMode": "hidden"` after the last key. Its comments and other keys stayed. |
+| The same token again | `token-not-valid` |
+| `inventor_start` with `hidden` true | The process had `/Automation` on its command line and no main window. |
+| `inventor_start` with no `hidden` while it ran | `already-running`, with no question |
+| `inventor_window` true, then false | The main window showed, then hid again |
+| `inventor_stop` | The process closed, and no Inventor process stayed |

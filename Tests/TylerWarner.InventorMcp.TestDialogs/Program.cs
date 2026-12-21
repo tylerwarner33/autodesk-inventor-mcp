@@ -33,7 +33,7 @@ internal static class Program
 	{
 		if (args.Length == 0)
 		{
-			Console.Error.WriteLine("Give a mode: none, ok, yesno, okcancel, ilogic-like, wpf, unknown-ok, advisor, advisor-folder, password, no-owner, no-owner-thread or hang.");
+			Console.Error.WriteLine("Give a mode: none, ok, yesno, okcancel, ilogic-like, wpf, unknown-ok, advisor, advisor-folder, password, no-owner, no-owner-thread, hidden-main or hang.");
 			return 2;
 		}
 
@@ -57,6 +57,10 @@ internal static class Program
 				Ready(main.Handle, IntPtr.Zero);
 				return;
 			}
+
+			// The same as an Inventor that runs hidden. WinForms then does not disable the main window.
+			if (mode == "hidden-main")
+				main.Hide();
 
 			// The watch timer runs inside the modal loop of the dialog, because every modal loop pumps messages.
 			WinForms.Timer watch = new() { Interval = 50 };
@@ -122,6 +126,7 @@ internal static class Program
 				break;
 
 			case "unknown-ok":
+			case "hidden-main":
 				using (WinForms.Form dialog = CreateSimpleDialog("Custom Tool Message", "Something happened."))
 					_ = dialog.ShowDialog(owner);
 				break;

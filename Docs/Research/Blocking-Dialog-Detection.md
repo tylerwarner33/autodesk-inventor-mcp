@@ -213,7 +213,7 @@ Do not close a dialog that asks a question (ex. Save changes?) without asking th
 
 | Need | Source | Note |
 | --- | --- | --- |
-| Find windows, block state, visibility | Win32 `user32.dll` with `LibraryImport`: `EnumWindows`, `GetWindowThreadProcessId`, `IsWindowVisible`, `IsWindowEnabled`, `GetWindowText`, `GetClassName`, `GetWindow` | The server already uses Win32 in `DetachedProcess.cs`. |
+| Find windows, block state, visibility | Win32 `user32.dll` with `LibraryImport`: `EnumWindows`, `GetWindowThreadProcessId`, `IsWindowVisible`, `IsWindowEnabled`, `GetWindowText`, `GetClassName`, `GetWindow` | The server already uses Win32 in `AutomationProcess.cs`. |
 | Read text, find and click buttons, WPF dialogs | The UI Automation COM API, through the NuGet package `Interop.UIAutomationClient` | See "UI Automation without the Desktop Runtime" below. The target framework stays `net10.0`. |
 
 ### Target framework test
