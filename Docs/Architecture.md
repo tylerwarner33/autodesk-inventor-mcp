@@ -399,9 +399,25 @@ Not selected: a mark in the pipe name, which changes the protocol.
 
 ### A hidden Inventor is a separate process of one session
 
-`inventor_start` with `hidden` starts `Inventor.exe /Automation`, which has no window and no Vault sign-in. It is an
-option and not the default, because the user often wants to see the model. The measurements are in
-`Docs/Research/Hidden-Inventor.md`.
+`inventor_start` with `hidden` starts `Inventor.exe /Automation`, which has no window and no Vault sign-in. The
+measurements are in `Docs/Research/Hidden-Inventor.md`.
+
+The user decides, not the server: both modes are right for different work, so neither is a fixed default.
+`hidden` from the model wins, because it carries what the user said. Else the setting `startMode` decides, with the
+layers of the other tool settings, so a project can set its own mode with `INVENTORMCP_START_MODE`. Its default is
+`ask`, and the question comes only when a new process must start.
+
+- The question uses `ElicitAsync`, the path of the write confirmation, which Claude Code shows. The release choice
+	uses a Multi Round-Trip Request, which no client is seen to show yet.
+- No answer (`cancel`, ex. `claude -p`) starts hidden, because nobody watches the screen. A decline starts nothing.
+	For a write confirmation, no answer stays a refusal: a start is easy to undo, a write is not.
+- The Claude Desktop panel only records the choice and sends it to the chat. Desktop sends panel calls to a second
+	server process, and `StartedInventors`, the cleanup and `inventor_window` belong to the process that starts
+	Inventor. So the model calls `inventor_start` again with `hidden`, in its own process.
+- The question has a token of the kind `start-mode` in `PendingConfirmations`. `inventor_confirm` refuses that kind,
+	so a start question can never run a call.
+- "Remember my choice" writes `startMode` with the writer of "Always allow", which keeps the comments of the user's
+	file. The mode is read again before each start, so the saved choice applies at once.
 
 - It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
 	the same server uses the first process again.

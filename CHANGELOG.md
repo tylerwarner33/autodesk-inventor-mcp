@@ -11,6 +11,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Added
 - `inventor_start` has `hidden`, which starts a separate Inventor with no window and no Vault sign-in prompt, for this session only. It does not touch an Inventor that you have open. It closes when the server ends, or shows its window if a document has unsaved changes. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - `inventor_window` shows the Inventor of the session, or hides one that was started with `hidden`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- The setting `startMode` (`ask`, `visible` or `hidden`) decides how `inventor_start` starts Inventor when the request does not say. The default `ask` asks you only when a new Inventor must start: a question in Claude Code, or a panel in Claude Desktop chat, with **Remember my choice**. When nobody answers (ex. `claude -p`), Inventor starts hidden. `INVENTORMCP_START_MODE` sets the mode for one client entry, ex. one project. See "Start Inventor hidden or visible" in `Docs/Tools.md`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - `inventor_api_lookup` reads Autodesk's API documentation from the folder of each installed Inventor when the server has no copy of it. Build the server with `-p:BundleInventorApiDocumentation=false` to leave the copy out, ex. for an installer. `Docs/Tasks/Install-Without-Sdk.md` plans that installer. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 
 ### Changed
@@ -18,6 +19,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Fixed
 - `inventor_dialogs` and the blocked-call check find a dialog of an Inventor that has no window. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- A Claude Desktop panel under a write tool that Always Allow lets run no longer shows "Settings" and "No settings problems". It shows the message of the result. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 
 ## [4.0.3] - 2026-12-21
 

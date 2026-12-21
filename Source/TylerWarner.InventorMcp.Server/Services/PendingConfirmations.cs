@@ -48,6 +48,12 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </summary>
 	public const string UnsavedChangesKind = "unsaved-changes";
 
+	/// <summary>
+	/// 	The kind of a question about how <c>inventor_start</c> starts Inventor. It runs no call: <c>inventor_confirm</c>
+	/// 	refuses it, and only <c>inventor_choose_start</c> takes it.
+	/// </summary>
+	public const string StartModeKind = "start-mode";
+
 	private const string Extension = ".json";
 
 	private const string GrantExtension = ".grant";
@@ -83,7 +89,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// 	The Inventor process that the session of the model chose, or null.
 	/// </param>
 	/// <param name="kind">
-	/// 	<see cref="WriteKind"/> or <see cref="UnsavedChangesKind"/>.
+	/// 	<see cref="WriteKind"/>, <see cref="UnsavedChangesKind"/> or <see cref="StartModeKind"/>.
 	/// </param>
 	/// <returns>
 	/// 	The token, which goes only to the panel, and the digest of the call, which the panel sends back.

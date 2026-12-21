@@ -2,7 +2,7 @@
 // can do", describes each layer.
 //
 // A file with the same name in %LOCALAPPDATA%\TylerWarner\InventorMcp\ replaces single keys for one person. The variables
-// INVENTORMCP_TOOLS and INVENTORMCP_CONFIRM_WRITE_TOOLS replace both files. A policy registry key can only make the
+// INVENTORMCP_TOOLS, INVENTORMCP_CONFIRM_WRITE_TOOLS and INVENTORMCP_START_MODE replace both files. A policy registry key can only make the
 // result stricter.
 {
 	// "all" or "read-only". "read-only" offers only the tools that change no document.
@@ -21,5 +21,11 @@
 	// A call that would change a document with unsaved changes that you made in Inventor (not a tool call) asks you
 	// first, for each tool. "Always allow" in that question sets this key to true in your own file, for each tool. The
 	// same settings that turn "alwaysAllowTools" off turn it off.
-	"alwaysAllowUnsavedChanges": false
+	"alwaysAllowUnsavedChanges": false,
+
+	// How inventor_start starts Inventor when the request does not say: "visible" (a window that you and the model
+	// share), "hidden" (a separate Inventor with no window, for the model only), or "ask". "ask" asks you when Inventor
+	// must start. When nobody answers (ex. claude -p), Inventor starts hidden. "Remember my choice" in that question
+	// sets this key in your own file. The variable INVENTORMCP_START_MODE replaces it for one client entry, ex. a project.
+	"startMode": "ask"
 }

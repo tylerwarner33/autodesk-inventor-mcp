@@ -39,6 +39,13 @@ bridge items, then the dialog items, then the checks of the other plans.
 	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
 	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
 		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
+- [ ] `inventor_start` with `startMode` `ask`, in each client. The unit tests and a fake panel host passed. No real
+	client is checked yet.
+	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code, in `claude -p`, and in Claude Desktop chat.
+		In Claude Code, also press Esc on the question. In Desktop, tick Remember my choice, then start again.
+	- **Expect:** Claude Code shows the window question, and Decline starts nothing. Record what Esc sends: `cancel`
+		starts hidden. `claude -p` starts hidden with no question. Desktop shows the start panel, sends "Chose ...", and
+		the model calls `inventor_start` again with `hidden`. After Remember, the next start asks nothing.
 - [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
 	`start-failed`.
 	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed

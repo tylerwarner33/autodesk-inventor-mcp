@@ -33,6 +33,20 @@
 		</div>
 		<div id="result" hidden></div>
 	</div>
+	<div id="start" hidden>
+		<div class="question">Inventor is not running. How should it start?</div>
+		<ul class="options">
+			<li><strong>Show it:</strong> Inventor opens with its window, and you and Claude work in it together.</li>
+			<li><strong>Hidden:</strong> Claude works in a separate Inventor with no window, so you can keep working. Claude can show its window later. It closes when the chat session ends, unless a document has unsaved changes.</li>
+		</ul>
+		<label class="remember" id="remember-label"><input type="checkbox" id="remember"> Remember my choice</label>
+		<div class="actions">
+			<button id="start-cancel" type="button" aria-keyshortcuts="Escape" title="Do not start (Esc)" disabled>Don't Start <kbd>Esc</kbd></button>
+			<span class="spacer"></span>
+			<button id="start-hidden" type="button" disabled>Hidden</button>
+			<button id="start-visible" class="primary" type="button" disabled>Show It</button>
+		</div>
+	</div>
 	<div id="status">Connecting to the host...</div>
 	<script type="module" src="./panel.ts"></script>
 </body>
