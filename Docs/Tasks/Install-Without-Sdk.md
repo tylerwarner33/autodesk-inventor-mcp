@@ -192,7 +192,7 @@ The order in `release.yml`:
 5. Check the signatures, then make the draft release.
 
 Configure SignPath to match: the repository URL in the project, the allowed branches or tags in the release signing
-policy, GitHub-hosted runners only, and no reruns (its `github-build-policies`). See question 2 below.
+policy, GitHub-hosted runners only, and no reruns (its `github-build-policies`). See question 2 in "What SignPath needs".
 
 **SignPath SLSA attestations (optional, a third proof).** SignPath can also make an SLSA provenance and a
 verification summary (VSA) from the origin data that it checked, and sign them.
@@ -204,7 +204,7 @@ verification summary (VSA) from the origin data that it checked, and sign them.
 	`<include-in-provenance />`. So submit a ZIP that holds the MSI. Do not send the MSI alone.
 - A user verifies them with `slsa-verifier verify-vsa` and the SignPath SLSA public key. That is more work than
 	`gh attestation verify`.
-- The pages do not say if the SignPath Foundation plan includes them. **Ask SignPath** (a third question).
+- The pages do not say if the SignPath Foundation plan includes them. **Ask SignPath** (question 3 in "What SignPath needs").
 
 Decision: keep the GitHub attestation in all cases, because it is free, goes to a public log, and anyone can verify it
 with `gh`. Add the SignPath provenance and VSA files to the release only if the plan includes them. They add a check
