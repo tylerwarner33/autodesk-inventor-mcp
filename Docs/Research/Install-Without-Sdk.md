@@ -37,6 +37,8 @@ Checked on 2026-12-21, on the same developer PC, with Inventor 2025, 2026 and 20
 	with no XML. With `DOTNET_ROOT` set to an empty folder, `inventor_api_lookup` answered for each release, and its log
 	named the file in `Bin\Public Assemblies` of each release. `DWGUnderlays` was found for 2025 and 2027 and not for
 	2026, the same as the installed files.
+- After the bundled copy was removed from the server (the flag no longer exists), a framework-dependent Release build
+	gave the same results for the same 6 lookups.
 - The PC has developer tools, so a clean VM must confirm that a normal Inventor install has the file.
 
 ## The earlier installer prototype

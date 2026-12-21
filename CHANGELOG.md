@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [4.0.3] - 2026-12-21
+
+### Changed
+- `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release, and gives no results on a PC with no Inventor.
+
+### Removed
+- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file.
+
 ## [4.0.2] - 2026-12-21
 
 ### Changed

@@ -178,7 +178,8 @@ which runs the highest version from its own cache folder, the same pattern as `n
 	not `VersionSuffix`, because `Directory.Build.props` sets `Version`.
 - Incremental through a stamp file, not `GeneratePackageOnBuild`, which packs on each build.
 - The newest five versions stay in the feed and the cache. A cache folder is renamed (to `_deleting-...`, which does
-	not parse as a version) before it is deleted, because a running server reads its `InventorApi` XML on demand.
+	not parse as a version) before it is deleted, because Windows refuses to delete a file that a running server loaded,
+	and a delete file by file would leave a broken version.
 	Windows refuses the rename while a server runs from the folder, so that folder waits for a later build.
 - `dotnet`, not `dnx`, because `dnx` is a `.cmd` file, and some clients start one only through `cmd /c`.
 - `--yes` because the client owns stdin, and `DOTNET_NOLOGO=1` because the first run banner on stdout corrupts the
@@ -187,7 +188,6 @@ which runs the highest version from its own cache folder, the same pattern as `n
 	because the id is not reserved on nuget.org.
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
-- The `InventorApi` XML is `Pack="false"`, or it goes into the package three times.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
@@ -413,7 +413,8 @@ and a canceled read would leave the stream out of step.
 
 `Autodesk.Inventor.Interop.dll` and its documentation come from the NuGet package
 [`TylerWarner.Inventor.Api.Interop`](https://www.nuget.org/packages/TylerWarner.Inventor.Api.Interop), so the
-repository builds with no Inventor installed. `InventorInteropPackageVersion` in `Directory.Build.props` selects it.
+repository builds and tests with no Inventor installed. Neither file ships: at run time, the add-in and the server use
+the files of the installed Inventor. `InventorInteropPackageVersion` in `Directory.Build.props` selects it.
 
 - **Always the first build of the release (`<year>.0.0`).** The add-in binds to the interop that Inventor loaded, and
 	.NET refuses a loaded assembly with a lower version than the compiled one. The build also fails if the code uses a
@@ -421,17 +422,16 @@ repository builds with no Inventor installed. `InventorInteropPackageVersion` in
 - **Compile time only.** The package holds only a `ref/` assembly, and `AddInLoadContext` defers the interop to
 	Inventor's copy. The types are not embedded, because embedded types cannot carry the event interfaces of the
 	activity feed.
-- **The server gets the documentation through `PackageDownload`**, one package for each release, copied to
-	`InventorApi\<year>.xml`.
-- **The documentation is the latest update.** An update adds members, and a snippet compiles against the running
-	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `TylerWarner.InventorMcp.Server.csproj`
-	names the packages. Raise a version by hand when a newer update is published. The build fails when a supported
-	release has no package. On an earlier update, a missing member fails to compile with a HINT of near members.
-- **Without the copy, the server reads the file that Inventor installed.** Inventor puts
-	`Autodesk.Inventor.Interop.xml` in `Bin\Public Assemblies` and `Bin` of each release.
-	`-p:BundleInventorApiDocumentation=false` leaves the copy out, so an installer ships no Autodesk file. The installed
-	files of 2025.5, 2026.4 and 2027.2 are the same bytes as the packages (see `Docs/Research/Install-Without-Sdk.md`).
-	The copy beside the server comes first when both exist.
+- **The server reads the documentation that Inventor installed.** Inventor puts `Autodesk.Inventor.Interop.xml` in
+	`Bin\Public Assemblies` and `Bin` of each release, and the registry gives the install folder. The server ships no
+	copy, so no package or installer of the server holds an Autodesk file. `inventor_api_lookup` covers only the
+	installed releases, and gives nothing on a PC with no Inventor. The installed file is the documentation of the
+	installed update, so a snippet and the lookup agree.
+- **The tests get the documentation through `PackageDownload`**, one package for each release, copied to
+	`InventorApi\<year>.xml` beside the tests, because CI has no Inventor. `InventorApiDocumentationVersions` in
+	`TylerWarner.InventorMcp.Server.Tests.csproj` names the packages of the latest updates. Raise a version by hand when
+	a newer update is published. The build fails when a supported release has no package. The installed files of
+	2025.5, 2026.4 and 2027.2 are the same bytes as these packages (see `Docs/Research/Install-Without-Sdk.md`).
 
 `inventor_api_lookup` uses the file of the connected release, because the 2027 file names members that 2025 does not
 have.

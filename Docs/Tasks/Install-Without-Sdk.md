@@ -2,9 +2,9 @@
 
 Created: 2026-12-20. Updated: 2026-12-21.
 
-Status: **task, research continues.** This is a feature that we want, but it is not ready to implement. PR #70 (4.1.0,
-hidden Inventor) does not implement it, and holds only this document. One part is done: the server can read the
-Inventor API documentation from the Inventor install (see "The Autodesk API documentation").
+Status: **task, research continues.** This is a feature that we want, but it is not ready to implement. The draft pull
+request of this document does not implement the installer. It does one preparation: the server reads the Inventor API
+documentation only from the Inventor install, and ships no copy (see "The Autodesk API documentation").
 
 ## Goal
 
@@ -71,7 +71,7 @@ The measurements are in `Docs/Research/Install-Without-Sdk.md`.
 | Data folder `%LOCALAPPDATA%\InventorMcp\` | `%LOCALAPPDATA%\TylerWarner\InventorMcp\` |
 | Registry values under the name of a company | `HKCU\Software\TylerWarner\InventorMcp` |
 | Manufacturer and signer: a company | The owner. See "Code signing". |
-| Server as a folder, because the API lookup read `InventorApi\<year>.xml` beside it | One `.exe`, with `-p:BundleInventorApiDocumentation=false` |
+| Server as a folder, because the API lookup read `InventorApi\<year>.xml` beside it | One `.exe`. The server ships no API XML. |
 | Azure DevOps pipelines with shared templates | GitHub Actions workflows (see "Build and release") |
 | The signed MSI committed to the repository | A GitHub Release asset |
 
@@ -94,12 +94,15 @@ Keep these decisions of the prototype:
 
 ## The Autodesk API documentation
 
-**Done.** The installer ships no Autodesk file. Inventor installs `Autodesk.Inventor.Interop.xml` in `Bin\Public
-Assemblies` and `Bin` of each release, and the server reads it when it has no copy beside it.
+**Done.** The server ships no Autodesk file, in the installer or in the tool package. Inventor installs
+`Autodesk.Inventor.Interop.xml` in `Bin\Public Assemblies` and `Bin` of each release, and the server reads only that
+file. The interop DLL already was compile time only: the package has only a `ref/` assembly, and the add-in uses the
+interop that Inventor loaded.
 
-- Build the server with `-p:BundleInventorApiDocumentation=false`. The default build still copies the files, so the
-	developer setup and the tool package do not change.
+- The package `TylerWarner.Inventor.Api.Interop` gives the DLL and the XML to the build and the tests only. The test
+	project copies the XML of each release, because CI has no Inventor.
 - `inventor_api_lookup` covers only the installed releases. This is sufficient, because the server needs Inventor.
+	It gives no results on a PC with no Inventor.
 - The installed files of 2025, 2026 and 2027 on the test PC are the same bytes as the packages of the latest updates.
 - Check on a clean VM that a normal Inventor install, with no developer tools, has the file.
 
@@ -160,6 +163,54 @@ What SignPath needs (from its terms, read on 2026-12-21):
 - The software must already be released in the form to sign: release one unsigned MSI first.
 - **Ask them before you apply:** the build downloads the package `TylerWarner.Inventor.Api.Interop`, which holds
 	Autodesk files but is not shipped. The tool needs Inventor, which is proprietary, to run.
+
+## The SignPath application
+
+Apply at <https://signpath.org/apply> after the first unsigned release exists, and after the README has the code
+signing policy and the privacy statement. A project with no release and few users is usually refused, because the form
+asks for its reputation.
+
+| Field | Value |
+| --- | --- |
+| Project Name | `TylerWarner Inventor MCP Server`, the README title. Do not start it with "Autodesk", a trademark of Autodesk. |
+| Repository URL, Homepage URL | `https://github.com/tylerwarner33/autodesk-inventor-mcp` |
+| Download URL | `https://github.com/tylerwarner33/autodesk-inventor-mcp/releases`. Each release page mentions SignPath, with a link to the code signing policy. |
+| Privacy Policy URL | The privacy statement in the README (ex. `...#privacy`) |
+| Wikipedia URL | Empty |
+| Tagline | An MCP server that lets AI assistants read and change a live Autodesk Inventor session. |
+| Category | AI Tools |
+| Description | See below. |
+| Reputation | Only facts: the release history in `CHANGELOG.md`, the CI on each pull request, the downloads of the releases, and links to public posts about the tool. Write a post before you apply if there is none. |
+| Maintainer Type | Individual maintainer(s) |
+| Build System | GitHub Actions |
+| Name, Email | The owner and a personal address. The project has no company sponsor. |
+| Company Name | **Empty.** The project is personal. An employer here connects the employer to the project. |
+| Primary Discovery Channel | AI / LLM tools |
+
+Description:
+
+> TylerWarner Inventor MCP Server connects AI assistants, such as Claude, to Autodesk Inventor on the user's own PC
+> through the Model Context Protocol. An Inventor add-in runs the requests on Inventor's main thread, and the server
+> gives tools to read and change models, drawings, parameters and iLogic rules, and to look up the Inventor API. It runs
+> only on the local machine and needs no cloud service.
+
+The privacy statement must say what the server sends: nothing, unless the user sets `OTEL_EXPORTER_OTLP_ENDPOINT`. Then
+it sends traces and metrics only to that endpoint (see `Docs/Architecture.md`, the telemetry section).
+
+The README sections to add (copy the exact wording from the SignPath terms, which can change):
+
+```markdown
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: the owner, and each contributor whose pull request the owner reviews.
+- Approvers: the owner. The owner approves each signing request.
+
+## Privacy
+
+The server sends no data to another system, unless the user sets OTEL_EXPORTER_OTLP_ENDPOINT. ...
+```
 
 ## Process lifetime
 
@@ -235,9 +286,10 @@ Also test one PC with endpoint security software, with the approval of its IT de
 
 Each step is one pull request, unless it says otherwise.
 
-1. **API documentation from the Inventor install.** Done on the branch of this plan, with unit tests and a check of a
-	published single-file server. Ship it with the next version.
-2. **Research (no pull request).** Make the decisions below. Ask SignPath the two questions.
+1. **API documentation from the Inventor install.** Done in the pull request of this plan, with unit tests and a
+	check of a published single-file server.
+2. **Research (no pull request).** Make the decisions below. Ask SignPath the two questions, then apply (see
+	"The SignPath application").
 3. **Job object.** Add `HiddenInventorJob` with tests that use a harmless child process, not Inventor. It also works in
 	the developer setup, so it can ship first.
 4. **Move the prototype.** Add the WiX source, the registration program, the build script and their tests, with the
