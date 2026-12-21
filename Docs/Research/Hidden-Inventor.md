@@ -47,3 +47,20 @@ could then quit it. After `CoSuspendClassObjects` in the hidden process, COM sta
 | `Application.Quit()` from a snippet | The process exits. |
 | A tree kill of the server process, with Explorer as the assigned parent | The hidden Inventor stays. |
 | The end of the server, right after a start of 2027 | The quit took 8 s, because Inventor still finished its start. |
+
+## The start question with the handshake of Claude Desktop
+
+2026-12-21, Inventor 2027.2, the server 4.1.0 from the local feed through `dotnet tool exec`. A stdio client sent what
+Claude Desktop chat sends: protocol 2025-11-25, `roots`, the MCP Apps extension, and no elicitation. The client made the
+calls of the panel itself, so the panel in Desktop and the message to the chat are not part of this check.
+
+| Step | Result |
+| --- | --- |
+| `tools/list` | `inventor_start` names the panel with the visibility `model`. `hidden` has the type `boolean` or `null`. `inventor_choose_start` is in the list. |
+| `inventor_start` with `version` 2027 and no `hidden`, with `startMode` not set (`ask`) | `waiting-for-user` with the token in `_meta`. No Inventor started. |
+| `inventor_choose_start` with `hidden` and `remember` | The user's file got `"startMode": "hidden"` after the last key. Its comments and other keys stayed. |
+| The same token again | `token-not-valid` |
+| `inventor_start` with `hidden` true | The process had `/Automation` on its command line and no main window. |
+| `inventor_start` with no `hidden` while it ran | `already-running`, with no question |
+| `inventor_window` true, then false | The main window showed, then hid again |
+| `inventor_stop` | The process closed, and no Inventor process stayed |
