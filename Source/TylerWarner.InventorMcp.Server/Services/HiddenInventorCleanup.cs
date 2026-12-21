@@ -11,12 +11,13 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// </summary>
 /// <remarks>
 /// 	A client that kills the server skips this.
-/// 	The job object of <c>dotnet tool exec</c> then ends the hidden Inventor.
+/// 	The job of <see cref="HiddenInventorJobs"/> then ends the hidden Inventor.
 /// </remarks>
 internal sealed partial class HiddenInventorCleanup(
 	BridgeClient bridge,
 	ReleaseSelection selection,
 	StartedInventors started,
+	HiddenInventorJobs jobs,
 	ILogger<HiddenInventorCleanup> logger) : IHostedService
 {
 	/// <summary>
@@ -44,6 +45,12 @@ internal sealed partial class HiddenInventorCleanup(
 		catch (Exception exception) when (exception is InventorBridgeException or IOException or OperationCanceledException)
 		{
 			LogCleanupFailed(exception);
+		}
+		finally
+		{
+			// An Inventor that the cleanup left open, could not close, or did not reach in time can hold unsaved work.
+			// Without this, its job ends it when the server exits.
+			jobs.KeepAll();
 		}
 	}
 

@@ -123,6 +123,7 @@ internal static class ToolPipeline
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
 			.AddSingleton(static _ => new StartedInventors())
+			.AddSingleton<HiddenInventorJobs>()
 			.AddHostedService<HiddenInventorCleanup>()
 			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
 

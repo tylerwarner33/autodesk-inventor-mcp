@@ -82,6 +82,7 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		InventorInstallations installations,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		SafetySettings settings,
 		RequestContext<CallToolRequestParams> context,
 		IProgress<ProgressNotificationValue> progress,
@@ -271,7 +272,12 @@ internal static partial class InventorTool
 		}
 
 		if (startHidden)
+		{
 			_ = InventorLauncher.DisablePowerThrottling(process);
+
+			// No user can see a hidden Inventor, so it ends with the server, also when the server is ended by force.
+			_ = jobs.Add(process);
+		}
 
 		// Only a process that this server started can be closed with inventor_stop.
 		started.Add(process.Id);

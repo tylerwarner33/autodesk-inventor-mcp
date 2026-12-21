@@ -40,6 +40,7 @@ internal static partial class InventorTool
 	public static async Task<object> WindowAsync(
 		BridgeClient bridge,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		[Description("True to show the window, false to hide it.")] bool visible,
 		CancellationToken cancellationToken = default) =>
 		await UnlessBlockedAsync(
@@ -58,6 +59,10 @@ internal static partial class InventorTool
 					};
 				}
 
+				// A window that the user can see holds work, so that Inventor no longer ends with the server.
+				if (visible && bridge.InventorProcessId is int shownId)
+					_ = jobs.SetEndWithServer(shownId, endWithServer: false);
+
 				JsonElement window = await RunJsonSnippetAsync(
 					bridge,
 					$$"""
@@ -65,6 +70,9 @@ internal static partial class InventorTool
 					return System.Text.Json.JsonSerializer.Serialize(new { visible = Application.Visible });
 					""",
 					cancellationToken).ConfigureAwait(false);
+
+				if (visible is false && bridge.InventorProcessId is int hiddenId)
+					_ = jobs.SetEndWithServer(hiddenId, endWithServer: true);
 
 				return (object)new { processId = bridge.InventorProcessId, window };
 			}),
