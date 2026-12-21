@@ -11,6 +11,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Added
 - `inventor_start` has `hidden`, which starts a separate Inventor with no window and no Vault sign-in prompt, for this session only. It does not touch an Inventor that you have open. It closes when the server ends, or shows its window if a document has unsaved changes. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - `inventor_window` shows the Inventor of the session, or hides one that was started with `hidden`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- `inventor_api_lookup` reads Autodesk's API documentation from the folder of each installed Inventor when the server has no copy of it. Build the server with `-p:BundleInventorApiDocumentation=false` to leave the copy out, ex. for an installer. `Docs/Tasks/Install-Without-Sdk.md` plans that installer. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 
 ### Changed
 - `inventor_start` starts Inventor as a normal child process, and no longer assigns Explorer as its parent, which security software can report. Inventor stays open when the client closes normally. When the client crashes or is ended by force, Inventor can end too, and unsaved changes are lost. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))

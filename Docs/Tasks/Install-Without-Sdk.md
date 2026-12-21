@@ -3,7 +3,7 @@
 Created: 2026-12-20. Updated: 2026-12-21.
 
 Status: **task, research continues.** This is a feature that we want, but it is not ready to implement. PR #70 (4.1.0,
-hidden Inventor) does not implement it, and holds only this document. One part is done: the server can read the
+hidden Inventor) does not implement it. It holds this document and one part that is done: the server can read the
 Inventor API documentation from the Inventor install (see "The Autodesk API documentation").
 
 ## Goal
@@ -235,8 +235,8 @@ Also test one PC with endpoint security software, with the approval of its IT de
 
 Each step is one pull request, unless it says otherwise.
 
-1. **API documentation from the Inventor install.** Done on the branch of this plan, with unit tests and a check of a
-	published single-file server. Ship it with the next version.
+1. **API documentation from the Inventor install.** Done in PR #70, with unit tests and a check of a published
+	single-file server.
 2. **Research (no pull request).** Make the decisions below. Ask SignPath the two questions.
 3. **Job object.** Add `HiddenInventorJob` with tests that use a harmless child process, not Inventor. It also works in
 	the developer setup, so it can ship first.
