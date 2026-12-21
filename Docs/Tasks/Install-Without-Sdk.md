@@ -139,7 +139,8 @@ Rules from the prototype:
 ## Code signing
 
 An unsigned, new program that starts `Inventor.exe`, opens a named pipe and runs code looks like malware to endpoint
-security. **Do not publish an unsigned installer.**
+security. **Do not publish an unsigned installer as a release.** The one exception is the pre-release of step 6,
+which SignPath needs before it accepts the project.
 
 | Option | Publisher shown | Cost | Against |
 | --- | --- | --- | --- |
@@ -153,18 +154,36 @@ security. **Do not publish an unsigned installer.**
 - Add a timestamp, so a signature stays valid after the certificate expires.
 - SmartScreen trust grows with the downloads. Tell the first users which publisher to expect.
 
-What SignPath needs (from its terms, read on 2026-12-21):
+What SignPath needs (from its terms, read on 2026-12-21; the terms page says that it is a draft, so read it again
+before you apply). The state of this repository is on the right. The notes are in
+`Docs/Research/Install-Without-Sdk.md`, "SignPath Foundation terms compared with the repository".
 
-- A code signing policy on the home page (the README), with their attribution line, the team roles (authors, reviewers,
-	approvers) and a privacy statement. "Code signing policy" must also be a link on each release page. Keep the policy in
-	`CODE_SIGNING_POLICY.md`.
-- An OSI license (MIT is), no proprietary component, a build from source on CI that they can verify, product name and
-	version metadata on each file, MFA for each team member, and an uninstaller.
-- The software must already be released in the form to sign: release one unsigned MSI first.
+| Requirement | State |
+| --- | --- |
+| An OSI license for each component, with no commercial dual license | Done: MIT |
+| No proprietary component in what is signed | See question 1 |
+| Already released in the form to sign: release one unsigned MSI first | Not done: no GitHub release exists. Step 6. |
+| The functions are described on the download page | Not done: each release page must describe the tool. Step 6. |
+| A code signing policy on the home page (the README), with the attribution line, the team roles and a privacy statement. "Code signing policy" also on each release page, as a heading or a link | Not done. Keep the policy in `CODE_SIGNING_POLICY.md`, and link it from the README. See "The SignPath application". |
+| Product name and product version metadata on each signed file, the same in each build, and enforced with the file metadata restrictions of SignPath | Not done: `Directory.Build.props` has no `<Product>`, so each assembly has its own name. Steps 4 and 8. |
+| A build from source on CI that SignPath can verify, and a manual approval for each release | Not done: `release.yml`, steps 6 and 8 |
+| An uninstaller, or uninstall instructions | Not done: the MSI, step 4 |
+| No change to the system configuration with no warning | The MSI writes only per-user files, and the registration program edits client files only when the user selects it |
+| MFA for each team member, on GitHub and on SignPath | Check it on both accounts before you apply |
+| A team member reviews each change of a person who is not a committer | The owner reviews each pull request, Dependabot pull requests included |
+| No feature that gets around a security measure of the system where it runs | See question 3 |
+
 - **Ask them before you apply:**
 	1. The build downloads the package `TylerWarner.Inventor.Api.Interop`, which holds Autodesk files but is not
 		shipped. The tool needs Inventor, which is proprietary, to run. Is that accepted?
 	2. How does a release that starts from a tag `v<version>` meet the branch rule of a signing policy?
+	3. The server can answer the iLogic Security Alert and the iLogic Security Advisor. `DialogPolicy.cs` clicks "Run
+		the rule" only when the user sets `iLogicSecurityAlert` in `DialogSettings.json` to it, and "OK" in the advisor,
+		which trusts the rule from now on, only when the user sets `iLogicSecurityAdvisor` to it. The default of each is
+		`Ask`, which leaves the dialog for the user. Also, `inventor_dialog_click` clicks a button of an Inventor
+		dialog, and `inventor_eval_csharp` runs code in Inventor, both by request of the user's AI client. Is that
+		accepted, or must the installed server remove the two settings? Describe these functions in the application.
+		Do not wait for SignPath to find them.
 
 ### Two kinds of proof
 
@@ -204,7 +223,10 @@ SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-s
 
 Apply at <https://signpath.org/apply> after the first unsigned release exists, and after the README has the code
 signing policy and the privacy statement. A project with no release and few users is usually refused, because the form
-asks for its reputation.
+asks for its reputation. The terms give no number for the reputation, and SignPath decides with no appeal.
+
+**Check the fields below against the form before you apply.** The form is made by a script on the page, and a fetch
+of the page on 2026-12-21 did not show it. The field names come from an earlier read, not from that check.
 
 | Field | Value |
 | --- | --- |
@@ -233,20 +255,36 @@ Description:
 The privacy statement must say what the server sends: nothing, unless the user sets `OTEL_EXPORTER_OTLP_ENDPOINT`. Then
 it sends traces and metrics only to that endpoint (see `Docs/Architecture.md`, the telemetry section).
 
-The README sections to add (copy the exact wording from the SignPath terms, which can change):
+- **Use the privacy sentence of the SignPath terms, word for word.** The terms accept that sentence in place of a
+	privacy policy: the program sends no information to other networked systems, unless the user or the person who
+	installs or operates it asks for it. The OpenTelemetry export fits it, because the user sets the endpoint. Then add
+	one sentence about `OTEL_EXPORTER_OTLP_ENDPOINT`.
+- The terms require a privacy policy shown during the install, and an install option to turn the function off, only
+	for data sent to a system that the user did not specify. The server sends none, so the MSI needs neither.
+- The terms also ask for the privacy policies of third-party components or services that affect the users. The
+	server uses none. Inventor and the AI client are the user's own programs, with their own policies.
+
+The README sections to add. Copy the attribution line and the privacy sentence from the SignPath terms when you add
+them, because the terms can change:
 
 ```markdown
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
 
-- Committers and reviewers: the owner, and each contributor whose pull request the owner reviews.
-- Approvers: the owner. The owner approves each signing request.
+- Authors: the owner.
+- Reviewers: the owner reviews each pull request of a contributor or of Dependabot.
+- Approvers: the owner approves each signing request.
 
 ## Privacy
 
-The server sends no data to another system, unless the user sets OTEL_EXPORTER_OTLP_ENDPOINT. ...
+<The privacy sentence of the SignPath terms.> If the user sets OTEL_EXPORTER_OTLP_ENDPOINT, the server sends traces
+and metrics only to that endpoint.
 ```
+
+The roles are the three of the terms: authors change the source with no review, reviewers review each change of a
+person who is not a committer, and approvers approve each signing request. A role can link to a GitHub permission
+group in place of names.
 
 ## Process lifetime
 
@@ -324,17 +362,26 @@ Each step is one pull request, unless it says otherwise.
 
 1. **API documentation from the Inventor install.** Done in the pull request of this plan, with unit tests and a
 	check of a published single-file server.
-2. **Research (no pull request).** Make the decisions below. Ask SignPath the two questions, then apply (see
-	"The SignPath application").
+2. **Research (no pull request).** Make the decisions below. Ask SignPath the three questions in "What SignPath
+	needs". Apply later, in step 7.
 3. **Job object.** Add `HiddenInventorJob` with tests that use a harmless child process, not Inventor. It also works in
 	the developer setup, so it can ship first.
 4. **Move the prototype.** Add the WiX source, the registration program, the build script and their tests, with the
-	changes in "Move the prototype". Add the installer build to `build.yml`.
+	changes in "Move the prototype". Add the installer build to `build.yml`. Set `<Product>` in
+	`Directory.Build.props` to `TylerWarner Inventor MCP Server`, so each of our files has the same product name and the
+	`<Version>` as its product version. Add a test that reads them from each file of the staged output.
 5. **Clean VM check of the unsigned MSI (no pull request).** Record the results in `Docs/Research/Install-Without-Sdk.md`.
-6. **Signing and release workflow.** Add `CODE_SIGNING_POLICY.md`, then `release.yml`.
-7. **Documentation.** Add the "Installed" setup to `Docs/Connecting-Clients.md`, `Docs/Setup-and-Usage-Guide.md` and the
+6. **Code signing policy and the unsigned pre-release.** Add `CODE_SIGNING_POLICY.md` and the README sections of "The
+	SignPath application". Add `release.yml` with no signing step, and publish one GitHub pre-release of the unsigned
+	MSI, marked as unsigned and for testing. SignPath accepts only software that is already released.
+7. **Apply to SignPath (no pull request).** After the answers to the three questions, apply with the values in "The
+	SignPath application".
+8. **Signing.** After SignPath accepts the project, add the signing and attestation steps to `release.yml` in the order
+	of "Two kinds of proof". In SignPath, enforce the product name and the product version with its file metadata
+	restrictions. If SignPath refuses, use the next option in "Code signing".
+9. **Documentation.** Add the "Installed" setup to `Docs/Connecting-Clients.md`, `Docs/Setup-and-Usage-Guide.md` and the
 	quick start of `README.md`. Update `Docs/Architecture.md` and `SECURITY.md`.
-8. **Full VM test of the signed MSI, then publish the first release (no pull request).** Move the decisions to
+10. **Full VM test of the signed MSI, then publish the first signed release (no pull request).** Move the decisions to
 	`Docs/Architecture.md` and delete this file.
 
 ## Open decisions for the owner

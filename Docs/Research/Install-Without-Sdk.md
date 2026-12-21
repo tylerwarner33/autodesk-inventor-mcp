@@ -110,3 +110,26 @@ Read on 2026-12-21 in the SignPath documentation (`/artifact-configuration/attes
 	only in SignPath, and no cache that can change the output.
 - A user verifies them with `slsa-verifier verify-vsa` and the SignPath SLSA public key.
 - No page says which plans include them.
+
+## SignPath Foundation terms compared with the repository
+
+Read on 2026-12-21 at <https://signpath.org/terms>. The page is headed "Code of conduct" and says that it is a draft.
+The repository state is of the branch `feat/install-without-sdk` on the same day.
+
+- The terms have conditions for each free subscription (an OSI license for each component, no proprietary component,
+	no malware, actively maintained, already released in the form to sign, functions described on the download page),
+	and more conditions when SignPath Foundation issues the certificate (own source and binaries only, no hacking tools,
+	privacy, warnings before system changes, an uninstaller, MFA, the three roles, the code signing policy, file metadata).
+- Unsigned third-party binaries can be in a signed package, such as an MSI. SignPath can later require that each file
+	in a signed package is signed. It can also require an SBOM later.
+- No hacking tools: no feature made to find or use a security weakness, or to get around a security measure of the
+	system where the software runs. The server can click "Run the rule" in the iLogic Security Alert, and "OK" in the
+	iLogic Security Advisor, when `DialogSettings.json` says so. The default of each is `Ask`.
+- Privacy: a privacy policy shown during the install, and an option to turn the function off, are necessary only for
+	data sent to a system that the user did not specify. The terms accept one fixed sentence in place of a privacy
+	policy link.
+- Reputation: the terms give no number. SignPath can refuse a project, with no appeal.
+- The repository had no GitHub release, no code signing policy or privacy section in the README, and no `<Product>`
+	in `Directory.Build.props`. The license is MIT.
+- The application form at <https://signpath.org/apply> is made by a script, and a fetch of the page showed only its
+	heading. The field list in the task was not checked against the form.
