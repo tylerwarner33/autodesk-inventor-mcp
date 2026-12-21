@@ -99,6 +99,18 @@ Read on 2026-12-20. Check them again before a purchase.
 - [Nested jobs](https://learn.microsoft.com/windows/win32/procthread/nested-jobs): a child process joins each job of
 	its parent when it starts.
 
+## SignPath example workflows
+
+Read on 2026-12-21 at <https://github.com/SignPath> and in the workflows of public projects.
+
+- `demo-github-actions` sends one finished MSI. Its artifact configuration signs the files in the MSI and then the MSI. The
+	documentation calls this deep signing.
+- `rabbitstack/fibratus` also sends the finished MSI. `stevencohn/OneMore` and `domcyrus/rustnet` send the files first and the
+	MSI after, in separate requests.
+- The action waits 600 seconds by default. `domcyrus/rustnet` sets 7200, because a person must approve.
+- The artifact configuration is in SignPath. The file in the demo repository is a copy that a person adds there.
+- The demo also signs an SBOM. The terms do not require one now.
+
 ## SignPath SLSA attestations
 
 Read on 2026-12-21 in the SignPath documentation (`/artifact-configuration/attestations`, `/slsa-attestations` and

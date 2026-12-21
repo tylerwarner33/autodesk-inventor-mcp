@@ -16,7 +16,6 @@
 	         Scope="perUser"
 	         Compressed="yes">
 
-		<SummaryInformation Description="An MCP server and add-in for Autodesk Inventor" />
 		<MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
 		<MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 

@@ -6,7 +6,8 @@
 	Stage: publishes the server as one self-contained file, builds the add-in for each supported Inventor release into a
 	staging folder, writes the notices, and checks the version metadata of our files.
 	Package: builds the MSI from the staging folder.
-	The 2 stages are separate, because a file inside an MSI cannot be signed later. A release signs between them.
+	The 2 stages are separate, so a second MSI with a different version needs no second build of the files.
+	Nothing is signed here. SignPath signs the finished MSI and our files in it. See .signpath.
 	Changes nothing outside the output folder and the bin and obj folders. It does not touch a deployed add-in.
 .PARAMETER Stage
 	All (default), Stage or Package.

@@ -1,7 +1,7 @@
 # Builds the installer from a version tag, and makes a draft pre-release. A person publishes it.
 # The MSI is UNSIGNED until the code signing service accepts the project. See Docs/Tasks/Install-Without-Sdk.md, "Steps".
-# The signing goes between "Stage" and "Package" for our files, and after "Package" for the MSI. Then run
-# Installer/Test-Signature.ps1 before the attestation, because a signature changes the bytes.
+# The signing is one request for the finished MSI, after the build and before the attestation, because a signature changes
+# the bytes.
 name: Release
 
 on:
@@ -56,13 +56,9 @@ jobs:
           dotnet build TylerWarner.InventorMcp.slnx -c Release
           dotnet test TylerWarner.InventorMcp.slnx -c Release --no-build --filter-trait Level=Unit
 
-      - name: Stage
+      - name: Build the installer
         shell: pwsh
-        run: ./Installer/Build-Installer.ps1 -Stage Stage
-
-      - name: Package
-        shell: pwsh
-        run: ./Installer/Build-Installer.ps1 -Stage Package
+        run: ./Installer/Build-Installer.ps1
 
       - name: Write the release notes
         shell: pwsh

@@ -463,7 +463,10 @@ One MSI for each user, with the server as one self-contained file and the add-in
 - **The checks have an exact place in the sequence.** The process check is before `InstallValidate`: its default place is after
 	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
 - **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
-- **Stage and Package are separate**, because a file inside an MSI cannot be signed later.
+- **SignPath will sign the finished MSI in one request**, our files in it included ("deep signing"), so a release needs one
+	approval. `.signpath/artifact-configurations/default.xml` says what to sign. Rejected: one request for the files and a
+	second one for the MSI, which needs 2 approvals and gives the same result.
+- **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
 - **The release has 2 jobs.** The build runs code of many packages, so it holds no token that can write.
 
 ### The server waits for Inventor, not the model

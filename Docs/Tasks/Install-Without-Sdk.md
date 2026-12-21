@@ -75,24 +75,28 @@ The order in `release.yml`:
 
 1. Build on GitHub-hosted runners only. SignPath requires them for open source projects, and its origin verification
 	needs a build from source control with no cache from an earlier build. Do not use `actions/cache` in this workflow.
-2. Upload our files with `actions/upload-artifact` (v4 or later), and send the artifact id to
-	`signpath/github-action-submit-signing-request`. The SignPath GitHub connector checks that the workflow made the
-	artifact. A person approves the request in SignPath.
-3. Download the signed files, build the MSI, and send the MSI for signing the same way. That is a second request and a
-	second approval.
-4. **Attest the signed MSI** with `actions/attest-build-provenance`, after step 3. A signature changes the bytes, so an
-	attestation of the unsigned file does not match the file that users download.
-5. Check the signatures, then make the draft release.
+2. Upload the finished MSI alone with `actions/upload-artifact` (v4 or later), and send the artifact id to
+	`signpath/github-action-submit-signing-request`. SignPath signs our files in the MSI and then the MSI, in one request, as
+	`.signpath/artifact-configurations/default.xml` says.
+	- Give the parameter `version` as `<Version>+<commit>` (ex. `4.2.0+${{ github.sha }}`).
+	- A person approves the request in SignPath. The action waits only 600 seconds, so set
+		`wait-for-completion-timeout-in-seconds` (ex. 7200), and a longer `timeout-minutes` for the job.
+3. Check the signed MSI and the files in it with `Installer/Test-Signature.ps1`. Then run `Installer/Test-Installer.ps1` with
+	it on a clean runner, because SignPath makes the MSI again.
+4. **Attest the signed MSI** with `actions/attest-build-provenance`. A signature changes the bytes, so an attestation of the
+	unsigned file does not match the file that users download.
+5. Make the draft release.
 
-Configure SignPath to match: the repository URL in the project, the allowed branches or tags in the release signing
+Configure SignPath to match: the artifact configuration from `.signpath`, the repository URL in the project, the allowed branches or tags in the release signing
 policy, GitHub-hosted runners only, and no reruns (its `github-build-policies`). See question 2 in "What SignPath needs".
 
 **Not used: the SignPath SLSA attestations.** SignPath can also make an SLSA provenance and a verification summary,
 but its open source page does not name them as part of the free plan. The SignPath signature and the GitHub attestation are
 sufficient. The findings are in `Docs/Research/Install-Without-Sdk.md`, if the decision changes.
 
-SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github> and
-<https://docs.signpath.io/origin-verification>.
+SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github>,
+<https://docs.signpath.io/origin-verification>, <https://docs.signpath.io/artifact-configuration> and
+<https://github.com/SignPath/demo-github-actions>.
 
 ## The SignPath application
 
@@ -169,8 +173,8 @@ Also test one PC with endpoint security software, with the approval of its IT de
 	required reviewer. Push the tag `v<version>`, and check and publish the draft that `release.yml` makes.
 3. **Ask SignPath the three questions, then apply (no pull request).** See "What SignPath needs" and "The SignPath
 	application". If SignPath refuses, use the next option in "Code signing".
-4. **Sign.** Add the 2 signing requests to `release.yml` in the order of "Two kinds of proof", and run
-	`Installer/Test-Signature.ps1` after each. In SignPath, enforce the product name and the version. Remove the unsigned
+4. **Sign.** Add the signing request to `release.yml` in the order of "Two kinds of proof". Copy the artifact configuration
+	to SignPath, and test it first with the test-signing policy. Remove the unsigned
 	warnings from `New-ReleaseNotes.ps1`, `CODE_SIGNING_POLICY.md`, `Docs/Installer.md` and the README, and `--prerelease`
 	from `release.yml`.
 5. **Test the signed MSI on each VM, then publish the first signed release (no pull request).** Move the decisions to

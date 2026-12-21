@@ -40,6 +40,23 @@ public sealed class InstallerPackageTests
 		}
 	}
 
+	[Fact]
+	public void TheSignPathConfigurationHasTheNamesOfTheBuild()
+	{
+		string root = TelemetryTagsTests.RepositoryRoot();
+		XNamespace signPath = "http://signpath.io/artifact-configuration/v1";
+		XDocument configuration = XDocument.Load(Path.Combine(root, ".signpath", "artifact-configurations", "default.xml"));
+		XDocument properties = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+		XElement package = _package.Descendants(_wix + "Package").Single();
+		XElement msi = configuration.Descendants(signPath + "msi-file").Single();
+		XElement files = configuration.Descendants(signPath + "pe-file-set").Single();
+
+		Assert.Equal((string?)package.Attribute("Name"), (string?)msi.Attribute("subject"));
+		Assert.Equal((string?)package.Attribute("Manufacturer"), (string?)msi.Attribute("author"));
+		Assert.Equal(properties.Descendants("Product").Single().Value, (string?)files.Attribute("product-name"));
+		Assert.Equal(properties.Descendants("Company").Single().Value, (string?)files.Attribute("company-name"));
+	}
+
 	private static IEnumerable<string> Expected(string prefix) =>
 		InventorReleases.Years.Order().Select(year => string.Create(CultureInfo.InvariantCulture, $"{prefix}{year}"));
 

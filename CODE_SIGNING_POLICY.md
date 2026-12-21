@@ -24,7 +24,8 @@ Each person with a role uses multi-factor authentication for GitHub and for Sign
 	installer keep the signature of their publisher, or have none. `THIRD-PARTY-NOTICES.txt` in the installer lists the
 	packages.
 - Each signed file has the product name `TylerWarner Inventor MCP Server` and the version of the release.
-	`Installer/Build-Installer.ps1` stops when a file does not.
+	`Installer/Build-Installer.ps1` stops when a file does not. SignPath checks them again before it signs, with
+	`.signpath/artifact-configurations/default.xml`.
 - The installer holds no Autodesk file.
 
 ## Check a release
