@@ -202,6 +202,10 @@ verification summary (VSA) from the origin data that it checked, and sign them.
 - The configuration puts `<create-provenance-file>` (and in it `<create-verification-summary-file>`) on the root
 	`<zip-file>`, signs each with `<create-attestation-signature type="dsse">`, and marks each subject file with
 	`<include-in-provenance />`. So submit a ZIP that holds the MSI. Do not send the MSI alone.
+- **Level: SLSA Build L3** for GitHub Actions, with full support (not preview, so the release key, not the self-signed
+	beta key). L3 needs the build on a fresh GitHub-hosted runner for each job, with the signing key only in SignPath,
+	and with no cache that can change the output. The rules in step 1 above meet this. A self-hosted runner gets no
+	such guarantee.
 - A user verifies them with `slsa-verifier verify-vsa` and the SignPath SLSA public key. That is more work than
 	`gh attestation verify`.
 - The pages do not say if the SignPath Foundation plan includes them. **Ask SignPath** (question 3 in "What SignPath needs").
@@ -212,7 +216,7 @@ that SignPath did, at no extra cost, but few users run `slsa-verifier`.
 
 SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github>,
 <https://docs.signpath.io/origin-verification>, <https://docs.signpath.io/artifact-configuration/attestations> and
-<https://docs.signpath.io/slsa-attestations>.
+<https://docs.signpath.io/slsa-attestations> and <https://docs.signpath.io/slsa-attestations/definitions>.
 
 ## The SignPath application
 
