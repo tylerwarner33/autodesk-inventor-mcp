@@ -41,12 +41,14 @@ Checked on 2026-12-21, on the same developer PC, with Inventor 2025, 2026 and 20
 	gave the same results for the same 6 lookups.
 - The PC has developer tools, so a clean VM must confirm that a normal Inventor install has the file.
 
-## The earlier installer prototype
+## The MSI
 
-A private prototype for version 2.4.3 (WiX v5, per-user MSI) recorded on 2026-12-15, on a developer PC with the
-development setup moved away: its install, upgrade and uninstall phases passed 48 of 48, and its process stop test
-passed 8 of 8. Not tested: the checkbox on the last page, a registration that changes a configuration file, and a
-clean VM. Its server folder was 118 MB and its bundle 98 MB before compression.
+Measured on 2026-12-21 with version 4.2.0, on a developer PC. The MSI was built and unpacked there, not installed.
+
+- The MSI is 39 MB: a server of 81 MB in one file, and the add-in for 3 releases. It holds no Autodesk file.
+- The builds for 2025 and 2026 ship 6 `System.*` packages that the build for 2027 does not, so the notices read the
+	packages of each release.
+- `Installer/Test-Installer.ps1` installs the MSI on a GitHub-hosted runner. Its result is in the `Installer` job of each run.
 
 ## The .NET runtime that the Autodesk installer brings
 
@@ -129,7 +131,7 @@ The repository state is of the branch `feat/install-without-sdk` on the same day
 	data sent to a system that the user did not specify. The terms accept one fixed sentence in place of a privacy
 	policy link.
 - Reputation: the terms give no number. SignPath can refuse a project, with no appeal.
-- The repository had no GitHub release, no code signing policy or privacy section in the README, and no `<Product>`
-	in `Directory.Build.props`. The license is MIT.
+- Before version 4.2.0 the repository had no GitHub release, no code signing policy or privacy section in the README, and no
+	`<Product>` in `Directory.Build.props`. The license is MIT.
 - The application form at <https://signpath.org/apply> is made by a script, and a fetch of the page showed only its
 	heading. The field list in the task was not checked against the form.

@@ -30,6 +30,7 @@ The guides in `Docs/` are for people who use or develop the server. `AGENTS.md` 
 agents that work on this repository.
 
 - **[Setup and Usage Guide](Docs/Setup-and-Usage-Guide.md)** - install, connect Claude, what to ask for, troubleshooting, logs
+- **[Installer](Docs/Installer.md)** - install with an MSI, with no .NET SDK (unsigned, for testing)
 - **[Connecting Clients](Docs/Connecting-Clients.md)** - the entry for Claude Code, Claude Desktop, Visual Studio and Visual Studio Code
 - **[Starting Inventor and Releases](Docs/Inventor-Releases.md)** - start Inventor from Claude, and use Inventor 2025, 2026 and 2027 together
 - **[Tools and Code Execution](Docs/Tools.md)** - every tool, the safeguards on code execution, and how to limit what a model can do
@@ -43,6 +44,8 @@ agents that work on this repository.
 - **[Migrate to 4.0](Docs/Migrating-To-4.0.md)** - move a 3.x install to the TylerWarner.InventorMcp names
 
 ## Quick start
+
+These steps build the server from the source. To install it with no .NET SDK, see `Docs/Installer.md`.
 
 Requirements: the .NET 10 SDK, Node.js 22.12 or later (the build type checks and builds the panel in `Source/TylerWarner.InventorMcp.UI`), and Autodesk Inventor 2025, 2026 or 2027 to run. Inventor is not needed to build.
 
@@ -66,6 +69,26 @@ This entry runs the server from `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, w
 For a team feed or another client, see `Docs/Connecting-Clients.md`.
 
 **3. Ask Claude about your Inventor session.** If Inventor is closed, Claude asks before it starts it.
+
+## Code signing policy
+
+The releases are not signed yet. The roles, what will be signed, and how to check a release are in the
+[code signing policy](CODE_SIGNING_POLICY.md).
+
+## Privacy
+
+The server runs on your PC and has no service of its own. It collects no data about you, and sends none to the author.
+Data leaves the PC only through these parts, which you choose to use:
+
+- **Your AI client.** The server gives the results of its tools (ex. parameters, file names, images) to the client that
+	started it. The client can send them to its AI provider, under the privacy policy of that provider.
+- **The model viewer.** When you click **Load** in the viewer panel, the panel gets the Autodesk Viewer script from Autodesk's
+	servers, which then see your IP address. The model does not go to Autodesk. See the
+	[Autodesk privacy statement](https://www.autodesk.com/company/legal-notices-trademarks/privacy-statement).
+- **Telemetry.** It is off. If you set `OTEL_EXPORTER_OTLP_ENDPOINT`, the server sends traces and metrics to that
+	address only. See [Telemetry](Docs/Telemetry.md).
+
+Code that you or your AI client runs in Inventor can do more. See [Security](SECURITY.md).
 
 ## License
 

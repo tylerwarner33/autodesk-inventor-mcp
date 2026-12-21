@@ -8,7 +8,14 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ## [4.2.0] - 2026-12-21
 
+### Added
+- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- `TylerWarner.InventorMcp.Server.exe register` and `unregister` add and remove the server in Claude Code and Claude Desktop. An entry that starts another command stays, unless you give `--force`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- A [code signing policy](CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
 ### Changed
+- A hidden Inventor ends when the server is ended by force, also when the server runs without `dotnet tool exec`. After `inventor_window` shows it, it stays. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- Each file of the server and the add-in has the product name `TylerWarner Inventor MCP Server`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release, and gives no results on a PC with no Inventor. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Removed

@@ -38,6 +38,8 @@ limits that the project keeps:
 	document. An IT department can lock the settings with a policy registry key in `HKLM`, which only makes them
 	stricter. The server enforces these settings, not the add-in: a program of the same user can still send a request to
 	the add-in's named pipe. See `Docs/Tools.md`, "Limit what a model can do".
+- **A hidden Inventor does not outlive the server.** When the server is ended by force, Windows ends each hidden Inventor
+	that it started, so no process runs code that nobody can see.
 - **Telemetry is off by default**, and sends only values from a fixed list. See `Docs/Telemetry.md`.
 
 ## What is not a vulnerability

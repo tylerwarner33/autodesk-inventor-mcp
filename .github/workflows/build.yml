@@ -1,5 +1,5 @@
 # Builds every project with the analyzers as errors, type checks the panel, builds the add-in for each Inventor release,
-# and runs the unit tests. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
+# runs the unit tests, and builds and tests the unsigned installer. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
 name: Build
 
 on:
@@ -70,3 +70,58 @@ jobs:
 
       - name: Build
         run: dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion=${{ matrix.release }}
+
+  # A hosted runner is a clean PC with no Inventor, so the test can install the real MSI. See Installer/Test-Installer.ps1.
+  installer:
+    name: Installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Source/TylerWarner.InventorMcp.UI/package-lock.json
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./Installer/Build-Installer.ps1
+
+      - name: Build a newer version for the upgrade test
+        shell: pwsh
+        run: ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
+
+      - name: Install, change, upgrade and uninstall
+        shell: pwsh
+        run: |
+          $newer = 'artifacts/installer/TylerWarner.InventorMcp-99.0.0-x64.msi'
+          $msi = Get-ChildItem artifacts/installer/*.msi | Where-Object Name -NotLike '*-99.0.0-*'
+          ./Installer/Test-Installer.ps1 -Msi $msi.FullName -UpgradeMsi $newer -LogFolder artifacts/logs
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-logs
+          path: artifacts/logs
+          if-no-files-found: ignore
+
+      - name: Keep the unsigned MSI
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-installer
+          path: |
+            artifacts/installer/*.msi
+            !artifacts/installer/*-99.0.0-*.msi
+          retention-days: 7
+          if-no-files-found: error

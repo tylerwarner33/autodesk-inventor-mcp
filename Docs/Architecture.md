@@ -192,7 +192,7 @@ which runs the highest version from its own cache folder, the same pattern as `n
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server
-starts Inventor as its child process").
+starts Inventor as its child process"). An installed server has no such job (see "The installer").
 
 Each client is configured in its own user file, and the repository holds no client configuration.
 `Docs/Connecting-Clients.md` has a "Using the server" setup against a team feed and a "Developing the server" setup
@@ -354,6 +354,8 @@ gets the variables of the MCP client.
 
 - When the server ends normally, the SDK removes the kill flag. A normal Inventor stays open, and
 	`HiddenInventorCleanup` closes a hidden one.
+- An installed server runs with no `dotnet tool exec`, so it has no job. An Inventor with a window then stays when the
+	server is killed. A hidden one has its own job (see "A hidden Inventor ends with the server").
 - When `dotnet tool exec` is killed, Windows ends Inventor too, and unsaved changes are lost. For a hidden Inventor that
 	is better than a process that no user can see. The tool description tells it to the model.
 - An Inventor that the user opened is never in the job.
@@ -429,7 +431,40 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
 - `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. A client
-	that kills the server skips this, and the job of `dotnet tool exec` then ends the process.
+	that kills the server skips this, and the job of the process then ends it.
+
+### A hidden Inventor ends with the server
+
+`HiddenInventorJobs` puts each hidden Inventor in its own job object with `KILL_ON_JOB_CLOSE`. Only the server holds the
+handle, so Windows ends the Inventor when the server ends by force. Without it, an installed server leaves a process that
+no user can see.
+
+- `inventor_window` turns the flag off before the window shows, and on after it hides, because a person can work in an
+	Inventor with a window.
+- At a normal end, the flags go off after the cleanup. The cleanup can leave an Inventor open with unsaved changes, or
+	reach its time limit, and the job must not end that Inventor.
+- A failed assignment is a warning in the log. The start continues.
+- The server is never in a job of its own, and Inventor keeps its normal start.
+
+### The installer
+
+One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
+`Docs/Installer.md`, and the measurements are in `Docs/Research/Install-Without-Sdk.md`.
+
+- **Self-contained**, because the setup of Inventor does not guarantee .NET 10. We must then release each .NET security fix.
+	Rejected: a .NET runtime in the installer (it needs administrator rights), and trimming or Native AOT (the MCP SDK and the
+	JSON contract use reflection).
+- **For one user**, so it needs no administrator. `InventorInstallations.IsAddInDeployed` reads only the folders of the user.
+- **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee.
+- **`register` is a command of the server**, not a second program, which would add a second .NET runtime of 70 MB. Claude Code
+	owns its configuration, so the command calls `claude mcp`. Claude Desktop has no such command, so its file is edited.
+- **The installer never closes a program.** It stops when Inventor or the server runs, and Restart Manager is off, because it
+	can end Inventor in an install with no pages.
+- **The checks have an exact place in the sequence.** The process check is before `InstallValidate`: its default place is after
+	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
+- **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
+- **Stage and Package are separate**, because a file inside an MSI cannot be signed later.
+- **The release has 2 jobs.** The build runs code of many packages, so it holds no token that can write.
 
 ### The server waits for Inventor, not the model
 

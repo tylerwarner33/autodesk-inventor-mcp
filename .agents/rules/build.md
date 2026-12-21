@@ -7,6 +7,7 @@ triggers:
   - An analyzer or style error in the build (ex. CA1305, MA0009, IDE1006)
   - A file lock during a build
   - Reading logs or driving TylerWarner.InventorMcp.Server with a test client
+  - Changing or building the installer (`Installer/`), or the release workflow
 ---
 
 ## Build and test
@@ -43,6 +44,17 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 	`src/viewer.ts` must match `McpTools/ModelViewer.cs`.
 - The viewer version is pinned in `src/aps.ts`. Before you change it, load a model in the new version: the page uses an
 	internal function of the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
+
+## The installer
+
+`pwsh Installer/Build-Installer.ps1` builds the MSI to `artifacts\installer`. `Docs/Installer.md` is the guide, and
+`Docs/Architecture.md`, "The installer", has the decisions.
+
+- Do not run `Installer/Test-Installer.ps1` on a developer machine. It uses the real add-in folder and the real Claude Desktop
+	file, and stops when they exist. The `Installer` job of `build.yml` runs it on a clean runner.
+- `-p:InventorBundleDir=<folder>` redirects the bundle. Without it, `DeployBundle` replaces the bundle that you use.
+- A new Inventor release needs its parts in `Installer/Package.wxs`. `InstallerPackageTests` names what is missing.
+- `.github/workflows/release.yml` runs on a tag `v<version>`, and makes a draft pre-release with an unsigned MSI.
 
 ## Analyzer and style errors
 

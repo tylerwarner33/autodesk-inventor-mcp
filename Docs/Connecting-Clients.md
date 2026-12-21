@@ -16,9 +16,26 @@ The client starts the server over stdio, so there is no port and nothing to leav
 
 Both setups need the add-in for each release in use. See `Docs/Setup-and-Usage-Guide.md`, "Install".
 
+A third setup needs no .NET SDK and no feed: see "The installed server".
+
 No team feed exists yet. `<team feed>` is its path or URL, ex. `\\server\share\InventorMcp` (write
 `\\\\server\\share\\InventorMcp` in JSON) or an Azure Artifacts URL. A feed that needs a sign-in also needs a NuGet
 credential provider on each machine.
+
+## The installed server
+
+The installer (`Docs/Installer.md`) adds the entry to Claude Code and Claude Desktop. For another client, or by hand, the
+entry has only a command, with no arguments and no `DOTNET_*` variables:
+
+```json
+"tylerwarner-inventor-mcp": {
+	"type": "stdio",
+	"command": "${env:LOCALAPPDATA}\\Programs\\TylerWarner\\InventorMcp\\Server\\TylerWarner.InventorMcp.Server.exe"
+}
+```
+
+- Visual Studio Code expands `${env:LOCALAPPDATA}`. Claude Desktop and Visual Studio need the absolute path.
+- Replace the entry of another setup. Two entries start two servers.
 
 ## Claude Code
 

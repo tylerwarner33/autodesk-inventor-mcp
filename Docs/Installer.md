@@ -1,0 +1,73 @@
+# Install With the MSI
+
+The installer puts the server and the add-in on a PC with Autodesk Inventor 2025, 2026 or 2027.
+It needs no .NET SDK, no Node.js, no copy of this repository and no administrator rights.
+
+> **The installer is not signed yet.** Windows SmartScreen and security software can warn about it or block it. Use it for
+> testing only. See `CODE_SIGNING_POLICY.md`.
+
+## Install
+
+1. Close Inventor, and quit each AI client that uses the server (Claude Desktop: quit from the tray).
+2. Get `TylerWarner.InventorMcp-<version>-x64.msi` from the
+	[releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases), and run it.
+3. Select the add-in for each Inventor release that you use. All are selected at the start.
+4. On the last page, keep **Add the server to Claude Code and Claude Desktop** selected, or add the entry by hand (see
+	`Docs/Connecting-Clients.md`, "The installed server").
+5. Start Inventor and a new session of the client.
+
+| What | Where |
+| --- | --- |
+| Server | `%LOCALAPPDATA%\Programs\TylerWarner\InventorMcp\Server` |
+| Add-in | `%APPDATA%\Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn` |
+| Logs and settings | `%LOCALAPPDATA%\TylerWarner\InventorMcp` |
+
+## When the installer stops
+
+The installer changes nothing when one of these is true, and says which one:
+
+- Inventor or the server runs. The installer never closes a program.
+- A development copy of the add-in exists for a release that you selected, or an add-in folder that the installer did not
+	make. Inventor would load the add-in two times.
+- No Inventor release is selected.
+
+## Update, change and remove
+
+- **Update:** run the MSI of the newer version. It keeps the selected releases, the settings and the client entries.
+- **Change the releases:** Windows Settings, Apps, Installed apps, Modify. If Windows shows no Modify, run the same MSI again.
+- **Remove:** Windows Settings, Apps, Installed apps, Uninstall. It removes the client entries that start this server. The logs
+	and the settings stay. Delete that folder by hand if you do not need them.
+
+## Install with no pages
+
+```powershell
+msiexec /i TylerWarner.InventorMcp-<version>-x64.msi /qn /l*v install.log REGISTERCLAUDE=1
+```
+
+- `REGISTERCLAUDE=1` adds the server to the Claude apps. Leave it out to change no client.
+- `ADDLOCAL=Product,AddIn2027` installs only the named releases. Without it, all are installed.
+- Run it as the user who uses Inventor. The install is for one user.
+
+## Register a client later
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\TylerWarner\InventorMcp\Server\TylerWarner.InventorMcp.Server.exe" register all
+```
+
+- `register` and `unregister` take `claude-code`, `claude-desktop` or `all`.
+- An entry with the same name that starts another command (ex. the development setup) stays. `--force` replaces it.
+- Claude Desktop must be closed, because it can write over its configuration file. The old file stays as
+	`claude_desktop_config.json.bak`. A file that is not valid JSON is not changed.
+- Claude Code gets the entry through its own `claude mcp` command, for all projects of the user.
+
+## Build the installer
+
+```powershell
+pwsh Installer/Build-Installer.ps1
+```
+
+It needs PowerShell 7.4, the .NET 8 and .NET 10 SDKs and Node.js. The MSI goes to `artifacts\installer`. It does not touch the
+add-in or the server that you use.
+
+`Installer/Test-Installer.ps1` installs, changes, upgrades and removes the real MSI. It runs in the `Build` workflow. Run
+it by hand only on a virtual machine: it uses the real folders of the user, and stops when they already exist.
