@@ -121,21 +121,37 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </returns>
 	public static IReadOnlyList<string> RegisteredExecutablePaths()
 	{
-		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-
 		List<string> paths = [];
 
 		foreach (int year in InventorReleases.Years)
 		{
-			_ = InventorReleases.TryGetSoftwareVersion(year, out int softwareVersion);
-
-			using RegistryKey? key = localMachine.OpenSubKey($@"SOFTWARE\Autodesk\Inventor\RegistryVersion{softwareVersion}.0");
-
-			if (key?.GetValue("InstallLocation") is string installLocation && string.IsNullOrWhiteSpace(installLocation) is false)
+			if (RegisteredInstallLocation(year) is string installLocation)
 				paths.Add(Path.GetFullPath(Path.Combine(installLocation, "Bin", "Inventor.exe")));
 		}
 
 		return paths;
+	}
+
+	/// <summary>
+	/// 	Reads the install folder of one release from the machine registry.
+	/// </summary>
+	/// <param name="year">
+	/// 	Release year, ex. 2025.
+	/// </param>
+	/// <returns>
+	/// 	The folder that holds <c>Bin</c>, or null when the release is not installed or not supported.
+	/// </returns>
+	public static string? RegisteredInstallLocation(int year)
+	{
+		if (InventorReleases.TryGetSoftwareVersion(year, out int softwareVersion) is false)
+			return null;
+
+		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+		using RegistryKey? key = localMachine.OpenSubKey($@"SOFTWARE\Autodesk\Inventor\RegistryVersion{softwareVersion}.0");
+
+		return key?.GetValue("InstallLocation") is string installLocation && string.IsNullOrWhiteSpace(installLocation) is false
+			? installLocation
+			: null;
 	}
 
 	/// <summary>

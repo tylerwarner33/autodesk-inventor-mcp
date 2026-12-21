@@ -160,8 +160,12 @@
 		<PackageDownload Include="TylerWarner.Inventor.Api.Interop" Version="[$(InventorApiDocumentationVersions.Replace(';', '];['))]" />
 	</ItemGroup>
 
-	<!-- A target, because the package folder exists only after restore, and the framework folder differs by release. -->
-	<Target Name="AddInventorApiDocumentation" BeforeTargets="AssignTargetPaths">
+	<!--
+		A target, because the package folder exists only after restore, and the framework folder differs by release.
+		-p:BundleInventorApiDocumentation=false leaves the copy out, and the server reads the file that each installed
+		Inventor has. An installer uses it, so it ships no Autodesk file. See Docs/Architecture.md, "The interop comes from a package".
+	-->
+	<Target Name="AddInventorApiDocumentation" BeforeTargets="AssignTargetPaths" Condition="'$(BundleInventorApiDocumentation)' != 'false'">
 		<ItemGroup>
 			<InventorApiDocumentation Include="$(NuGetPackageRoot)tylerwarner.inventor.api.interop\%(InventorApiDocumentationPackage.Identity)\ref\*\Autodesk.Inventor.Interop.xml"
 			                          Release="$([System.String]::Copy('%(InventorApiDocumentationPackage.Identity)').Substring(0, 4))" />
