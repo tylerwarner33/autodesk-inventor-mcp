@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [4.0.2] - 2026-12-21
+
+### Changed
+- Update the npm package `typescript` from 7.0.2 to 7.1.2. ([PR #71](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/71))
+
 ## [4.0.1] - 2026-12-21
 
 ### Changed
