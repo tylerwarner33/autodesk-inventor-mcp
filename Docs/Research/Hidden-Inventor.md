@@ -78,3 +78,16 @@ calls of the panel itself, so the panel in Desktop and the message to the chat a
 | `inventor_start` with no `hidden` while it ran | `already-running`, with no question |
 | `inventor_window` true, then false | The main window showed, then hid again |
 | `inventor_stop` | The process closed, and no Inventor process stayed |
+
+## The start question in Claude Desktop
+
+2026-12-21, Claude Desktop chat, Inventor 2027.2, the server 4.1.0 from the local feed. A person did these steps.
+
+| Step | Result |
+| --- | --- |
+| "Start Inventor 2027", then Don't Start | The panel sent "Canceled: ..." after the user allowed the message. No Inventor started, and the model did not try again. |
+| The same, then Remember my choice and Hidden | The panel sent "Chose Hidden: ...". The model called `inventor_start` again, and Inventor started hidden. |
+| "Show the Inventor window", then "Stop Inventor" | The window showed, then Inventor closed |
+| A new chat while Inventor ran | `already-running`, with no question |
+| A new chat with Inventor closed | Inventor started hidden with no question, from the saved `startMode` |
+| Leave the chat after the answer, and come back | The panel looked open again, with its buttons on. Desktop builds the panel again from the first result. `inventor_question_state` corrects this. |

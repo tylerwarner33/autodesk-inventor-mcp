@@ -175,11 +175,17 @@ internal static partial class InventorTool
 			return PanelFailure("token-not-valid", "This question was already answered, or it expired. Nothing changed by this answer. Ask Claude to start Inventor again.");
 
 		if (window is null)
+		{
+			confirmations.RecordAnswer(token, CancelAnswer);
+
 			return PanelText(new { canceled = true, message = "Nothing was started." });
+		}
 
 		(bool Saved, string Note)? saved = remember && CanRememberStartMode(settings)
 			? SaveStartMode(context.Services?.GetService<AlwaysAllowList>(), window)
 			: null;
+
+		confirmations.RecordAnswer(token, window, saved?.Saved is true);
 
 		CallToolResult result = PanelText(new { window, saved = saved?.Note });
 		result.Meta = new System.Text.Json.Nodes.JsonObject

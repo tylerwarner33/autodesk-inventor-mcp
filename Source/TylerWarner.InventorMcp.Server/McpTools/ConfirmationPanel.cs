@@ -48,6 +48,11 @@ internal static class ConfirmationPanel
 	public const string ChooseStartTool = "inventor_choose_start";
 
 	/// <summary>
+	/// 	The tool that a panel calls when it shows a question, to learn if the user answered it before.
+	/// </summary>
+	public const string QuestionStateTool = "inventor_question_state";
+
+	/// <summary>
 	/// 	The tool that shows the start question in the panel.
 	/// </summary>
 	public const string StartTool = "inventor_start";
@@ -77,6 +82,11 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string StartSavedKey = "inventormcp/start-saved";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> of <c>inventor_question_state</c> that holds the state.
+	/// </summary>
+	public const string QuestionStateKey = "inventormcp/question-state";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Panel.html";
 
 	private static readonly Lazy<string> _html = new(ReadHtml);
@@ -86,7 +96,7 @@ internal static class ConfirmationPanel
 	/// <summary>
 	/// 	Says if a tool is only for a panel (this one or the viewer), so a model must not call it.
 	/// </summary>
-	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool or ChooseStartTool || ModelViewer.IsAppOnly(tool);
+	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool or ChooseStartTool or QuestionStateTool || ModelViewer.IsAppOnly(tool);
 
 	/// <summary>
 	/// 	Says if the client shows MCP App panels.

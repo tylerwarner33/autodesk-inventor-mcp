@@ -847,8 +847,12 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
 	"Always allow" answer leaves a grant with the token, which is how the model's process learns of it. The write tools
-	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm` and
-	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See
+	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm`,
+	`inventor_choose_start`, `inventor_question_state` and `inventor_open_settings` are app-only, and a client that shows
+	no panel does not see them. Claude Desktop builds a panel again from the first result when the user comes back to the
+	chat, so a panel asks `inventor_question_state` if its question is closed. The answer record is one fixed word under
+	the hash of the token. It changes only what the panel shows, and no call runs because of it. The state is on the
+	server and not in the storage of the page, because the host decides if a panel has storage. See
 	`Docs/Research/Tool-Settings-Checks.md`.
 - The model viewer is a second MCP App page of the same project (`viewer.html`), with its own resource and a policy that
 	lets it load only the Autodesk Viewer from the Autodesk CDN. The page checks the script and the style sheet against

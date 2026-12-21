@@ -238,10 +238,16 @@ Only your answer adds a trusted entry while the server runs. `inventor_confirm` 
 and no tool of the server writes the file for a model. A snippet that you allowed can still write it (see "Always
 Allow"), and its change waits for the next start. Check the list after a session that ran code you did not read.
 
-The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
+The panel calls four tools that only a panel can use: `inventor_confirm`, `inventor_choose_start`,
+`inventor_question_state` and `inventor_open_settings`. The viewer calls
 two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
 the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`. Its token works
 one time and expires after 10 minutes.
+
+When you come back to a chat, Claude Desktop builds each panel again from the first result of the call. The panel then
+asks the server if you answered, shows your answer, and turns its buttons off. For this, the server keeps your answer
+(ex. `hidden` or `deny`, with no tool name and no arguments) in the same folder for 30 days. After that, the panel says
+that the question is closed.
 
 ### Limits
 

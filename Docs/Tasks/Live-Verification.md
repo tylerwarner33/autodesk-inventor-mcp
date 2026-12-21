@@ -39,14 +39,16 @@ bridge items, then the dialog items, then the checks of the other plans.
 	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
 	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
 		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
-- [ ] `inventor_start` with `startMode` `ask`, in each client. The unit tests, a fake panel host, and a client with the
-	handshake of Claude Desktop against Inventor 2027 passed (see `Docs/Research/Hidden-Inventor.md`). No real client is
-	checked yet.
-	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code, in `claude -p`, and in Claude Desktop chat.
-		In Claude Code, also press Esc on the question. In Desktop, tick Remember my choice, then start again.
+- [ ] `inventor_start` with `startMode` `ask`, in each client. Claude Desktop chat passed with Inventor 2027 (see
+	`Docs/Research/Hidden-Inventor.md`). Claude Code and `claude -p` are not checked yet.
+	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code and in `claude -p`. In Claude Code, also press Esc
+		on the question.
 	- **Expect:** Claude Code shows the window question, and Decline and Esc start nothing. Record what Esc sends.
-		`claude -p` starts nothing on the first call, and the model then calls again with `hidden`. Desktop shows the start panel, sends "Chose ...", and
-		the model calls `inventor_start` again with `hidden`. After Remember, the next start asks nothing.
+		`claude -p` starts nothing on the first call, and the model then calls again with `hidden`.
+- [ ] A panel that shows again in Claude Desktop. The unit tests and a fake panel host passed.
+	- **Do:** answer a start question and a write confirmation. Open another chat, then come back.
+	- **Expect:** each panel shows the answer, and its buttons are off. Desktop asks no permission for
+		`inventor_question_state`.
 - [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
 	`start-failed`.
 	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed

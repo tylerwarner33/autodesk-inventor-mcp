@@ -22,6 +22,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	The digest binds the answer to the call that the panel showed: a call that changed on disk does not run.
 /// 	A grant records an "Always allow" answer, with its token, so the process of the model trusts the new entry in the
 /// 	settings file (see <see cref="AlwaysAllowList"/>). Only the token holder can write a grant that this process accepts.
+/// 	An answer record tells a panel that shows again (see <see cref="StateOf"/>) what the user answered. It only changes
+/// 	what the panel shows: no call runs because of it.
 /// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
 /// </remarks>
 /// <param name="folder">
@@ -54,7 +56,14 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </summary>
 	public const string StartModeKind = "start-mode";
 
+	/// <summary>
+	/// 	How long a panel that shows again can show the answer of the user.
+	/// </summary>
+	public static readonly TimeSpan AnswerLifetime = TimeSpan.FromDays(30);
+
 	private const string Extension = ".json";
+
+	private const string AnswerExtension = ".answer";
 
 	private const string GrantExtension = ".grant";
 
@@ -158,9 +167,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 			if (call?["tool"] is not JsonValue toolValue || toolValue.TryGetValue(out string? tool) is false
 				|| call["arguments"] is not JsonValue argumentsValue || argumentsValue.TryGetValue(out string? argumentsJson) is false
-				|| call["created"] is not JsonValue createdValue || createdValue.TryGetValue(out string? createdText) is false
-				|| DateTimeOffset.TryParse(createdText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset created) is false
-				|| time.GetUtcNow() - created > Lifetime)
+				|| IsInTime(call) is false)
 			{
 				return null;
 			}
@@ -188,6 +195,60 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		{
 			File.Delete(taken);
 		}
+	}
+
+	/// <summary>
+	/// 	Records the answer of the user, for a panel that shows again.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
+	/// </param>
+	/// <param name="answer">
+	/// 	The answer, as a fixed word. Never text from the call or from its result.
+	/// </param>
+	/// <param name="saved">
+	/// 	True when the answer was also saved in the settings file.
+	/// </param>
+	public void RecordAnswer(string token, string answer, bool saved = false)
+	{
+		JsonObject record = new() { ["answer"] = answer, ["saved"] = saved };
+
+		try
+		{
+			File.WriteAllText(Path.Combine(Folder, HashOf(token) + AnswerExtension), record.ToJsonString());
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			// The panel then shows the question as closed, with no answer. The answer itself still applies.
+		}
+	}
+
+	/// <summary>
+	/// 	Says if a question still waits for the user, and what the user answered.
+	/// </summary>
+	/// <remarks>
+	/// 	A client that shows a chat again gives the panel the first result again, so the panel cannot know by itself that
+	/// 	the question was answered. This method does not use the token up.
+	/// </remarks>
+	/// <param name="token">
+	/// 	The token from the panel.
+	/// </param>
+	/// <returns>
+	/// 	The state.
+	/// </returns>
+	public QuestionState StateOf(string? token)
+	{
+		if (Guid.TryParseExact(token, "D", out Guid parsed) is false)
+			return QuestionState.Closed;
+
+		string path = Path.Combine(Folder, HashOf(parsed.ToString("D", CultureInfo.InvariantCulture)));
+
+		if (ReadObject(path + Extension) is { } call)
+			return IsInTime(call) ? QuestionState.Waiting : QuestionState.Closed;
+
+		return ReadObject(path + AnswerExtension) is { } record && record["answer"] is JsonValue value && value.TryGetValue(out string? answer)
+			? new QuestionState(IsWaiting: false, answer, record["saved"]?.GetValueKind() is JsonValueKind.True)
+			: QuestionState.Closed;
 	}
 
 	/// <summary>
@@ -262,12 +323,13 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	}
 
 	/// <summary>
-	/// 	Removes the files of calls that nobody answered, and the grants that nobody used.
+	/// 	Removes the files of calls that nobody answered, the grants that nobody used, and the old answers.
 	/// </summary>
 	public void RemoveExpired()
 	{
 		DateTimeOffset now = time.GetUtcNow();
 		DateTime limit = now.UtcDateTime - Lifetime - Lifetime;
+		DateTime answerLimit = now.UtcDateTime - AnswerLifetime;
 
 		foreach ((string hash, IssuedToken issued) in _issued)
 		{
@@ -282,7 +344,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		{
 			try
 			{
-				if (File.GetLastWriteTimeUtc(file) < limit)
+				if (File.GetLastWriteTimeUtc(file) < (file.EndsWith(AnswerExtension, StringComparison.Ordinal) ? answerLimit : limit))
 					File.Delete(file);
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -309,6 +371,23 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 	private static string HashOf(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
 
+	private bool IsInTime(JsonNode call) =>
+		call["created"] is JsonValue value && value.TryGetValue(out string? text)
+		&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset created)
+		&& time.GetUtcNow() - created <= Lifetime;
+
+	private static JsonObject? ReadObject(string path)
+	{
+		try
+		{
+			return File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject : null;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+		{
+			return null;
+		}
+	}
+
 	private static int? IntegerOf(JsonNode? node) =>
 		node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
@@ -325,6 +404,31 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 /// 	The digest of the call, which the panel sends back with the answer.
 /// </param>
 internal sealed record PendingToken(string Token, string Digest);
+
+/// <summary>
+/// 	The state of a question that a panel shows.
+/// </summary>
+/// <param name="IsWaiting">
+/// 	True when the user can still answer.
+/// </param>
+/// <param name="Answer">
+/// 	The answer, or null when the question waits, expired, or has no record.
+/// </param>
+/// <param name="Saved">
+/// 	True when the answer was also saved in the settings file.
+/// </param>
+internal sealed record QuestionState(bool IsWaiting, string? Answer = null, bool Saved = false)
+{
+	/// <summary>
+	/// 	The user can still answer.
+	/// </summary>
+	public static QuestionState Waiting { get; } = new(IsWaiting: true);
+
+	/// <summary>
+	/// 	The question was answered with no record, or it expired.
+	/// </summary>
+	public static QuestionState Closed { get; } = new(IsWaiting: false);
+}
 
 /// <summary>
 /// 	A write call that the user confirmed in a panel.

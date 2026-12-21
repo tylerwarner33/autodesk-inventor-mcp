@@ -343,9 +343,10 @@ public sealed class ToolPipelineTests
 		IList<McpClientTool> plainTools = await plain.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 		IList<McpClientTool> panelTools = await panels.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-		Assert.DoesNotContain(plainTools, static tool => tool.Name is "inventor_confirm" or "inventor_open_settings");
+		Assert.DoesNotContain(plainTools, static tool => tool.Name is "inventor_confirm" or "inventor_open_settings" or "inventor_question_state");
 		Assert.Contains(panelTools, static tool => tool.Name == "inventor_confirm" && Visibility(tool) == "app");
 		Assert.Contains(panelTools, static tool => tool.Name == "inventor_open_settings" && Visibility(tool) == "app");
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_question_state" && Visibility(tool) == "app");
 	}
 
 	[Fact]
@@ -471,7 +472,7 @@ public sealed class ToolPipelineTests
 
 		Assert.NotEqual(true, denied.IsError);
 		Assert.Contains("denied", Text(denied), StringComparison.Ordinal);
-		Assert.Empty(Directory.EnumerateFiles(server.ConfirmationFolder));
+		Assert.Equal(".answer", Path.GetExtension(Assert.Single(Directory.EnumerateFiles(server.ConfirmationFolder))));
 
 		CallToolResult again = await server.Client.CallToolAsync(
 			"inventor_confirm",
@@ -485,6 +486,23 @@ public sealed class ToolPipelineTests
 		Assert.Equal(
 			["inventor_close_documents waiting-for-user", "inventor_confirm ok", "inventor_confirm error"],
 			server.Outcomes);
+
+		// A panel that shows again after the user comes back to the chat learns the answer.
+		await AssertQuestionStateAsync(server, token, waiting: false, "deny", saved: false);
+	}
+
+	private static async Task AssertQuestionStateAsync(ToolServer server, string token, bool waiting, string? answer, bool saved)
+	{
+		CallToolResult result = await server.Client.CallToolAsync(
+			ConfirmationPanel.QuestionStateTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, result.IsError);
+		JsonNode state = Assert.IsType<JsonObject>(result.Meta?[ConfirmationPanel.QuestionStateKey]);
+		Assert.Equal(waiting, state["waiting"]!.GetValue<bool>());
+		Assert.Equal(answer, state["answer"]?.GetValue<string>());
+		Assert.Equal(saved, state["saved"]!.GetValue<bool>());
 	}
 
 	[Fact]
@@ -1184,6 +1202,9 @@ public sealed class ToolPipelineTests
 			["remember"] = true
 		};
 
+		// Reading the state does not use the token up.
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: true, answer: null, saved: false);
+
 		CallToolResult chosen = await server.Client.CallToolAsync(ConfirmationPanel.ChooseStartTool, answer, cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.NotEqual(true, chosen.IsError);
@@ -1193,6 +1214,8 @@ public sealed class ToolPipelineTests
 		CallToolResult again = await server.Client.CallToolAsync(ConfirmationPanel.ChooseStartTool, answer, cancellationToken: TestContext.Current.CancellationToken);
 		Assert.True(again.IsError);
 		Assert.Contains("token-not-valid", Text(again), StringComparison.Ordinal);
+
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: false, "hidden", saved: true);
 
 		// The saved choice applies to the next start, which asks nothing.
 		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
@@ -1242,6 +1265,7 @@ public sealed class ToolPipelineTests
 		Assert.NotEqual(true, canceled.IsError);
 		Assert.Contains("canceled", Text(canceled), StringComparison.Ordinal);
 		Assert.False(File.Exists(server.SettingsFile));
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: false, "cancel", saved: false);
 	}
 
 	[Theory]
@@ -1481,6 +1505,7 @@ public sealed class ToolPipelineTests
 		Assert.Equal("unsaved-changes", unsaved["kind"]!.GetValue<string>());
 		Assert.Equal("Part1", unsaved["document"]!.GetValue<string>());
 		Assert.Equal(0, tool.Runs);
+		await AssertQuestionStateAsync(server, write["token"]!.GetValue<string>(), waiting: false, "second-question", saved: false);
 
 		CallToolResult always = await server.Client.CallToolAsync(
 			"inventor_confirm",
@@ -1490,6 +1515,7 @@ public sealed class ToolPipelineTests
 		Assert.Equal(1, tool.Runs);
 		Assert.True(always.Meta?["inventormcp/always-allow"]?["saved"]?.GetValue<bool>());
 		Assert.Equal("unsaved-changes", always.Meta?["inventormcp/always-allow"]?["kind"]?.GetValue<string>());
+		await AssertQuestionStateAsync(server, unsaved["token"]!.GetValue<string>(), waiting: false, "always-allow", saved: true);
 	}
 
 	[Fact]
