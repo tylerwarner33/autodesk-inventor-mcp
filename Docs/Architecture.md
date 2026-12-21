@@ -427,6 +427,11 @@ repository builds with no Inventor installed. `InventorInteropPackageVersion` in
 	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `TylerWarner.InventorMcp.Server.csproj`
 	names the packages. Raise a version by hand when a newer update is published. The build fails when a supported
 	release has no package. On an earlier update, a missing member fails to compile with a HINT of near members.
+- **Without the copy, the server reads the file that Inventor installed.** Inventor puts
+	`Autodesk.Inventor.Interop.xml` in `Bin\Public Assemblies` and `Bin` of each release.
+	`-p:BundleInventorApiDocumentation=false` leaves the copy out, so an installer ships no Autodesk file. The installed
+	files of 2025.5, 2026.4 and 2027.2 are the same bytes as the packages (see `Docs/Research/Install-Without-Sdk.md`).
+	The copy beside the server comes first when both exist.
 
 `inventor_api_lookup` uses the file of the connected release, because the 2027 file names members that 2025 does not
 have.
