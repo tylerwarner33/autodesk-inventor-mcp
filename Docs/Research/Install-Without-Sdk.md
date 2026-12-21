@@ -26,6 +26,26 @@ Server, `-c Release`, `win-x64`:
 The add-in bundle built to another folder with `-p:InventorBundleDir=<folder>` and no change to the project. The 2025
 part is 40 MB (2 runtimes), and the 2027 part is 19 MB. 2026 was not built in this check.
 
+## The API documentation that Inventor installs
+
+Checked on 2026-12-21, on the same developer PC, with Inventor 2025, 2026 and 2027 installed:
+
+- Each release has `Autodesk.Inventor.Interop.xml` in `Bin` and in `Bin\Public Assemblies`, beside the interop DLL.
+- Each file is the same bytes as the file in `TylerWarner.Inventor.Api.Interop` 2025.5.0, 2026.4.1 and 2027.2.0: 34,803,
+	34,889 and 35,588 members. The 2025 file has a 2024 date while its DLL has a 2025 date, so an update does not change it.
+- A self-contained single-file server, published with `-p:BundleInventorApiDocumentation=false`, is one file of 81 MB
+	with no XML. With `DOTNET_ROOT` set to an empty folder, `inventor_api_lookup` answered for each release, and its log
+	named the file in `Bin\Public Assemblies` of each release. `DWGUnderlays` was found for 2025 and 2027 and not for
+	2026, the same as the installed files.
+- The PC has developer tools, so a clean VM must confirm that a normal Inventor install has the file.
+
+## The earlier installer prototype
+
+A private prototype for version 2.4.3 (WiX v5, per-user MSI) recorded on 2026-12-15, on a developer PC with the
+development setup moved away: its install, upgrade and uninstall phases passed 48 of 48, and its process stop test
+passed 8 of 8. Not tested: the checkbox on the last page, a registration that changes a configuration file, and a
+clean VM. Its server folder was 118 MB and its bundle 98 MB before compression.
+
 ## The .NET runtime that the Autodesk installer brings
 
 From the package metadata that the Autodesk installer keeps in `%ProgramData%\Autodesk\ODIS\metadata`:
