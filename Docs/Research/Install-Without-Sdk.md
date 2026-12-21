@@ -96,3 +96,17 @@ Read on 2026-12-20. Check them again before a purchase.
 	`.exe` on Windows. The documents do not say how an installed bundle gets an update, or if it needs a signature.
 - [Nested jobs](https://learn.microsoft.com/windows/win32/procthread/nested-jobs): a child process joins each job of
 	its parent when it starts.
+
+## SignPath SLSA attestations
+
+Read on 2026-12-21 in the SignPath documentation (`/artifact-configuration/attestations`, `/slsa-attestations` and
+`/slsa-attestations/definitions`). Not used, because the SignPath open source page does not name them.
+
+- SignPath makes an SLSA provenance and a verification summary (VSA) from the origin data that it checked, and signs
+	them (`dsse` or `cms`). They are separate files beside the signed artifact, with no public log.
+- The configuration is on the root `<zip-file>` (`<create-provenance-file>`, `<create-verification-summary-file>`,
+	`<create-attestation-signature>`, `<include-in-provenance />`), so the MSI would go in a ZIP.
+- GitHub Actions has full support for Build L1 to L3. L3 needs a new GitHub-hosted runner for each job, the signing key
+	only in SignPath, and no cache that can change the output.
+- A user verifies them with `slsa-verifier verify-vsa` and the SignPath SLSA public key.
+- No page says which plans include them.

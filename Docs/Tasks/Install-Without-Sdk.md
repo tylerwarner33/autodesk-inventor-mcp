@@ -165,7 +165,6 @@ What SignPath needs (from its terms, read on 2026-12-21):
 	1. The build downloads the package `TylerWarner.Inventor.Api.Interop`, which holds Autodesk files but is not
 		shipped. The tool needs Inventor, which is proprietary, to run. Is that accepted?
 	2. How does a release that starts from a tag `v<version>` meet the branch rule of a signing policy?
-	3. Does the SignPath Foundation plan include the SLSA provenance and VSA files?
 
 ### Two kinds of proof
 
@@ -194,29 +193,12 @@ The order in `release.yml`:
 Configure SignPath to match: the repository URL in the project, the allowed branches or tags in the release signing
 policy, GitHub-hosted runners only, and no reruns (its `github-build-policies`). See question 2 in "What SignPath needs".
 
-**SignPath SLSA attestations (optional, a third proof).** SignPath can also make an SLSA provenance and a
-verification summary (VSA) from the origin data that it checked, and sign them.
+**Not used: the SignPath SLSA attestations.** SignPath can also make an SLSA provenance and a verification summary,
+but its open source page does not name them as part of the free plan. The SignPath signature and the GitHub attestation are
+sufficient. The findings are in `Docs/Research/Install-Without-Sdk.md`, if the decision changes.
 
-- They are separate files beside the signed artifact, named in the artifact configuration. Nothing is added to the MSI,
-	and nothing goes to a public log.
-- The configuration puts `<create-provenance-file>` (and in it `<create-verification-summary-file>`) on the root
-	`<zip-file>`, signs each with `<create-attestation-signature type="dsse">`, and marks each subject file with
-	`<include-in-provenance />`. So submit a ZIP that holds the MSI. Do not send the MSI alone.
-- **Level: SLSA Build L3** for GitHub Actions, with full support (not preview, so the release key, not the self-signed
-	beta key). L3 needs the build on a fresh GitHub-hosted runner for each job, with the signing key only in SignPath,
-	and with no cache that can change the output. The rules in step 1 above meet this. A self-hosted runner gets no
-	such guarantee.
-- A user verifies them with `slsa-verifier verify-vsa` and the SignPath SLSA public key. That is more work than
-	`gh attestation verify`.
-- The pages do not say if the SignPath Foundation plan includes them. **Ask SignPath** (question 3 in "What SignPath needs").
-
-Decision: keep the GitHub attestation in all cases, because it is free, goes to a public log, and anyone can verify it
-with `gh`. Add the SignPath provenance and VSA files to the release only if the plan includes them. They add a check
-that SignPath did, at no extra cost, but few users run `slsa-verifier`.
-
-SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github>,
-<https://docs.signpath.io/origin-verification>, <https://docs.signpath.io/artifact-configuration/attestations> and
-<https://docs.signpath.io/slsa-attestations> and <https://docs.signpath.io/slsa-attestations/definitions>.
+SignPath sources (read on 2026-12-21): <https://docs.signpath.io/trusted-build-systems/github> and
+<https://docs.signpath.io/origin-verification>.
 
 ## The SignPath application
 
@@ -342,7 +324,7 @@ Each step is one pull request, unless it says otherwise.
 
 1. **API documentation from the Inventor install.** Done in the pull request of this plan, with unit tests and a
 	check of a published single-file server.
-2. **Research (no pull request).** Make the decisions below. Ask SignPath the three questions, then apply (see
+2. **Research (no pull request).** Make the decisions below. Ask SignPath the two questions, then apply (see
 	"The SignPath application").
 3. **Job object.** Add `HiddenInventorJob` with tests that use a harmless child process, not Inventor. It also works in
 	the developer setup, so it can ship first.
