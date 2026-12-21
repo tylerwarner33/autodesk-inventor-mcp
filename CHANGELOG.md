@@ -9,10 +9,10 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [4.0.3] - 2026-12-21
 
 ### Changed
-- `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release, and gives no results on a PC with no Inventor.
+- `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release, and gives no results on a PC with no Inventor. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Removed
-- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file.
+- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ## [4.0.2] - 2026-12-21
 
