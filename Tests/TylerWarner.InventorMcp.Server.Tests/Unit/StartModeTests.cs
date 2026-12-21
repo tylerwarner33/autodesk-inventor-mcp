@@ -1,3 +1,4 @@
+using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
@@ -133,5 +134,18 @@ public sealed class StartModeTests : IDisposable
 
 		Assert.NotNull(list.SaveStartMode(StartMode.Ask));
 		Assert.False(File.Exists(_file));
+	}
+
+	[Theory]
+	[InlineData(null, false, false)]
+	[InlineData(0, true, false)]
+	[InlineData(1, true, true)]
+	public void StartedMessageNamesAnotherInventorOnlyWhenOneRan(int? ranBefore, bool namesProcess, bool namesOther)
+	{
+		string message = InventorTool.StartedMessage(4242, ranBefore);
+
+		Assert.StartsWith("Inventor started", message, StringComparison.Ordinal);
+		Assert.Equal(namesProcess, message.Contains("4242", StringComparison.Ordinal));
+		Assert.Equal(namesOther, message.Contains("already ran", StringComparison.Ordinal));
 	}
 }

@@ -543,11 +543,7 @@ internal static partial class InventorTool
 					newInstance = existing is not null,
 					hidden,
 					window = windowNote,
-					message = (existing is not null
-						? $"A new Inventor process {processId} started next to the Inventor processes that ran, and this session uses it only. "
-						: string.Empty) +
-						"Inventor started and the MCP bridge add-in answered. Call inventor_session to confirm the session. " +
-						"Inventor can still be finishing its start, or waiting for the user at a sign-in or recovery dialog."
+					message = StartedMessage(processId, existing?.Count)
 				};
 			}
 
@@ -595,6 +591,31 @@ internal static partial class InventorTool
 
 			await Task.Delay(_startPollInterval, cancellationToken).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>
+	/// 	The message of a start that worked.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The process that this session uses.
+	/// </param>
+	/// <param name="ranBefore">
+	/// 	For a new instance, how many Inventor processes of the release ran before the start, else null.
+	/// </param>
+	/// <returns>
+	/// 	The message. It names the other processes only when some ran.
+	/// </returns>
+	internal static string StartedMessage(int processId, int? ranBefore)
+	{
+		string instance = ranBefore switch
+		{
+			null => string.Empty,
+			0 => $"This session uses only the new Inventor process {processId}. ",
+			_ => $"This session uses only the new Inventor process {processId}. The Inventor that already ran did not change. "
+		};
+
+		return "Inventor started and the MCP bridge add-in answered. " + instance + "Call inventor_session to confirm the session. " +
+			"Inventor can still be finishing its start, or waiting for the user at a sign-in or recovery dialog.";
 	}
 
 	/// <summary>

@@ -45,10 +45,10 @@ bridge items, then the dialog items, then the checks of the other plans.
 		on the question.
 	- **Expect:** Claude Code shows the window question, and Decline and Esc start nothing. Record what Esc sends.
 		`claude -p` starts nothing on the first call, and the model then calls again with `hidden`.
-- [ ] A panel that shows again in Claude Desktop. The unit tests and a fake panel host passed.
-	- **Do:** answer a start question and a write confirmation. Open another chat, then come back.
-	- **Expect:** each panel shows the answer, and its buttons are off. Desktop asks no permission for
-		`inventor_question_state`.
+- [ ] A write confirmation that shows again in Claude Desktop. The start question passed (see
+	`Docs/Research/Hidden-Inventor.md`). The unit tests and a fake panel host passed for both.
+	- **Do:** with `confirmWriteTools` `true`, answer a write confirmation. Open another chat, then come back.
+	- **Expect:** the panel shows the answer, and its buttons are off.
 - [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
 	`start-failed`.
 	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed

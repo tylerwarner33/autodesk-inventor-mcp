@@ -21,6 +21,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - `inventor_dialogs` and the blocked-call check find a dialog of an Inventor that has no window. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - A Claude Desktop panel under a write tool that Always Allow lets run no longer shows "Settings" and "No settings problems". It shows the message of the result. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 - A Claude Desktop panel that you answered no longer looks open when you come back to the chat. It shows your answer, and its buttons are off. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- The result of `inventor_start` for a new instance names an Inventor that already ran only when one did. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
 
 ## [4.0.3] - 2026-12-21
 

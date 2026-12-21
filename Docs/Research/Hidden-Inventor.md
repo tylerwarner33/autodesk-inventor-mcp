@@ -91,3 +91,5 @@ calls of the panel itself, so the panel in Desktop and the message to the chat a
 | A new chat while Inventor ran | `already-running`, with no question |
 | A new chat with Inventor closed | Inventor started hidden with no question, from the saved `startMode` |
 | Leave the chat after the answer, and come back | The panel looked open again, with its buttons on. Desktop builds the panel again from the first result. `inventor_question_state` corrects this. |
+| The same after that fix, with Don't Start | The panel showed "You chose Don't Start. This question started nothing.", with its buttons off |
+| Come back to a chat that was answered before that fix | The panel said that the question is closed, with its buttons off |
