@@ -34,6 +34,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Fixed
 - When the server refuses a Deny (ex. in an old panel, for a call that already ran), the message to the chat no longer says that nothing changed. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
+- The message to the chat no longer says that the result is in the context of Claude, because Claude Desktop can accept the result and not give it to Claude. It tells Claude to check the result with a read tool. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))
 
 ### Removed
 - `Docs/Tasks/Tool-Settings-Plan.md`, because the tool settings are in the server since 3.0.0, and `Docs/Tasks/Skills-Over-Mcp-Plan.md`, which moved to another repository. ([PR #69](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/69))

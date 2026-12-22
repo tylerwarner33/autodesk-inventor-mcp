@@ -488,7 +488,7 @@ function collapsible(box: HTMLElement): HTMLElement {
  *
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, saved: boolean, resultInContext: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
@@ -496,7 +496,10 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, res
 	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
 	const title = toolTitle === null ? "" : ` (${toolTitle})`;
 	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
-	const where = resultInContext ? "The result is in your context." : "Check the result with a read tool.";
+
+	// A host can accept the model context and not give it to the model, so the text does not say that the model has the result.
+	// See Docs/Research/Tool-Settings-Checks.md, "MCP Apps in Claude Desktop chat".
+	const where = "Check the result with a read tool.";
 
 	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
 	const next = choice === "deny"
@@ -561,14 +564,16 @@ async function answer(choice: Answer): Promise<void> {
 		}
 
 		// The model does not see a panel. A host that supports it adds this to the context of the model.
-		const inContext = await app.updateModelContext({
+		await app.updateModelContext({
 			content: [{ type: "text", text: `The user answered ${choice} in the confirmation panel. Result: ${text.slice(0, ModelContextLimit)}` }],
-		}).then(() => true, () => false);
+		}).catch(() => {
+			// The host has no model context. The message to the chat tells the model to check the result.
+		});
 
 		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
 		const saved = result._meta?.[AlwaysAllowKey];
 
-		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, inContext)) {
+		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true)) {
 			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
 				/ Tell Claude( to continue)?\.$/,
 				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
