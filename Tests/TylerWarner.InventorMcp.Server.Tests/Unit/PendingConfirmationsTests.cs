@@ -153,4 +153,48 @@ public sealed class PendingConfirmationsTests : IDisposable
 
 		Assert.False(model.HasGrant("inventor_set_parameter", PendingConfirmations.WriteKind));
 	}
+
+	[Fact]
+	public void AnotherProcessSeesTheAnswer()
+	{
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = new PendingConfirmations(_folder, _time).Add("inventor_start", null, releaseYear: null, processId: null, PendingConfirmations.StartModeKind);
+
+		Assert.Equal(QuestionState.Waiting, panel.StateOf(pending.Token));
+
+		Assert.NotNull(panel.Take(pending.Token, pending.Digest));
+		panel.RecordAnswer(pending.Token, "hidden", saved: true);
+
+		Assert.Equal(new QuestionState(IsWaiting: false, "hidden", Saved: true), new PendingConfirmations(_folder, _time).StateOf(pending.Token));
+	}
+
+	[Fact]
+	public void ExpiredOrUnknownQuestionIsClosed()
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		PendingToken pending = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
+		_time.Advance(PendingConfirmations.Lifetime + TimeSpan.FromSeconds(1));
+
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(pending.Token));
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(Guid.NewGuid().ToString("D")));
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(@"..\..\ToolSettings"));
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(null));
+	}
+
+	[Fact]
+	public void AnswerStaysLongerThanAPendingCall()
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		PendingToken pending = confirmations.Add("inventor_stop", null, releaseYear: null, processId: null);
+		Assert.NotNull(confirmations.Take(pending.Token, pending.Digest));
+		confirmations.RecordAnswer(pending.Token, "deny");
+
+		_time.Advance(TimeSpan.FromDays(1));
+		confirmations.RemoveExpired();
+		Assert.Equal("deny", confirmations.StateOf(pending.Token).Answer);
+
+		_time.Advance(PendingConfirmations.AnswerLifetime);
+		confirmations.RemoveExpired();
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(pending.Token));
+	}
 }

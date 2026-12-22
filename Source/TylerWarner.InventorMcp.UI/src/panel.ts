@@ -1,4 +1,5 @@
-// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, and the notice of a settings problem.
+// The MCP App panel of the TylerWarner Inventor MCP server: the confirmation of a write tool, the start question of
+// inventor_start, and the notice of a settings problem.
 // All data comes from the tool result and goes into the page through textContent, never as HTML.
 // The keys and the tool names must match McpTools/ConfirmationPanel.cs in the server.
 
@@ -29,6 +30,14 @@ interface Confirmation {
 	discardsUnsavedChanges: boolean;
 }
 
+/** The start question, from the result `_meta` of inventor_start when the user's start mode is "ask". */
+interface StartChoice {
+	token: string;
+	digest: string;
+	/** False when a variable of the client entry sets the mode, so a saved choice would not apply. */
+	canRemember: boolean;
+}
+
 /** The settings problems, from the result `_meta` of any call while a problem exists. */
 interface SettingsNotice {
 	problems: string[];
@@ -42,7 +51,11 @@ const AlwaysAllowKey = "inventormcp/always-allow";
 const SettingsKey = "inventormcp/settings";
 const ConfirmTool = "inventor_confirm";
 const OpenSettingsTool = "inventor_open_settings";
-
+const StartChoiceKey = "inventormcp/start-choice";
+const StartSavedKey = "inventormcp/start-saved";
+const ChooseStartTool = "inventor_choose_start";
+const QuestionStateTool = "inventor_question_state";
+const QuestionStateKey = "inventormcp/question-state";
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -77,6 +90,12 @@ const page = {
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
 	result: element("result"),
+	start: element("start"),
+	remember: element<HTMLInputElement>("remember"),
+	rememberLabel: element("remember-label"),
+	startVisible: element<HTMLButtonElement>("start-visible"),
+	startHidden: element<HTMLButtonElement>("start-hidden"),
+	startCancel: element<HTMLButtonElement>("start-cancel"),
 	status: element("status"),
 };
 
@@ -102,6 +121,14 @@ function readConfirmation(value: unknown): Confirmation | null {
 		document: typeof value.document === "string" ? value.document : null,
 		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
 	};
+}
+
+function readStartChoice(value: unknown): StartChoice | null {
+	if (isRecord(value) === false || typeof value.token !== "string" || typeof value.digest !== "string") {
+		return null;
+	}
+
+	return { token: value.token, digest: value.digest, canRemember: value.canRemember === true };
 }
 
 function readSettings(value: unknown): SettingsNotice | null {
@@ -187,10 +214,8 @@ function showConfirmation(confirmation: Confirmation): void {
 		: `Do not ask again before ${confirmation.tool}.`;
 	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
 	showArguments(confirmation.arguments);
-	page.allow.disabled = false;
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
-	page.alwaysAllow.disabled = false;
-	page.deny.disabled = false;
+	setConfirmButtons(true);
 	showStatus("Nothing changes until you answer.");
 }
 
@@ -203,6 +228,101 @@ let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
+
+/** True after the user answers in this panel, so a late state of the question does not replace the status. */
+let answeredHere = false;
+
+/** The answer that the server recorded. Null when it has none: the question expired, or the record is gone. */
+interface ClosedQuestion {
+	answer: string | null;
+	saved: boolean;
+}
+
+/**
+ * Asks the server if the question was closed before. The host builds the panel again from the first result when the
+ * user comes back to the chat, so the result alone always looks like an open question.
+ *
+ * @returns The closed question, or null when the user can still answer, or when the server gives no state.
+ */
+async function readClosedQuestion(questionToken: string): Promise<ClosedQuestion | null> {
+	try {
+		const result = await app.callServerTool({ name: QuestionStateTool, arguments: { token: questionToken } });
+		const state = result._meta?.[QuestionStateKey];
+
+		if (result.isError === true || isRecord(state) === false || state.waiting !== false || answeredHere) {
+			return null;
+		}
+
+		return { answer: typeof state.answer === "string" ? state.answer : null, saved: state.saved === true };
+	} catch {
+		// The buttons stay on. The server refuses an answer to a closed question.
+		return null;
+	}
+}
+
+/** Shows the earlier answer to a write call, with the buttons off. */
+async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
+	const closed = await readClosedQuestion(questionToken);
+
+	if (closed === null) {
+		return;
+	}
+
+	setConfirmButtons(false);
+
+	const savedText = closed.saved ? " Always Allow was saved." : "";
+
+	switch (closed.answer) {
+		case "deny":
+			showStatus("You denied this call. It did not run.");
+			break;
+		case "allow":
+			showStatus("You answered Allow Once to this call. Ask Claude for the result.");
+			break;
+		case "always-allow":
+			showStatus(`You answered Always Allow to this call.${savedText} Ask Claude for the result.`);
+			break;
+		case "second-question":
+			showStatus(`You allowed this call, and it then asked about your unsaved changes.${savedText} If you did not answer that question, ask Claude to make the change again.`);
+			break;
+		default:
+			showStatus("This question is closed: it was answered before, or it expired. If you still want the change, ask Claude to make it again.");
+	}
+}
+
+/** Shows the earlier answer to the start question, with the buttons off. */
+async function closeAnsweredStart(questionToken: string): Promise<void> {
+	const closed = await readClosedQuestion(questionToken);
+
+	if (closed === null) {
+		return;
+	}
+
+	setStartButtons(false);
+	page.remember.checked = closed.saved;
+
+	const savedText = closed.saved ? " Your choice was saved." : "";
+
+	switch (closed.answer) {
+		case "visible":
+			showStatus(`You chose Show It.${savedText}`);
+			break;
+		case "hidden":
+			showStatus(`You chose Hidden.${savedText}`);
+			break;
+		case "cancel":
+			showStatus("You chose Don't Start. This question started nothing.");
+			break;
+		default:
+			showStatus("This question is closed: it was answered before, or it expired. To start Inventor, ask Claude again.");
+	}
+}
+
+function setConfirmButtons(enabled: boolean): void {
+	page.allow.disabled = enabled === false;
+	page.alwaysAllow.disabled = enabled === false;
+	page.deny.disabled = enabled === false;
+}
 
 /**
  * The status after the answer, with the result of "Always Allow" when the user chose it.
@@ -413,9 +533,8 @@ async function answer(choice: Answer): Promise<void> {
 		return;
 	}
 
-	page.allow.disabled = true;
-	page.alwaysAllow.disabled = true;
-	page.deny.disabled = true;
+	answeredHere = true;
+	setConfirmButtons(false);
 	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
 	try {
@@ -464,15 +583,125 @@ async function answer(choice: Answer): Promise<void> {
 	}
 }
 
+let startChoice: StartChoice | null = null;
+
+type StartAnswer = "visible" | "hidden" | "cancel";
+
+function showStartChoice(choice: StartChoice): void {
+	startChoice = choice;
+	page.title.textContent = "TylerWarner Inventor MCP · Start Inventor";
+	page.start.hidden = false;
+	page.rememberLabel.hidden = choice.canRemember === false;
+	page.remember.checked = false;
+	setStartButtons(true);
+	showStatus("Nothing starts until you answer.");
+}
+
+function setStartButtons(enabled: boolean): void {
+	page.startVisible.disabled = enabled === false;
+	page.startHidden.disabled = enabled === false;
+	page.startCancel.disabled = enabled === false;
+	page.remember.disabled = enabled === false;
+}
+
+/**
+ * Sends the choice to the chat, so the model calls inventor_start again with it. The panel does not start Inventor:
+ * Claude Desktop sends the calls of a panel to a second server process, and the process that starts Inventor owns it.
+ * The text is fixed, as in continueChat.
+ */
+async function continueStart(choice: StartAnswer, saved: boolean): Promise<boolean> {
+	if (app.getHostCapabilities()?.message === undefined) {
+		return false;
+	}
+
+	const text = choice === "cancel"
+		? "Canceled: inventor_start (Start Inventor).\nNothing was started. Do not start Inventor another way."
+		: `Chose ${choice === "hidden" ? "Hidden" : "Show It"}: inventor_start (Start Inventor).\nCall inventor_start again with hidden ${choice === "hidden" ? "true" : "false"}.${saved ? " The choice is saved for the next starts." : ""}`;
+
+	try {
+		const sent = await app.sendMessage({ role: "user", content: [{ type: "text", text }] });
+		return sent.isError !== true;
+	} catch {
+		// The host refused the message. The status still tells the user to tell Claude.
+		return false;
+	}
+}
+
+async function answerStart(choice: StartAnswer): Promise<void> {
+	if (startChoice === null) {
+		return;
+	}
+
+	const remember = choice !== "cancel" && page.remember.checked;
+	answeredHere = true;
+	setStartButtons(false);
+	showStatus("Sending your answer...");
+
+	try {
+		const result = await app.callServerTool({
+			name: ChooseStartTool,
+			arguments: { token: startChoice.token, digest: startChoice.digest, answer: choice, remember },
+		});
+
+		if (result.isError === true) {
+			showStatus(`The answer was not accepted. ${formatMessage(firstText(result))}`);
+			return;
+		}
+
+		const saved = result._meta?.[StartSavedKey] === true;
+		const what = choice === "cancel" ? "Inventor does not start." : `Inventor starts ${choice === "hidden" ? "hidden" : "with its window"}.`;
+		const savedText = remember ? (saved ? " Your choice is saved." : " Your choice was not saved.") : "";
+		showStatus(`${what}${savedText} Tell Claude to continue.`);
+
+		void app.updateModelContext({
+			content: [{ type: "text", text: `The user answered ${choice} in the start panel of inventor_start.` }],
+		}).catch(() => undefined);
+
+		if (await continueStart(choice, saved)) {
+			showStatus(`${what}${savedText} A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue.`);
+		}
+	} catch (error) {
+		setStartButtons(true);
+		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	}
+}
+
+/** The message of a JSON result, else the text as it came. */
+function formatMessage(text: string): string {
+	try {
+		const parsed: unknown = JSON.parse(text);
+
+		if (isRecord(parsed) && typeof parsed.message === "string") {
+			return parsed.message;
+		}
+	} catch {
+		// Not JSON, so the text shows as it came.
+	}
+
+	return text;
+}
+
+page.startVisible.addEventListener("click", () => void answerStart("visible"));
+page.startHidden.addEventListener("click", () => void answerStart("hidden"));
+page.startCancel.addEventListener("click", () => void answerStart("cancel"));
+
 page.allow.addEventListener("click", () => void answer("allow"));
 page.alwaysAllow.addEventListener("click", () => void answer("always-allow"));
 page.deny.addEventListener("click", () => void answer("deny"));
 
 // Esc denies, as in the prompts of the host. No key allows a call: a key pressed by mistake must never change a model.
+// In the start question, Esc starts nothing.
 document.addEventListener("keydown", (event) => {
-	if (event.key === "Escape" && page.deny.disabled === false && page.deny.offsetParent !== null) {
+	if (event.key !== "Escape") {
+		return;
+	}
+
+	if (page.deny.disabled === false && page.deny.offsetParent !== null) {
 		event.preventDefault();
 		void answer("deny");
+	} else if (page.startCancel.disabled === false && page.startCancel.offsetParent !== null) {
+		event.preventDefault();
+		void answerStart("cancel");
 	}
 });
 
@@ -507,11 +736,26 @@ app.ontoolresult = (result) => {
 		toolTitle = confirmation.title;
 		kind = confirmation.kind;
 		showConfirmation(confirmation);
+		void closeAnsweredConfirmation(confirmation.token);
 		return;
 	}
 
-	page.title.textContent = "TylerWarner Inventor MCP · Settings";
-	showStatus(settings === null ? "No settings problems." : "The call ran. Fix the settings to stop this notice.");
+	const start = readStartChoice(meta[StartChoiceKey]);
+
+	if (start !== null) {
+		showStartChoice(start);
+		void closeAnsweredStart(start.token);
+		return;
+	}
+
+	if (settings !== null) {
+		page.title.textContent = "TylerWarner Inventor MCP · Settings";
+		showStatus("The call ran. Fix the settings to stop this notice.");
+		return;
+	}
+
+	// A call that asked nothing (ex. a start that the setting decided, or a tool that Always Allow lets run).
+	showStatus(formatMessage(firstText(result)) || "The call ran with no question.");
 };
 
 app.onhostcontextchanged = (context) => applyHostContext(context);

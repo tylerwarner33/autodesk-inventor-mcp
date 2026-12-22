@@ -22,6 +22,7 @@ internal sealed class MainThreadDispatcher : IDisposable
 	// RegisterClassEx stores a raw function pointer, so the delegate must stay reachable for the window's whole life.
 	private readonly WndProcDelegate _wndProc;
 
+	private Action? _beforeFirstWork;
 	private IntPtr _windowHandle;
 	private int _mainThreadId;
 	private int _runningWork;
@@ -45,7 +46,17 @@ internal sealed class MainThreadDispatcher : IDisposable
 	/// </remarks>
 	public uint WorkStartedTick { get; private set; }
 
-	public MainThreadDispatcher() => _wndProc = WindowProcedure;
+	/// <summary>
+	/// 	Creates the dispatcher. <see cref="Start"/> creates its window.
+	/// </summary>
+	/// <param name="beforeFirstWork">
+	/// 	Runs one time on Inventor's main thread, before the first work of a bridge call. Null for none.
+	/// </param>
+	public MainThreadDispatcher(Action? beforeFirstWork = null)
+	{
+		_wndProc = WindowProcedure;
+		_beforeFirstWork = beforeFirstWork;
+	}
 
 	/// <summary>
 	/// 	Creates the message only window. Must be called from Inventor's main thread.
@@ -137,6 +148,10 @@ internal sealed class MainThreadDispatcher : IDisposable
 	{
 		if (message is WorkMessage)
 		{
+			Action? before = _beforeFirstWork;
+			_beforeFirstWork = null;
+			before?.Invoke();
+
 			// Drain fully: several posts can coalesce into fewer messages under load.
 			while (_work.TryDequeue(out Action? item))
 			{

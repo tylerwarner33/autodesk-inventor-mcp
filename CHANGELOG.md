@@ -6,6 +6,25 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [4.1.0] - 2026-12-21
+
+### Added
+- `inventor_start` has `hidden`, which starts a separate Inventor with no window and no Vault sign-in prompt, for this session only. It does not touch an Inventor that you have open. When another program asks Windows for Inventor at the same moment and gets the hidden one, `inventor_start` leaves it to that program and returns `inventor-taken`, and Claude starts another one. Update the add-in for this. It closes when the server ends, or shows its window if a document has unsaved changes. That Inventor then closes with its close button, after you save or close the documents. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- `inventor_window` shows the Inventor of the session, or hides one that was started with `hidden`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- The setting `startMode` (`ask`, `visible` or `hidden`) decides how `inventor_start` starts Inventor when the request does not say. The default `ask` asks you only when a new Inventor must start: a question in Claude Code, or a panel in Claude Desktop chat, with **Remember my choice**. Esc starts nothing. `claude -p`, where nobody can answer, starts Inventor hidden: the release that ran last, or else the newest one with the add-in. `INVENTORMCP_START_MODE` sets the mode for one client entry, ex. one project. See "Start Inventor hidden or visible" in `Docs/Tools.md`. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- `inventor_api_lookup` reads Autodesk's API documentation from the folder of each installed Inventor when the server has no copy of it. Build the server with `-p:BundleInventorApiDocumentation=false` to leave the copy out, ex. for an installer. `Docs/Tasks/Install-Without-Sdk.md` plans that installer. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
+### Changed
+- `inventor_start` starts Inventor as a normal child process, and no longer assigns Explorer as its parent, which security software can report. Inventor stays open when the client closes normally. When the client crashes or is ended by force, an Inventor that the server started ends at once, also one with a window, and unsaved changes are lost. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
+### Fixed
+- `inventor_dialogs` and the blocked-call check find a dialog of an Inventor that has no window. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- A Claude Desktop panel under a write tool that Always Allow lets run no longer shows "Settings" and "No settings problems". It shows the message of the result. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- A Claude Desktop panel that you answered no longer looks open when you come back to the chat. It shows your answer, and its buttons are off. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- When the add-in is not deployed for a release, `inventor_start` tells Claude to ask you, so Claude no longer builds and deploys the add-in by itself. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- Claude no longer tells you to click Always Allow when the panel does not have that button. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+- The result of `inventor_start` for a new instance names an Inventor that already ran only when one did. ([PR #70](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/70))
+
 ## [4.0.3] - 2026-12-21
 
 ### Changed

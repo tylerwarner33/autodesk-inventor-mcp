@@ -5,12 +5,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -23,7 +27,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	The tools as a client sees them, through the same registration as <c>Program.cs</c>.
 /// </summary>
 /// <remarks>
-/// 	No test here calls a tool that uses the bridge, because the bridge of the host would find a real Inventor.
+/// 	The host looks for pipes with a test prefix and sees a fake release, so no test finds or starts a real Inventor.
 /// </remarks>
 [Trait("Level", "Unit")]
 public sealed class ToolPipelineTests
@@ -339,9 +343,10 @@ public sealed class ToolPipelineTests
 		IList<McpClientTool> plainTools = await plain.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 		IList<McpClientTool> panelTools = await panels.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
-		Assert.DoesNotContain(plainTools, static tool => tool.Name is "inventor_confirm" or "inventor_open_settings");
+		Assert.DoesNotContain(plainTools, static tool => tool.Name is "inventor_confirm" or "inventor_open_settings" or "inventor_question_state");
 		Assert.Contains(panelTools, static tool => tool.Name == "inventor_confirm" && Visibility(tool) == "app");
 		Assert.Contains(panelTools, static tool => tool.Name == "inventor_open_settings" && Visibility(tool) == "app");
+		Assert.Contains(panelTools, static tool => tool.Name == "inventor_question_state" && Visibility(tool) == "app");
 	}
 
 	[Fact]
@@ -467,7 +472,7 @@ public sealed class ToolPipelineTests
 
 		Assert.NotEqual(true, denied.IsError);
 		Assert.Contains("denied", Text(denied), StringComparison.Ordinal);
-		Assert.Empty(Directory.EnumerateFiles(server.ConfirmationFolder));
+		Assert.Equal(".answer", Path.GetExtension(Assert.Single(Directory.EnumerateFiles(server.ConfirmationFolder))));
 
 		CallToolResult again = await server.Client.CallToolAsync(
 			"inventor_confirm",
@@ -481,6 +486,23 @@ public sealed class ToolPipelineTests
 		Assert.Equal(
 			["inventor_close_documents waiting-for-user", "inventor_confirm ok", "inventor_confirm error"],
 			server.Outcomes);
+
+		// A panel that shows again after the user comes back to the chat learns the answer.
+		await AssertQuestionStateAsync(server, token, waiting: false, "deny", saved: false);
+	}
+
+	private static async Task AssertQuestionStateAsync(ToolServer server, string token, bool waiting, string? answer, bool saved)
+	{
+		CallToolResult result = await server.Client.CallToolAsync(
+			ConfirmationPanel.QuestionStateTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = token },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, result.IsError);
+		JsonNode state = Assert.IsType<JsonObject>(result.Meta?[ConfirmationPanel.QuestionStateKey]);
+		Assert.Equal(waiting, state["waiting"]!.GetValue<bool>());
+		Assert.Equal(answer, state["answer"]?.GetValue<string>());
+		Assert.Equal(saved, state["saved"]!.GetValue<bool>());
 	}
 
 	[Fact]
@@ -641,6 +663,7 @@ public sealed class ToolPipelineTests
 		CallToolResult waiting = await model.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
 		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
 		Assert.True(confirmation["canAlwaysAllow"]!.GetValue<bool>());
+		Assert.Contains("clicks Allow Once or Always Allow,", Text(waiting), StringComparison.Ordinal);
 
 		CallToolResult allowed = await panel.Client.CallToolAsync(
 			"inventor_confirm",
@@ -753,6 +776,7 @@ public sealed class ToolPipelineTests
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.False(waiting.Meta?["inventormcp/confirmation"]?["canAlwaysAllow"]?.GetValue<bool>());
+		Assert.Contains("clicks Allow Once,", Text(waiting), StringComparison.Ordinal);
 	}
 
 	/// <summary>
@@ -1048,6 +1072,393 @@ public sealed class ToolPipelineTests
 	}
 
 	/// <summary>
+	/// 	The release that the start tests see as installed. Its program does not exist, so no test starts a real Inventor.
+	/// </summary>
+	private static readonly InventorRelease _fakeRelease = new(2025, 29, @"C:\InventorMcp.Tests\Missing\Inventor.exe", AddInDeployed: true);
+
+	private static InventorInstallations FakeInstallations(IReadOnlyList<InventorRelease>? installed = null, IReadOnlyList<RunningInventor>? running = null, int? defaultYear = null) =>
+		new(NullLogger<InventorInstallations>.Instance, () => installed ?? [_fakeRelease], _ => running ?? [], () => defaultYear);
+
+	private static Dictionary<string, object?> StartArguments(bool? hidden = null, bool newInstance = false)
+	{
+		Dictionary<string, object?> arguments = new(StringComparer.Ordinal) { ["version"] = 2025 };
+
+		if (hidden is { } value)
+			arguments["hidden"] = value;
+
+		if (newInstance)
+			arguments["newInstance"] = true;
+
+		return arguments;
+	}
+
+	/// <summary>
+	/// 	The error of a start that tried to run the program, which proves that it did not stop at the question.
+	/// </summary>
+	private static void AssertWentOnToStart(CallToolResult result) =>
+		Assert.Contains("start-failed", Text(result), StringComparison.Ordinal);
+
+	/// <summary>
+	/// 	A hidden Inventor of this server that still loads. The test process stands for it.
+	/// </summary>
+	private static (InventorInstallations Installations, StartedInventors Started) LoadingHidden()
+	{
+		StartedInventors started = new(static _ => DateTime.UnixEpoch);
+		started.Add(Environment.ProcessId);
+
+		return (FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: false, 2025, IsAutomation: true)]), started);
+	}
+
+	private static ValueTask<ElicitResult> NoQuestionAsync(ElicitRequestParams? request, CancellationToken cancellationToken) =>
+		throw new InvalidOperationException("The start asked a question.");
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData(true)]
+	public async Task StartUsesItsOwnHiddenInventorThatStillLoads(bool? hidden)
+	{
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(hidden), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("still-starting", Text(result), StringComparison.Ordinal);
+		Assert.Contains(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), Text(result), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(true, true)]
+	[InlineData(false, false)]
+	public async Task StartOpensOneMoreInventorWhenTheCallSaysSo(bool hidden, bool newInstance)
+	{
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(hidden, newInstance), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	/// <summary>
+	/// 	The session uses its own hidden Inventor again, with no question and no second process.
+	/// </summary>
+	[Fact]
+	public async Task StartUsesItsOwnHiddenInventorThatHostsTheBridge()
+	{
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		(InventorInstallations installations, StartedInventors started) = LoadingHidden();
+		ReleaseSelection selection = new(inventor.Prefix, environmentValue: string.Empty, isAutomation: static _ => true, isAddInDeployed: static _ => true);
+		// The test process hosts the pipe, and it is not Inventor, so the check of the host accepts it.
+		await using BridgeClient bridge = new(
+			NullLogger<BridgeClient>.Instance, new FakeDialogs(), TimeProvider.System, selection, static () => DialogSettings.Defaults, static _ => null, static _ => [], static _ => true, static _ => true);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: installations, started: started, selection: selection, bridge: bridge);
+
+		Task<CallToolResult> call = server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken).AsTask();
+		TestConnection connection = await inventor.AcceptAsync();
+		TestRequest request = await connection.ReadRequestAsync();
+		Assert.Equal(BridgeOperations.Session, request.Operation);
+		await connection.RespondAsync(request.Id, new SessionInfo("2025", 2025, Environment.ProcessId, null, 0, IsBusy: false));
+
+		Assert.Contains("already-running", Text(await call), StringComparison.Ordinal);
+		Assert.Equal(Environment.ProcessId, selection.ChosenProcessId);
+	}
+
+	[Fact]
+	public async Task StartDoesNotAskAboutAReleaseThatCannotStart()
+	{
+		InventorInstallations notDeployed = FakeInstallations([_fakeRelease with { AddInDeployed = false }]);
+		await using (ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: notDeployed))
+		{
+			CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+			Assert.Contains("addin-not-deployed", Text(result), StringComparison.Ordinal);
+		}
+
+		InventorInstallations noBridge = FakeInstallations(running: [new RunningInventor(4242, null, null, HasMainWindow: true, 2025)]);
+		await using (ToolServer server = await ToolServer.StartAsync(_allTools, NoQuestionAsync, installations: noBridge))
+		{
+			CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+			Assert.Contains("inventor-starting-or-no-bridge", Text(result), StringComparison.Ordinal);
+		}
+	}
+
+	[Fact]
+	public async Task StartPanelAsksAndSavesTheChoiceOneTime()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		McpClientTool start = (await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_start");
+		Assert.Equal("ui://inventor-mcp/panel.html", PanelUri(start));
+
+		CallToolResult waiting = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, waiting.IsError);
+		Assert.Contains("waiting-for-user", Text(waiting), StringComparison.Ordinal);
+		JsonNode question = waiting.Meta![ConfirmationPanel.StartChoiceKey]!;
+		Assert.True(question["canRemember"]!.GetValue<bool>());
+		Assert.Contains("inventor_start waiting-for-user", server.Outcomes);
+
+		Dictionary<string, object?> answer = new(StringComparer.Ordinal)
+		{
+			["token"] = question["token"]!.GetValue<string>(),
+			["digest"] = question["digest"]!.GetValue<string>(),
+			["answer"] = "hidden",
+			["remember"] = true
+		};
+
+		// Reading the state does not use the token up.
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: true, answer: null, saved: false);
+
+		CallToolResult chosen = await server.Client.CallToolAsync(ConfirmationPanel.ChooseStartTool, answer, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, chosen.IsError);
+		Assert.True(chosen.Meta![ConfirmationPanel.StartSavedKey]!.GetValue<bool>());
+		Assert.Contains("\"startMode\": \"hidden\"", await File.ReadAllTextAsync(server.SettingsFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+		CallToolResult again = await server.Client.CallToolAsync(ConfirmationPanel.ChooseStartTool, answer, cancellationToken: TestContext.Current.CancellationToken);
+		Assert.True(again.IsError);
+		Assert.Contains("token-not-valid", Text(again), StringComparison.Ordinal);
+
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: false, "hidden", saved: true);
+
+		// The saved choice applies to the next start, which asks nothing.
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task ConfirmDoesNotRunAStartQuestion()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		CallToolResult waiting = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+		JsonNode question = waiting.Meta![ConfirmationPanel.StartChoiceKey]!;
+
+		CallToolResult confirmed = await server.Client.CallToolAsync(
+			ConfirmationPanel.ConfirmTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal)
+			{
+				["token"] = question["token"]!.GetValue<string>(),
+				["digest"] = question["digest"]!.GetValue<string>(),
+				["answer"] = "allow"
+			},
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(confirmed.IsError);
+		Assert.Contains("token-not-valid", Text(confirmed), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StartPanelCancelStartsNothingAndSavesNothing()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		CallToolResult waiting = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+		JsonNode question = waiting.Meta![ConfirmationPanel.StartChoiceKey]!;
+
+		CallToolResult canceled = await server.Client.CallToolAsync(
+			ConfirmationPanel.ChooseStartTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal)
+			{
+				["token"] = question["token"]!.GetValue<string>(),
+				["digest"] = question["digest"]!.GetValue<string>(),
+				["answer"] = "cancel",
+				["remember"] = true
+			},
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, canceled.IsError);
+		Assert.Contains("canceled", Text(canceled), StringComparison.Ordinal);
+		Assert.False(File.Exists(server.SettingsFile));
+		await AssertQuestionStateAsync(server, question["token"]!.GetValue<string>(), waiting: false, "cancel", saved: false);
+	}
+
+	[Theory]
+	[InlineData("decline", "canceled")]
+	[InlineData("cancel", "start-mode-required")]
+	public async Task StartQuestionWithoutAChoiceStartsNothing(string action, string status)
+	{
+		List<ElicitRequestParams?> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(request, _) =>
+			{
+				questions.Add(request);
+				return ValueTask.FromResult(new ElicitResult { Action = action });
+			});
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		ElicitRequestParams question = Assert.Single(questions)!;
+		Assert.Contains("window", question.RequestedSchema!.Properties.Keys);
+
+		Assert.Contains(status, Text(result), StringComparison.Ordinal);
+		Assert.Contains("Nothing was started", Text(result), StringComparison.Ordinal);
+	}
+
+	private static ValueTask<ElicitResult> CancelAsync(ElicitRequestParams? request, CancellationToken cancellationToken) =>
+		ValueTask.FromResult(new ElicitResult { Action = "cancel" });
+
+	/// <summary>
+	/// 	A client session of <c>claude -p</c>, with a time limit that a slow test machine cannot reach.
+	/// </summary>
+	private static ClientSession PrintMode => new("sdk-cli", TimeSpan.FromMinutes(5));
+
+	[Fact]
+	public async Task StartWithNoPersonGoesOnAfterTheClosedQuestion()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, session: PrintMode);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task DeclineStartsNothingAlsoWithNoPerson()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			static (_, _) => ValueTask.FromResult(new ElicitResult { Action = "decline" }),
+			session: PrintMode);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task SlowCancelStartsNothingWhenTheVariableIsInherited()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, session: new ClientSession("sdk-cli", TimeSpan.Zero));
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("start-mode-required", Text(result), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(2026, "2026")]
+	[InlineData(null, "2027")]
+	[InlineData(2025, "2027")]
+	[InlineData(2024, "2027")]
+	public async Task StartWithNoPersonUsesTheDefaultReleaseThenTheNewest(int? defaultYear, string expected)
+	{
+		// The add-in is not deployed for 2025, so 2025 cannot start also as the default.
+		InventorInstallations installations = FakeInstallations(
+			[_fakeRelease with { AddInDeployed = false }, _fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }],
+			defaultYear: defaultYear);
+
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, installations: installations, session: PrintMode);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		AssertWentOnToStart(result);
+		Assert.Contains($"Autodesk Inventor {expected}", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StartWithAPersonDoesNotChooseTheRelease()
+	{
+		InventorInstallations installations = FakeInstallations([_fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }], defaultYear: 2026);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, installations: installations);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("version-required", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StartWithNoPersonDoesNotStopForAnInventorWithNoBridge()
+	{
+		InventorInstallations installations = FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: true, 2025)]);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, installations: installations, session: PrintMode);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task StartQuestionAnswerIsSavedWhenTheUserAsks()
+	{
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(_, _) =>
+			{
+				questions++;
+				return ValueTask.FromResult(new ElicitResult
+				{
+					Action = "accept",
+					Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+					{
+						["window"] = JsonSerializer.SerializeToElement("visible"),
+						["remember"] = JsonSerializer.SerializeToElement(true)
+					}
+				});
+			});
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+		Assert.Contains("\"startMode\": \"visible\"", await File.ReadAllTextAsync(server.SettingsFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+		Assert.Equal(1, questions);
+	}
+
+	[Theory]
+	[InlineData(null, true)]
+	[InlineData(StartMode.Ask, false)]
+	public async Task StartQuestionOffersToRememberOnlyWhenTheChoiceWouldApply(string? variable, bool offered)
+	{
+		ElicitRequestParams? question = null;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools with { VariableStartMode = variable },
+			(request, _) =>
+			{
+				question = request;
+
+				// A client can send a field that the form does not have.
+				return ValueTask.FromResult(new ElicitResult
+				{
+					Action = "accept",
+					Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+					{
+						["window"] = JsonSerializer.SerializeToElement("visible"),
+						["remember"] = JsonSerializer.SerializeToElement(true)
+					}
+				});
+			});
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+
+		Assert.Equal(offered, question!.RequestedSchema!.Properties.ContainsKey("remember"));
+		Assert.Equal(offered, File.Exists(server.SettingsFile) && (await File.ReadAllTextAsync(server.SettingsFile, TestContext.Current.CancellationToken)).Contains("\"startMode\": \"visible\"", StringComparison.Ordinal));
+	}
+
+	[Theory]
+	[InlineData(null, true)]
+	[InlineData(StartMode.Visible, null)]
+	[InlineData(StartMode.Hidden, null)]
+	public async Task StartAsksNothingWhenTheCallOrTheVariableDecides(string? variable, bool? hidden)
+	{
+		SafetySettings settings = variable is null ? _allTools : _allTools with { VariableStartMode = variable };
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			settings,
+			NoQuestionAsync);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(hidden), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task StartWithNoWayToAskTellsTheModelToAsk()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.Contains("start-mode-required", Text(result), StringComparison.Ordinal);
+	}
+
+	/// <summary>
 	/// 	Settings in which only the files decide the confirmation, so the "Always allow" list applies.
 	/// </summary>
 	private static SafetySettings AlwaysAllowSettings { get; } = new(ReadOnlyTools: false, ConfirmWriteTools: true) { CanAlwaysAllow = true };
@@ -1206,6 +1617,7 @@ public sealed class ToolPipelineTests
 		Assert.Equal("unsaved-changes", unsaved["kind"]!.GetValue<string>());
 		Assert.Equal("Part1", unsaved["document"]!.GetValue<string>());
 		Assert.Equal(0, tool.Runs);
+		await AssertQuestionStateAsync(server, write["token"]!.GetValue<string>(), waiting: false, "second-question", saved: false);
 
 		CallToolResult always = await server.Client.CallToolAsync(
 			"inventor_confirm",
@@ -1215,6 +1627,7 @@ public sealed class ToolPipelineTests
 		Assert.Equal(1, tool.Runs);
 		Assert.True(always.Meta?["inventormcp/always-allow"]?["saved"]?.GetValue<bool>());
 		Assert.Equal("unsaved-changes", always.Meta?["inventormcp/always-allow"]?["kind"]?.GetValue<string>());
+		await AssertQuestionStateAsync(server, unsaved["token"]!.GetValue<string>(), waiting: false, "always-allow", saved: true);
 	}
 
 	[Fact]
@@ -1408,7 +1821,12 @@ public sealed class ToolPipelineTests
 			bool panels = false,
 			McpServerTool? replace = null,
 			string? confirmationFolder = null,
-			string? settingsFile = null)
+			string? settingsFile = null,
+			InventorInstallations? installations = null,
+			StartedInventors? started = null,
+			ReleaseSelection? selection = null,
+			BridgeClient? bridge = null,
+			ClientSession? session = null)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
@@ -1421,7 +1839,16 @@ public sealed class ToolPipelineTests
 			_ = builder.Logging.ClearProviders();
 			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
 			_ = builder.Services.AddSingleton(confirmations);
+			_ = builder.Services.AddSingleton(installations ?? FakeInstallations());
+			_ = builder.Services.AddSingleton(started ?? new StartedInventors());
+			// Never the variable of the client that runs the tests.
+			_ = builder.Services.AddSingleton(session ?? new ClientSession(entrypoint: null));
+			// A prefix of this test only, so a start never finds a real Inventor on the test machine.
+			_ = builder.Services.AddSingleton(selection ?? new ReleaseSelection($"InventorMcp.Test.{Guid.NewGuid():N}", environmentValue: string.Empty));
 			_ = builder.Services.AddSingleton(new AlwaysAllowList(settingsFile, settings, confirmations));
+
+			if (bridge is not null)
+				_ = builder.Services.AddSingleton(bridge);
 
 			_ = builder.Services.AddMcpServer()
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())

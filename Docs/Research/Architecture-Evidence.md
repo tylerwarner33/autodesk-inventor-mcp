@@ -131,7 +131,9 @@ No client of this server supported the Skills over MCP extension when it was add
 On Inventor 2026, the prelude added a few tens of milliseconds to a snippet, which is small against a typical snippet
 call.
 
-## The server may start Inventor, with Explorer as its parent
+## The server starts Inventor as its child process
+
+Until 4.1.0, the server assigned Explorer as the parent of Inventor. These checks are of that method.
 
 Each process checked was in a job, including Claude Code, the server, and Inventor started from Explorer. The innermost
 job under Claude Code had `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK` and no `KILL_ON_JOB_CLOSE`, but outer jobs cannot
@@ -140,15 +142,40 @@ be queried, and other clients may differ.
 Inventor 2025 started with Explorer as its parent survived the server's normal exit, and survived `taskkill /T /F` of
 the server.
 
+The job of `dotnet tool exec` comes from `ProcessReaper` in the .NET SDK. It sets only `KILL_ON_JOB_CLOSE`, and removes it
+when the child ends.
+
+Measured on 2026-12-20 with Inventor 2025.4, 2026.4 and 2027.2, with the child process start and a test client that ran
+`dotnet tool exec`. Each row is one start on each release, and the result was the same on all three:
+
+| Start | The client | Inventor |
+| --- | --- | --- |
+| Normal | Closed stdin | Stayed open |
+| Hidden | Closed stdin | Ended |
+| Hidden | Ended `dotnet tool exec` by force | Ended |
+
+Measured on 2026-12-22 with Claude Code 2.1.355 and Inventor 2027.2. For the last two rows, the server ran through
+`dotnet tool exec`, and only the process of Claude Code was ended, as in a crash:
+
+| Start | Claude Code | Inventor |
+| --- | --- | --- |
+| Normal | `/exit` | Stayed open |
+| Hidden (2026.4) | `/exit` | Ended |
+| Normal | Ended by force | Ended 0.2 s later |
+| Hidden | Ended by force | Ended at the same moment |
+
+Inventor got `DOTNET_ROLL_FORWARD=Major` from the start chain. Inventor 2025 still loaded .NET 8.0.34, and 2026
+and 2027 loaded .NET 10.0.16, because `Major` applies only when the required major version is missing.
+
 ## The server waits for Inventor, not the model
 
 Before `waitSeconds`, the messages said "call inventor_session later" and "retry shortly", but no tool could wait. A
 model then wrote its own wait loop in Git Bash, which cannot list named pipes, and the loop never saw Inventor start.
 
-Elicitation is not yet seen to work in a client. In Claude Code 2.1.289, `inventor_start` with no version returned the
-input request, but the client showed no form, sent no retry, and kept the call open. The next call, with the version
-given, started Inventor. Find whether the client declared elicitation for that request before the check in
-`Docs/Tasks/Live-Verification.md` runs again.
+In Claude Code 2.1.289, `inventor_start` with no version returned the input request, but the client showed no form, sent
+no retry, and kept the call open. Claude Code 2.1.355 shows it (2026-12-22). It uses the new protocol (`server/discover`),
+and answered two input requests in one call: the release form, then the window question. Inventor 2026 then started
+hidden, as chosen.
 
 ## The interop comes from a package
 

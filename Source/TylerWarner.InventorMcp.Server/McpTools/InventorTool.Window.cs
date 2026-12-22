@@ -1,0 +1,231 @@
+using System.ComponentModel;
+using System.Text.Json;
+
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
+
+using ModelContextProtocol.Server;
+
+namespace TylerWarner.InventorMcp.Server.McpTools;
+
+internal static partial class InventorTool
+{
+	/// <summary>
+	/// 	Stops COM from giving this Inventor to another program that asks for <c>Inventor.Application</c>.
+	/// </summary>
+	/// <remarks>
+	/// 	Inventor registers itself with COM when it starts with the automation switch. A program that creates an Inventor
+	/// 	would then get this one, open documents in it, and quit it. See <c>Docs/Research/Hidden-Inventor.md</c>.
+	/// </remarks>
+	private const string ShieldSnippet = """
+		[System.Runtime.InteropServices.DllImport("ole32.dll")] static extern int CoSuspendClassObjects();
+		return System.Text.Json.JsonSerializer.Serialize(new
+		{
+			result = CoSuspendClassObjects(),
+			start = System.Environment.GetEnvironmentVariable("INVENTORMCP_HIDDEN_START")
+		});
+		""";
+
+	/// <summary>
+	/// 	Closes an Inventor that was started hidden, or leaves it to the user when it has unsaved changes or is in view with
+	/// 	a document open.
+	/// </summary>
+	/// <remarks>
+	/// 	The close button of such an Inventor only hides its window. With the server gone, nothing could show or close it
+	/// 	again. So a timer on the main thread stays in Inventor, and quits it after the window hides.
+	/// 	The timer type comes by name, because a snippet has no reference to Windows Forms, which Inventor loads.
+	/// 	A tick must not throw, because Inventor would get the exception. Inventor can refuse a call while it is busy, and
+	/// 	the next tick tries again.
+	/// </remarks>
+	internal const string LeaveOrQuitSnippet = """
+		var inventor = Application;
+		Func<bool> unsaved = () => inventor.Documents.OfType<Document>().Any(document => document.Dirty);
+		bool keep = unsaved();
+		if (keep) inventor.Visible = true;
+		else keep = inventor.Visible && inventor.Documents.Count > 0;
+
+		if (keep is false)
+		{
+			inventor.Quit();
+			return "{}";
+		}
+
+		dynamic watch = Activator.CreateInstance(Type.GetType("System.Windows.Forms.Timer, System.Windows.Forms", throwOnError: true));
+		watch.Interval = 1000;
+		watch.Tick += new EventHandler((sender, arguments) =>
+		{
+			try
+			{
+				if (inventor.Visible) return;
+				if (unsaved()) { inventor.Visible = true; return; }
+				watch.Stop();
+				inventor.Quit();
+			}
+			catch (Exception)
+			{
+				watch.Start();
+			}
+		});
+		watch.Start();
+		return "{}";
+		""";
+
+	private const string QuitSnippet = """
+		Application.Quit();
+		return "{}";
+		""";
+
+	[McpServerTool(Name = "inventor_window", Title = "Show or hide the Inventor window", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
+	[Description("""
+		Shows or hides the window of the Inventor that this session uses. Use it to show an Inventor that inventor_start
+		started with hidden, ex. when the user wants to see the model, and to hide it again.
+
+		It hides only an Inventor that this server started hidden, never one that the user opened.
+
+		The close button of an Inventor that was started hidden only hides the window. To close that Inventor, use
+		inventor_stop.
+		""")]
+	public static async Task<object> WindowAsync(
+		BridgeClient bridge,
+		StartedInventors started,
+		[Description("True to show the window, false to hide it.")] bool visible,
+		CancellationToken cancellationToken = default) =>
+		await UnlessBlockedAsync(
+			bridge,
+			() => SafeAsync(async () =>
+			{
+				// Connects first, so the process of the check is the process of the change.
+				_ = await bridge.InvokeAsync<Contracts.Models.SessionInfo>(Contracts.BridgeOperations.Session, null, cancellationToken).ConfigureAwait(false);
+
+				if (visible is false && (bridge.InventorProcessId is not int processId || IsHiddenStart(started, processId) is false))
+				{
+					return new
+					{
+						error = "not-started-hidden",
+						message = $"This server did not start the Inventor process {bridge.InventorProcessId} hidden, so it does not hide its window. Nothing changed."
+					};
+				}
+
+				JsonElement window = await RunJsonSnippetAsync(
+					bridge,
+					$$"""
+					Application.Visible = {{(visible ? "true" : "false")}};
+					return System.Text.Json.JsonSerializer.Serialize(new { visible = Application.Visible });
+					""",
+					cancellationToken).ConfigureAwait(false);
+
+				return (object)new { processId = bridge.InventorProcessId, window };
+			}),
+			cancellationToken).ConfigureAwait(false);
+
+	private static bool IsHiddenStart(StartedInventors started, int processId) =>
+		started.Contains(processId) && AutomationProcess.IsAutomation(processId);
+
+	/// <summary>
+	/// 	Finds a hidden Inventor that this server started and that hosts the bridge.
+	/// </summary>
+	private static PipeInstance? FindHidden(ReleaseSelection selection, StartedInventors started, int? releaseYear, int? onlyProcess = null) =>
+		selection.RunningInstances().FirstOrDefault(instance =>
+			instance.IsAutomation
+			&& (onlyProcess is null || instance.ProcessId == onlyProcess)
+			&& started.Contains(instance.ProcessId)
+			&& (releaseYear is null || instance.ReleaseYear == releaseYear));
+
+	/// <summary>
+	/// 	Runs <see cref="ShieldSnippet"/> one time in a hidden Inventor that this server started, and in no other.
+	/// </summary>
+	/// <remarks>
+	/// 	The add-in does this itself before its first work (<see cref="Contracts.HiddenStart"/>). The snippet stays for an older add-in.
+	/// 	A failure (ex. a dialog at the start) does not fail the call. The next inventor_session tries again.
+	/// 	The add-in reports when another program got the process before the shield. That program works in it and can close
+	/// 	it, so the server gives it up: it does not use it, and does not close it.
+	/// </remarks>
+	/// <returns>
+	/// 	The result to return when another program got the process, else null.
+	/// </returns>
+	private static async Task<object?> ShieldHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
+	{
+		if (bridge.InventorProcessId is not int processId || IsHiddenStart(started, processId) is false || started.IsShielded(processId))
+			return null;
+
+		try
+		{
+			JsonElement shielded = await RunJsonSnippetAsync(bridge, ShieldSnippet, cancellationToken).ConfigureAwait(false);
+
+			if (shielded.TryGetProperty("result", out JsonElement result) && result.GetInt32() == 0)
+				started.MarkShielded(processId);
+
+			return IsTaken(shielded) ? GiveUpTaken(selection, started, processId) : null;
+		}
+		catch (InventorBridgeException)
+		{
+			// The caller reports the state of Inventor.
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// 	Reads the answer of <see cref="ShieldSnippet"/>.
+	/// </summary>
+	internal static bool IsTaken(JsonElement shielded) =>
+		shielded.TryGetProperty("start", out JsonElement start)
+		&& start.ValueKind is JsonValueKind.String
+		&& start.ValueEquals(Contracts.HiddenStart.Taken);
+
+	/// <summary>
+	/// 	Forgets a hidden Inventor that another program got through COM.
+	/// </summary>
+	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, int processId)
+	{
+		int? year = selection.Chosen;
+		started.Remove(processId);
+		selection.Choose(null);
+
+		return new
+		{
+			error = "inventor-taken",
+			processId,
+			message = $"Another program asked Windows for Inventor at the same moment, and got the hidden Inventor process {processId}. It can close it at any time, " +
+				"so this session does not use it, and leaves it to that program. Do not close it. " +
+				$"Call inventor_start again now with version {year} and hidden set to true. You do not have to ask the user. " +
+				"If this result comes back a second time, stop and tell the user."
+		};
+	}
+
+	/// <summary>
+	/// 	Quits the Inventor of this session through its API.
+	/// </summary>
+	/// <remarks>
+	/// 	The process can end before the add-in answers. The caller waits for the process, so a lost answer is no failure.
+	/// </remarks>
+	private static async Task QuitAsync(BridgeClient bridge, CancellationToken cancellationToken)
+	{
+		try
+		{
+			_ = await RunJsonSnippetAsync(bridge, QuitSnippet, cancellationToken).ConfigureAwait(false);
+		}
+		catch (Exception exception) when (exception is InventorBridgeException or IOException)
+		{
+			// See the remarks.
+		}
+	}
+
+	/// <summary>
+	/// 	Closes the hidden Inventors that this server started, when the server ends.
+	/// </summary>
+	/// <remarks>
+	/// 	In one snippet, so no document can change between the check and the quit. An Inventor with unsaved changes shows
+	/// 	its window, so the user can find the work. An Inventor that the user has in view with a document open stays.
+	/// 	See <see cref="LeaveOrQuitSnippet"/>.
+	/// </remarks>
+	internal static async Task CloseHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
+	{
+		while (FindHidden(selection, started, releaseYear: null) is { } hidden)
+		{
+			started.Remove(hidden.ProcessId);
+			selection.ChooseProcess(hidden.ReleaseYear, hidden.ProcessId);
+
+			_ = await RunJsonSnippetAsync(bridge, LeaveOrQuitSnippet, cancellationToken).ConfigureAwait(false);
+		}
+	}
+}

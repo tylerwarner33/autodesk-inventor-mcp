@@ -23,24 +23,18 @@ bridge items, then the dialog items, then the checks of the other plans.
 
 ## Starting Inventor
 
-- [ ] `inventor_start`: the release form inside Claude Code itself. A first try got no answer from the client.
-	Find why first, see `Docs/Architecture.md`, "The server waits for Inventor, not the model".
-	- **Do:** with two releases installed and Inventor closed, call `inventor_start` with no version. Read in the
-		server log if the client declared elicitation for that request.
-	- **Expect:** the client shows a form, and the retry starts the chosen release.
-	- **If not:** when the client does not declare elicitation, the tool must return `version-required`. Record
-		the client version and the result.
-- [ ] `inventor_start`: a native 2026-07-28 MRTR client.
-	- **Do:** the same call from a client that sends the base protocol 2026-07-28 (ex. MCP Inspector).
-	- **Expect:** an input request, then a start after the answer.
-- [ ] `inventor_start`: close Claude Code while Inventor runs, and check that Inventor keeps running.
-	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
-	- **Expect:** Inventor still runs, and its parent process is Explorer.
-- [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
-	`start-failed`.
-	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed
-		for the test, Inventor ended in Task Manager during the start, and an executable path that cannot start.
-	- **Expect:** each code, with a message that gives the next step. Put the manifest back.
+- [x] `inventor_start`: the release form inside Claude Code itself, a native client of the protocol 2026-07-28.
+	- Claude Code 2.1.355 showed the form, then the window question. See `Docs/Research/Architecture-Evidence.md`.
+- [x] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor, and end it by force.
+	- See the table in `Docs/Research/Architecture-Evidence.md`.
+- [x] `inventor_start` with `startMode` `ask`, in each client.
+	- Claude Desktop chat, Claude Code (each choice, Decline, Esc, Remember my choice) and `claude -p` passed. See
+		`Docs/Research/Hidden-Inventor.md`.
+- [x] A write confirmation that shows again in Claude Desktop.
+	- Allow Once passed (2026-12-22). See `Docs/Research/Tool-Settings-Checks.md`, "The write confirmation in Claude Desktop".
+- [x] `inventor_start` results: `addin-not-deployed`, `start-failed`, `inventor-taken`, `inventor-exited` and
+	`inventor-starting-or-no-bridge`.
+	- Passed (2026-12-22). See `Docs/Research/Hidden-Inventor.md`, "The start errors in Claude Code".
 - [ ] `inventor_session` with `waitSeconds`: the early end when the pipe belongs to a different release, or to a
 	process that is not this user's Inventor.
 	- **Do:** choose release A with `inventor_use_release` while only release B runs, and call with
@@ -71,6 +65,7 @@ bridge items, then the dialog items, then the checks of the other plans.
 	- **Do:** start Inventor elevated and the client not elevated. Call `inventor_session`, then open a dialog and
 		call `inventor_dialogs` and `inventor_dialog_click`.
 	- **Expect:** the connection works. Record if the read and the click work (UIPI can stop the click).
+	- The connection works (2026-12-22, a hidden 2025 that the server started elevated). The dialogs are not checked.
 
 ## Bridge and results
 

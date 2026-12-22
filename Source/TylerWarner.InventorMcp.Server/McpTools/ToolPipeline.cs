@@ -27,7 +27,7 @@ internal static class ToolPipeline
 	/// <remarks>
 	/// 	They select and start the Inventor session, and change no document.
 	/// </remarks>
-	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release" };
+	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release", "inventor_window", ConfirmationPanel.ChooseStartTool };
 
 	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
@@ -41,7 +41,8 @@ internal static class ToolPipeline
 		("inventor_session", "inventor-not-running"),
 		("inventor_dialogs", "inventor-not-running"),
 		("inventor_start", "inventor-starting-or-no-bridge"),
-		("inventor_start", "version-required")
+		("inventor_start", "version-required"),
+		("inventor_start", "start-mode-required")
 	];
 
 	/// <summary>
@@ -121,7 +122,9 @@ internal static class ToolPipeline
 			.AddSingleton<ApiReferenceService>()
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
+			.AddSingleton(static _ => new ClientSession(Environment.GetEnvironmentVariable(ClientSession.EntrypointVariable)))
 			.AddSingleton(static _ => new StartedInventors())
+			.AddHostedService<HiddenInventorCleanup>()
 			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
 
 	/// <summary>
@@ -243,7 +246,7 @@ internal static class ToolPipeline
 				CallToolResult marked = MarkFailure(result, context.Params?.Name);
 				outcome = marked.IsError is true
 					? "error"
-					: marked.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true ? "waiting-for-user" : "ok";
+					: marked.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true || marked.Meta?.ContainsKey(ConfirmationPanel.StartChoiceKey) is true ? "waiting-for-user" : "ok";
 				return marked;
 			}
 			finally

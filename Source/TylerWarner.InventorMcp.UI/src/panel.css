@@ -68,8 +68,8 @@ button {
 button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 24%, transparent); }
 
 /* Deny is a step quieter than the buttons that allow, as Decline is in the host. */
-#deny { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, transparent); }
-#deny:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 18%, transparent); }
+#deny, #start-cancel { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 10%, transparent); }
+#deny:hover:not(:disabled), #start-cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text-primary, var(--fb-text)) 18%, transparent); }
 
 button.primary {
 	background: var(--color-background-inverse, var(--fb-inverse-bg));
@@ -105,3 +105,8 @@ button.toggle { min-height: 0; padding: 2px 10px; margin: 0 0 10px; font-size: 1
 
 /* An invisible character, or one that changes the order of text, shown as \uXXXX. */
 .hidden-character { color: #ffffff; background: #c62828; border-radius: 3px; padding: 0 2px; }
+
+/* The start question: one line for each choice, and the box that saves the choice. */
+.options { margin: 0 0 8px; padding-left: 18px; color: var(--color-text-secondary, var(--fb-text-2)); font-size: 13px; }
+.options strong { color: var(--color-text-primary, var(--fb-text)); }
+.remember { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 4px; cursor: pointer; }

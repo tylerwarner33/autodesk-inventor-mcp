@@ -10,7 +10,8 @@ What each tool does, how code execution is bounded, and how to limit what a mode
 | Tool | Purpose |
 | --- | --- |
 | `inventor_session` | Is Inventor reachable, which version, which document is active, the active project, and which open documents are modifiable. `waitSeconds` waits for an Inventor that is still starting |
-| `inventor_start` | Start an Inventor release when its bridge is not running, asking which release when several can, and use it. `newInstance` starts one more process of a release that runs |
+| `inventor_start` | Start an Inventor release when its bridge is not running, asking which release when several can, and use it. `newInstance` starts one more process of a release that runs. `hidden` starts a separate Inventor with no window, for this session only. With no `hidden`, the setting `startMode` decides, and can ask you (see "Start Inventor hidden or visible") |
+| `inventor_window` | Show the Inventor of this session, or hide one that `inventor_start` started with `hidden` |
 | `inventor_stop` | Close an Inventor that `inventor_start` started in this server, and that this session uses. It refuses when a document has unsaved changes, and never forces the close |
 | `inventor_use_release` | Choose the Inventor release this session talks to, with no restart of the server |
 | `inventor_documents` | Every open document with path, type, and unsaved state |
@@ -124,10 +125,11 @@ limits that a model cannot change. The server reads them at start, and reads `al
 
 | Setting | Values | Effect |
 | --- | --- | --- |
-| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start` and `inventor_use_release`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
+| `tools` | `all` (default) or `read-only` | `read-only` offers only the tools that change no document, and `inventor_start`, `inventor_use_release` and `inventor_window`. There is no `inventor_eval_csharp`, `inventor_run_ilogic`, `inventor_run_plugin`, `inventor_dialog_click` and no tool that sets a value. |
 | `confirmWriteTools` | `true` (default) or `false` | `true` asks you before each tool that writes (each tool with `destructiveHint`), and before a call changes a document with your own unsaved changes. If you deny, the call does not run. |
 | `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
 | `alwaysAllowUnsavedChanges` | `true` or `false` (default) | `true` lets each tool change a document with your own unsaved changes with no question. Always Allow in that question sets it. See "Your unsaved changes". |
+| `startMode` | `ask` (default), `visible` or `hidden` | How `inventor_start` starts Inventor when the request does not say. A preference, not a limit: no policy locks it. See "Start Inventor hidden or visible". |
 
 ### Where the settings come from
 
@@ -138,7 +140,7 @@ wins, so a user can make a locked install stricter, never less strict.
 | --- | --- | --- |
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
 | 2. Your own file | `%LOCALAPPDATA%\TylerWarner\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
-| 3. Variables | `INVENTORMCP_TOOLS` and `INVENTORMCP_CONFIRM_WRITE_TOOLS` in the `env` of the MCP entry | You, for one client entry |
+| 3. Variables | `INVENTORMCP_TOOLS`, `INVENTORMCP_CONFIRM_WRITE_TOOLS` and `INVENTORMCP_START_MODE` in the `env` of the MCP entry | You, for one client entry (ex. one project) |
 | 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\TylerWarner\InventorMcp` or `HKCU\SOFTWARE\Policies\TylerWarner\InventorMcp` | An IT department. Only `HKLM` is a lock: a standard user cannot write it. A user can delete a value in `HKCU` until Group Policy writes it again. A value in either key can only make the settings stricter. |
 
 Your own file has the same keys as the shared default, and comments are allowed:
@@ -236,16 +238,83 @@ Only your answer adds a trusted entry while the server runs. `inventor_confirm` 
 and no tool of the server writes the file for a model. A snippet that you allowed can still write it (see "Always
 Allow"), and its change waits for the next start. Check the list after a session that ran code you did not read.
 
-The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
+The panel calls four tools that only a panel can use: `inventor_confirm`, `inventor_choose_start`,
+`inventor_question_state` and `inventor_open_settings`. The viewer calls
 two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
 the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`. Its token works
 one time and expires after 10 minutes.
+
+When you come back to a chat, Claude Desktop builds each panel again from the first result of the call. The panel then
+asks the server if you answered, shows your answer, and turns its buttons off. For this, the server keeps your answer
+(ex. `hidden` or `deny`, with no tool name and no arguments) in the same folder for 30 days. After that, the panel says
+that the question is closed.
 
 ### Limits
 
 The read-only tool set is not a sandbox: a read-only tool still runs the server's own snippet in Inventor, and the
 server still answers the dialogs that `Docs/Dialog-Settings.md` permits. The policy locks the settings, not the
 program: in a per-user install the user can replace the server files. See `SECURITY.md`.
+
+## Start Inventor hidden or visible
+
+`inventor_start` starts Inventor in one of two ways:
+
+| Mode | What you get | Use it when |
+| --- | --- | --- |
+| `visible` | Inventor with its window. When an Inventor with the bridge runs, the session uses it. | You and Claude work in the same model, or you want to watch. |
+| `hidden` | A separate Inventor with no window and no Vault sign-in prompt, for this session only. `inventor_window` shows it, and it closes when the session ends, unless a document has unsaved changes. | Claude does the work alone, and you keep working in your own Inventor. |
+
+When a session ends with unsaved changes in its hidden Inventor, the window opens and the Inventor is yours. Save or
+close the documents, then click the close button: Inventor ends. With unsaved changes, the close button does not end
+it, and the window comes back.
+
+A program that starts Inventor through COM (ex. a script with `Inventor.Application`) can get the hidden Inventor while
+it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
+starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.
+
+A hidden start is not faster than a visible one (see `Docs/Research/Hidden-Inventor.md`). It keeps the window off your
+screen, but a dialog still opens there.
+
+When you say how Inventor must start (ex. "start Inventor hidden"), Claude sets `hidden`, and that wins. Else the
+setting `startMode` decides:
+
+- `visible` or `hidden`: Inventor starts that way, with no question.
+- `ask` (the default): the server asks you, only when a new Inventor must start. An Inventor that already hosts the
+	bridge needs no answer, and neither does the hidden Inventor that this session started. The question comes last,
+	after the checks that the release is installed and has the add-in.
+
+| Client | How it asks |
+| --- | --- |
+| Claude Code | A question in the terminal, with the window choice and **Remember my choice**. Decline and Esc start nothing. |
+| `claude -p` | No question: nobody can answer, so Inventor starts hidden. See "A run with no person" below. |
+| Claude Desktop chat | A panel under the call, with **Show It**, **Hidden**, **Don't Start** (Esc) and **Remember my choice**. The panel sends your choice to the chat, and Claude calls `inventor_start` again with it. |
+| A client that can do neither | `start-mode-required`: Claude asks you in the chat, then calls again. |
+
+**Remember my choice** writes `startMode` to your own `ToolSettings.json` (see "Where the settings come from"). Set it
+to `"ask"` to be asked again. The server reads the file again before each start, so the change applies at once.
+
+To give one project its own mode, set `INVENTORMCP_START_MODE` in the `env` of its MCP entry, ex. `hidden` for a
+project where Claude always works alone. The variable wins over the file, so the question then shows no **Remember my
+choice**.
+
+Why the panel does not start Inventor itself: Claude Desktop sends the calls of a panel to a second server process.
+The cleanup at the end of a session, `inventor_window` and `inventor_stop` follow the process that started Inventor, so
+the start must run in the process of the model.
+
+### A run with no person
+
+`claude -p` starts Inventor hidden on the first call when `startMode` is `ask`. `visible` still wins.
+
+When several releases have the add-in, and neither the prompt nor the session names one, the server starts:
+
+1. The release that ran last. Windows also opens that one when you double-click an Inventor file.
+2. Else the newest release that has the add-in.
+
+The result names the release. Each release that runs, also hidden, becomes the default of Windows: Inventor does that
+itself. For the same release each time, name it in the prompt or set `INVENTORMCP_RELEASE`.
+
+Another client that closes the question with no answer gets `start-mode-required`, and nothing starts. Set
+`INVENTORMCP_START_MODE` to `hidden` for such a run.
 
 ## Units and parameter kinds
 

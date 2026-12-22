@@ -68,6 +68,20 @@ public sealed class BlockingDialogsTests
 	}
 
 	[Fact]
+	public async Task DialogOverAHiddenMainWindowIsDetectedAndClicked()
+	{
+		using DialogFixture fixture = await DialogFixture.StartAsync("hidden-main");
+
+		BlockState state = _detector.Detect(fixture.ProcessId);
+
+		Assert.True(state.Blocked);
+		DialogSnapshot dialog = Assert.Single(state.Dialogs);
+		Assert.Equal(fixture.DialogHandle, dialog.Handle);
+		Assert.Equal(ClickStatus.Clicked, _detector.TryClick(fixture.ProcessId, dialog, "OK").Status);
+		Assert.True(fixture.WaitForExit(_exitTimeout), "The fixture did not exit, so the dialog did not close.");
+	}
+
+	[Fact]
 	public async Task DialogWithNoOwnerOnADifferentThreadDoesNotBlock()
 	{
 		using DialogFixture fixture = await DialogFixture.StartAsync("no-owner-thread");

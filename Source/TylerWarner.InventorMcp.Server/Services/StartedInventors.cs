@@ -20,6 +20,7 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 {
 	private readonly Func<int, DateTime?> _readStartTime = readStartTime ?? ReadStartTime;
 	private readonly Dictionary<int, DateTime> _started = [];
+	private readonly HashSet<int> _shielded = [];
 	private readonly Lock _gate = new();
 
 	/// <summary>
@@ -34,7 +35,49 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 			return;
 
 		lock (_gate)
+		{
 			_started[processId] = startTime;
+			_ = _shielded.Remove(processId);
+		}
+	}
+
+	/// <summary>
+	/// 	Records that COM no longer gives a hidden process to another program.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void MarkShielded(int processId)
+	{
+		lock (_gate)
+			_ = _shielded.Add(processId);
+	}
+
+	/// <summary>
+	/// 	Tells if <see cref="MarkShielded"/> recorded the process.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	/// <returns>
+	/// 	True when it did.
+	/// </returns>
+	public bool IsShielded(int processId)
+	{
+		lock (_gate)
+			return _shielded.Contains(processId);
+	}
+
+	/// <summary>
+	/// 	Forgets a process.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void Remove(int processId)
+	{
+		lock (_gate)
+			_ = _started.Remove(processId);
 	}
 
 	/// <summary>

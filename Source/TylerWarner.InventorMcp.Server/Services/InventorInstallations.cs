@@ -61,11 +61,53 @@ internal sealed record RunningInventor(int ProcessId, string? ExecutablePath, Da
 /// <summary>
 /// 	Finds the Inventor releases installed on this machine, and the Inventor processes running now.
 /// </summary>
-internal sealed partial class InventorInstallations(ILogger<InventorInstallations> logger)
+/// <param name="logger">
+/// 	The server log.
+/// </param>
+/// <param name="findInstalled">
+/// 	Lists the installed releases. Null reads the machine registry. Only a test passes it.
+/// </param>
+/// <param name="findRunning">
+/// 	Lists the Inventor processes of a release, or of every release for null. Null for <see cref="FindRunning"/>. Only a
+/// 	test passes it.
+/// </param>
+/// <param name="findDefaultYear">
+/// 	Finds the default release. Null reads the registry. Only a test passes it.
+/// </param>
+internal sealed partial class InventorInstallations(
+	ILogger<InventorInstallations> logger,
+	Func<IReadOnlyList<InventorRelease>>? findInstalled = null,
+	Func<int?, IReadOnlyList<RunningInventor>>? findRunning = null,
+	Func<int?>? findDefaultYear = null)
 {
 	private const string AddInName = "TylerWarner.InventorMcp.AddIn";
 
 	private readonly ILogger<InventorInstallations> _logger = logger;
+	private readonly Func<IReadOnlyList<InventorRelease>>? _findInstalled = findInstalled;
+	private readonly Func<int?, IReadOnlyList<RunningInventor>> _findRunning = findRunning ?? FindRunning;
+	private readonly Func<int?> _findDefaultYear = findDefaultYear ?? ReadDefaultYear;
+
+	/// <summary>
+	/// 	Finds the release that Windows opens for an Inventor file.
+	/// </summary>
+	/// <remarks>
+	/// 	Inventor makes the release that ran last the default. A hidden start does that too.
+	/// </remarks>
+	/// <returns>
+	/// 	The release year, or null when Inventor recorded none, or one that the add-in does not support.
+	/// </returns>
+	public int? DefaultYear() => _findDefaultYear();
+
+	/// <summary>
+	/// 	Lists the Inventor processes of a release, the same as <see cref="FindRunning"/>.
+	/// </summary>
+	/// <param name="releaseYear">
+	/// 	Keeps only the processes of this release, or null for every release.
+	/// </param>
+	/// <returns>
+	/// 	The running processes, or an empty list.
+	/// </returns>
+	public IReadOnlyList<RunningInventor> Running(int? releaseYear) => _findRunning(releaseYear);
 
 	/// <summary>
 	/// 	Lists the supported releases installed on this machine, oldest first.
@@ -75,6 +117,9 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </returns>
 	public IReadOnlyList<InventorRelease> FindInstalled()
 	{
+		if (_findInstalled is not null)
+			return _findInstalled();
+
 		// Inventor is 64-bit only, so its keys live in the 64-bit view whatever the server's own bitness.
 		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 
@@ -121,21 +166,78 @@ internal sealed partial class InventorInstallations(ILogger<InventorInstallation
 	/// </returns>
 	public static IReadOnlyList<string> RegisteredExecutablePaths()
 	{
-		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-
 		List<string> paths = [];
 
 		foreach (int year in InventorReleases.Years)
 		{
-			_ = InventorReleases.TryGetSoftwareVersion(year, out int softwareVersion);
-
-			using RegistryKey? key = localMachine.OpenSubKey($@"SOFTWARE\Autodesk\Inventor\RegistryVersion{softwareVersion}.0");
-
-			if (key?.GetValue("InstallLocation") is string installLocation && string.IsNullOrWhiteSpace(installLocation) is false)
+			if (RegisteredInstallLocation(year) is string installLocation)
 				paths.Add(Path.GetFullPath(Path.Combine(installLocation, "Bin", "Inventor.exe")));
 		}
 
 		return paths;
+	}
+
+	/// <summary>
+	/// 	Reads the install folder of one release from the machine registry.
+	/// </summary>
+	/// <param name="year">
+	/// 	Release year, ex. 2025.
+	/// </param>
+	/// <returns>
+	/// 	The folder that holds <c>Bin</c>, or null when the release is not installed or not supported.
+	/// </returns>
+	public static string? RegisteredInstallLocation(int year)
+	{
+		if (InventorReleases.TryGetSoftwareVersion(year, out int softwareVersion) is false)
+			return null;
+
+		using RegistryKey localMachine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+		using RegistryKey? key = localMachine.OpenSubKey($@"SOFTWARE\Autodesk\Inventor\RegistryVersion{softwareVersion}.0");
+
+		return key?.GetValue("InstallLocation") is string installLocation && string.IsNullOrWhiteSpace(installLocation) is false
+			? installLocation
+			: null;
+	}
+
+	/// <summary>
+	/// 	Reads the default release that Inventor records, first for the user and then for the machine.
+	/// </summary>
+	/// <remarks>
+	/// 	Only the version is read. The same key has the path of the program, but any program of the user can change it, so
+	/// 	that path must never start.
+	/// </remarks>
+	private static int? ReadDefaultYear()
+	{
+		foreach (RegistryHive hive in (RegistryHive[])[RegistryHive.CurrentUser, RegistryHive.LocalMachine])
+		{
+			using RegistryKey root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+			using RegistryKey? key = root.OpenSubKey(@"SOFTWARE\Autodesk\Inventor\Current Version");
+
+			if (key?.GetValue("RegistryVersion") is string registryVersion)
+				return ParseRegistryVersion(registryVersion);
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// 	Reads the release year from the name of a version key, ex. "RegistryVersion29.0".
+	/// </summary>
+	/// <param name="registryVersion">
+	/// 	The name of the key.
+	/// </param>
+	/// <returns>
+	/// 	The release year, or null when the text names no release that the add-in supports.
+	/// </returns>
+	internal static int? ParseRegistryVersion(string registryVersion)
+	{
+		const string Prefix = "RegistryVersion";
+
+		return registryVersion.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)
+			&& Version.TryParse(registryVersion.AsSpan(Prefix.Length), out Version? version)
+			&& InventorReleases.TryGetYear(version.Major, out int year)
+				? year
+				: null;
 	}
 
 	/// <summary>
