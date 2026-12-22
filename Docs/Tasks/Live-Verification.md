@@ -32,10 +32,9 @@ bridge items, then the dialog items, then the checks of the other plans.
 		`Docs/Research/Hidden-Inventor.md`.
 - [x] A write confirmation that shows again in Claude Desktop.
 	- Allow Once passed (2026-12-22). See `Docs/Research/Tool-Settings-Checks.md`, "The write confirmation in Claude Desktop".
-- [ ] `inventor_start` results: `addin-not-deployed` and `start-failed`. `inventor-exited` and
-	`inventor-starting-or-no-bridge` passed on 2027 (2026-12-22).
-	- **Do:** the manifest of one release removed for the test, and an executable path that cannot start.
-	- **Expect:** each code, with a message that gives the next step. Put the manifest back.
+- [x] `inventor_start` results: `addin-not-deployed`, `start-failed`, `inventor-taken`, `inventor-exited` and
+	`inventor-starting-or-no-bridge`.
+	- Passed (2026-12-22). See `Docs/Research/Hidden-Inventor.md`, "The start errors in Claude Code".
 - [ ] `inventor_session` with `waitSeconds`: the early end when the pipe belongs to a different release, or to a
 	process that is not this user's Inventor.
 	- **Do:** choose release A with `inventor_use_release` while only release B runs, and call with
@@ -66,6 +65,7 @@ bridge items, then the dialog items, then the checks of the other plans.
 	- **Do:** start Inventor elevated and the client not elevated. Call `inventor_session`, then open a dialog and
 		call `inventor_dialogs` and `inventor_dialog_click`.
 	- **Expect:** the connection works. Record if the read and the click work (UIPI can stop the click).
+	- The connection works (2026-12-22, a hidden 2025 that the server started elevated). The dialogs are not checked.
 
 ## Bridge and results
 

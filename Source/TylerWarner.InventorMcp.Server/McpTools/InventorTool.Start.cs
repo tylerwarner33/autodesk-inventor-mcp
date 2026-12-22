@@ -750,7 +750,8 @@ internal static partial class InventorTool
 	{
 		error = "addin-not-deployed",
 		message = "The MCP bridge add-in is not deployed for the release, so Inventor would start without the bridge. " +
-			"Nothing was started. Build and deploy the add-in for the release first, with Inventor closed.",
+			"Nothing was started. Tell the user, and stop. The user decides if the add-in is deployed: do not build or deploy it unless the user asks. " +
+			"The commands below do it, with Inventor closed.",
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,

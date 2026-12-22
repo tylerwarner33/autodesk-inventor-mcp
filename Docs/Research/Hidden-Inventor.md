@@ -137,6 +137,22 @@ calls of the panel itself, so the panel in Desktop and the message to the chat a
 
 Six more hidden starts, 3 on 2026 and 3 on 2027, each opened its bridge, made a part and stopped.
 
+## The start errors in Claude Code
+
+2026-12-22, Claude Code 2.1.355 with Haiku 5.5, in the folder of this repository, Inventor 2025.4, and the prompt
+"Start Inventor 2025 hidden".
+
+| Setup | Result |
+| --- | --- |
+| The add-in manifest moved away, first message | `addin-not-deployed`. The message said to build and deploy the add-in first, and the model started that build with no question. |
+| The same, after the message said that the user decides | The model showed the two commands, ran none, and asked |
+| Inventor set to run as administrator, and No in the Windows prompt | `start-failed` with Win32 error 1223. The model did not try again, and asked. |
+| The same, and Yes | Inventor started elevated and hidden, the bridge answered, and it closed with the session |
+| Another program got the hidden Inventor | `inventor-taken`. The model started another one with no question, used it, and did not touch the first one. |
+
+A limit: an elevated Inventor does not get `INVENTORMCP_HIDDEN_START`, because Windows starts it and not the server. So
+the add-in does not watch for another program. The suspend of the server after the start still runs.
+
 ## A run with no person
 
 Checked on 2026-12-22 with Claude Code 2.1.355. A small stdio server recorded two variables, the client data and the
