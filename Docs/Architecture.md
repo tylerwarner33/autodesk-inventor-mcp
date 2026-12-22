@@ -409,9 +409,12 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 
 - The question uses `ElicitAsync`, the path of the write confirmation, which Claude Code shows. The release choice
 	uses a Multi Round-Trip Request, which no client is seen to show yet.
-- No answer (`cancel`) and a decline start nothing. A client sends `cancel` for Esc and for a run with no person (ex.
-	`claude -p`), so the server cannot tell them apart, and Esc must never start an Inventor. The result tells the model
-	to start hidden only when there is no person to ask. `INVENTORMCP_START_MODE` avoids the question.
+- Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
+	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
+	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
+	unknown value, nothing starts, and the result tells the model what to do. The evidence is in the research file.
+- With no person and several releases, the release that ran last starts, or else the newest. The path that Inventor
+	records for it is never used, because any program of the user can change it.
 - The question comes after the checks of the release, so the user is not asked about a start that cannot happen.
 - The Claude Desktop panel only records the choice and sends it to the chat. Desktop sends panel calls to a second
 	server process, and `StartedInventors`, the cleanup and `inventor_window` belong to the process that starts

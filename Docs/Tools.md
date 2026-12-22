@@ -282,7 +282,7 @@ setting `startMode` decides:
 | Client | How it asks |
 | --- | --- |
 | Claude Code | A question in the terminal, with the window choice and **Remember my choice**. Decline and Esc start nothing. |
-| `claude -p`, or any run where nobody answers | The question closes with no answer, so nothing starts. The result tells Claude to call again with `hidden`. To start with no question, say "hidden" in the prompt, or set `INVENTORMCP_START_MODE` to `hidden`. |
+| `claude -p` | No question: nobody can answer, so Inventor starts hidden. See "A run with no person" below. |
 | Claude Desktop chat | A panel under the call, with **Show It**, **Hidden**, **Don't Start** (Esc) and **Remember my choice**. The panel sends your choice to the chat, and Claude calls `inventor_start` again with it. |
 | A client that can do neither | `start-mode-required`: Claude asks you in the chat, then calls again. |
 
@@ -296,6 +296,21 @@ choice**.
 Why the panel does not start Inventor itself: Claude Desktop sends the calls of a panel to a second server process.
 The cleanup at the end of a session, `inventor_window` and `inventor_stop` follow the process that started Inventor, so
 the start must run in the process of the model.
+
+### A run with no person
+
+`claude -p` starts Inventor hidden on the first call when `startMode` is `ask`. `visible` still wins.
+
+When several releases have the add-in, and neither the prompt nor the session names one, the server starts:
+
+1. The release that ran last. Windows also opens that one when you double-click an Inventor file.
+2. Else the newest release that has the add-in.
+
+The result names the release. Each release that runs, also hidden, becomes the default of Windows: Inventor does that
+itself. For the same release each time, name it in the prompt or set `INVENTORMCP_RELEASE`.
+
+Another client that closes the question with no answer gets `start-mode-required`, and nothing starts. Set
+`INVENTORMCP_START_MODE` to `hidden` for such a run.
 
 ## Units and parameter kinds
 

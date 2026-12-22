@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Text.Json;
 
 using TylerWarner.InventorMcp.Server.Services;
@@ -37,8 +38,9 @@ internal static partial class InventorTool
 	/// 	Inventor itself: Claude Desktop sends its calls to a second server process, which would then own the Inventor (the
 	/// 	end-of-session cleanup and <c>inventor_window</c> follow the process that started it). So the panel sends the
 	/// 	choice to the chat, and the model calls <c>inventor_start</c> again with <c>hidden</c>.
-	/// 	A form that closes with no answer starts nothing: Esc in a client and a run with no person (ex. <c>claude -p</c>)
-	/// 	both send cancel, so the server cannot tell them apart. The result tells the model what to do in each case.
+	/// 	Esc and a run with no person (ex. <c>claude -p</c>) both send cancel. Esc starts nothing. A run with no person starts
+	/// 	hidden, only when <see cref="ClientSession"/> is certain. The question goes out in each case, because a hook of
+	/// 	the client can answer it.
 	/// </remarks>
 	/// <returns>
 	/// 	The choice, or a result to return in place of the start.
@@ -85,6 +87,7 @@ internal static partial class InventorTool
 	private static async Task<StartChoice> AskStartModeAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
 	{
 		ElicitResult answer;
+		long asked = Stopwatch.GetTimestamp();
 
 		try
 		{
@@ -98,6 +101,12 @@ internal static partial class InventorTool
 				message = "The question about the Inventor window got no answer from the client. Ask the user: start Inventor with its window, " +
 					"or hidden. Then call inventor_start again with hidden set to their answer. Nothing was started."
 			});
+		}
+
+		if (string.Equals(answer.Action, "cancel", StringComparison.Ordinal)
+			&& context.Services?.GetService<ClientSession>()?.ClosedWithNoPerson(Stopwatch.GetElapsedTime(asked)) is true)
+		{
+			return new StartChoice(Hidden: true, StartMode.FromNoPerson);
 		}
 
 		if (answer.IsAccepted is false)
@@ -230,7 +239,7 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	The text for the result of a start, about the window and where the choice came from.
 	/// </summary>
-	private static string WindowNote(bool hidden, string source, string? saved)
+	private static string WindowNote(bool hidden, string source, string? saved, string? releaseNote)
 	{
 		string note = hidden
 			? $"Inventor runs hidden ({source}): a separate Inventor with no window, for this session only. inventor_window shows its window. " +
@@ -241,7 +250,7 @@ internal static partial class InventorTool
 		if (hidden is false && source is not (StartMode.FromAnswer or StartMode.FromArgument))
 			note += " Tell the user one time that Inventor can also start hidden, in the background, when they ask for it.";
 
-		return saved is null ? note : $"{note} {saved}";
+		return string.Join(' ', new[] { note, saved, releaseNote }.Where(static text => text is not null));
 	}
 
 	/// <summary>

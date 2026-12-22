@@ -1074,8 +1074,8 @@ public sealed class ToolPipelineTests
 	/// </summary>
 	private static readonly InventorRelease _fakeRelease = new(2025, 29, @"C:\InventorMcp.Tests\Missing\Inventor.exe", AddInDeployed: true);
 
-	private static InventorInstallations FakeInstallations(IReadOnlyList<InventorRelease>? installed = null, IReadOnlyList<RunningInventor>? running = null) =>
-		new(NullLogger<InventorInstallations>.Instance, () => installed ?? [_fakeRelease], _ => running ?? []);
+	private static InventorInstallations FakeInstallations(IReadOnlyList<InventorRelease>? installed = null, IReadOnlyList<RunningInventor>? running = null, int? defaultYear = null) =>
+		new(NullLogger<InventorInstallations>.Instance, () => installed ?? [_fakeRelease], _ => running ?? [], () => defaultYear);
 
 	private static Dictionary<string, object?> StartArguments(bool? hidden = null, bool newInstance = false)
 	{
@@ -1290,6 +1290,85 @@ public sealed class ToolPipelineTests
 
 		Assert.Contains(status, Text(result), StringComparison.Ordinal);
 		Assert.Contains("Nothing was started", Text(result), StringComparison.Ordinal);
+	}
+
+	private static ValueTask<ElicitResult> CancelAsync(ElicitRequestParams? request, CancellationToken cancellationToken) =>
+		ValueTask.FromResult(new ElicitResult { Action = "cancel" });
+
+	/// <summary>
+	/// 	A client session of <c>claude -p</c>, with a time limit that a slow test machine cannot reach.
+	/// </summary>
+	private static ClientSession PrintMode => new("sdk-cli", TimeSpan.FromMinutes(5));
+
+	[Fact]
+	public async Task StartWithNoPersonGoesOnAfterTheClosedQuestion()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, session: PrintMode);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task DeclineStartsNothingAlsoWithNoPerson()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			static (_, _) => ValueTask.FromResult(new ElicitResult { Action = "decline" }),
+			session: PrintMode);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task SlowCancelStartsNothingWhenTheVariableIsInherited()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, session: new ClientSession("sdk-cli", TimeSpan.Zero));
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("start-mode-required", Text(result), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(2026, "2026")]
+	[InlineData(null, "2027")]
+	[InlineData(2025, "2027")]
+	[InlineData(2024, "2027")]
+	public async Task StartWithNoPersonUsesTheDefaultReleaseThenTheNewest(int? defaultYear, string expected)
+	{
+		// The add-in is not deployed for 2025, so 2025 cannot start also as the default.
+		InventorInstallations installations = FakeInstallations(
+			[_fakeRelease with { AddInDeployed = false }, _fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }],
+			defaultYear: defaultYear);
+
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, installations: installations, session: PrintMode);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		AssertWentOnToStart(result);
+		Assert.Contains($"Autodesk Inventor {expected}", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StartWithAPersonDoesNotChooseTheRelease()
+	{
+		InventorInstallations installations = FakeInstallations([_fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }], defaultYear: 2026);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, installations: installations);
+
+		CallToolResult result = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("version-required", Text(result), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StartWithNoPersonDoesNotStopForAnInventorWithNoBridge()
+	{
+		InventorInstallations installations = FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: true, 2025)]);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, CancelAsync, installations: installations, session: PrintMode);
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
 	}
 
 	[Fact]
@@ -1713,7 +1792,8 @@ public sealed class ToolPipelineTests
 			InventorInstallations? installations = null,
 			StartedInventors? started = null,
 			ReleaseSelection? selection = null,
-			BridgeClient? bridge = null)
+			BridgeClient? bridge = null,
+			ClientSession? session = null)
 		{
 			Pipe toServer = new();
 			Pipe toClient = new();
@@ -1728,6 +1808,8 @@ public sealed class ToolPipelineTests
 			_ = builder.Services.AddSingleton(confirmations);
 			_ = builder.Services.AddSingleton(installations ?? FakeInstallations());
 			_ = builder.Services.AddSingleton(started ?? new StartedInventors());
+			// Never the variable of the client that runs the tests.
+			_ = builder.Services.AddSingleton(session ?? new ClientSession(entrypoint: null));
 			// A prefix of this test only, so a start never finds a real Inventor on the test machine.
 			_ = builder.Services.AddSingleton(selection ?? new ReleaseSelection($"InventorMcp.Test.{Guid.NewGuid():N}", environmentValue: string.Empty));
 			_ = builder.Services.AddSingleton(new AlwaysAllowList(settingsFile, settings, confirmations));

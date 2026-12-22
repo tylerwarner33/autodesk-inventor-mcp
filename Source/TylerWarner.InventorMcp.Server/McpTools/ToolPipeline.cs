@@ -122,6 +122,7 @@ internal static class ToolPipeline
 			.AddSingleton<ApiReferenceService>()
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
+			.AddSingleton(static _ => new ClientSession(Environment.GetEnvironmentVariable(ClientSession.EntrypointVariable)))
 			.AddSingleton(static _ => new StartedInventors())
 			.AddHostedService<HiddenInventorCleanup>()
 			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));

@@ -93,3 +93,32 @@ calls of the panel itself, so the panel in Desktop and the message to the chat a
 | Leave the chat after the answer, and come back | The panel looked open again, with its buttons on. Desktop builds the panel again from the first result. `inventor_question_state` corrects this. |
 | The same after that fix, with Don't Start | The panel showed "You chose Don't Start. This question started nothing.", with its buttons off |
 | Come back to a chat that was answered before that fix | The panel said that the question is closed, with its buttons off |
+
+## A run with no person
+
+Checked on 2026-12-22 with Claude Code 2.1.355. A small stdio server recorded two variables, the client data and the
+answer to a form question.
+
+| Session | `CLAUDE_CODE_ENTRYPOINT` | `CLAUDE_CODE_SESSION_ATTENDED` | Answer | Time |
+| --- | --- | --- | --- | --- |
+| `claude -p` | `sdk-cli` | not set | `cancel` | 3 ms |
+| `claude -p` from inside an interactive session | `sdk-cli` | `1` | `cancel` | 3 ms |
+| `claude -p` with stream JSON input | `sdk-cli` | not set | `cancel` | 3 ms |
+| Interactive, a script pressed Esc | `cli` | not set | `cancel` | 1733 ms |
+| Interactive, started with `sdk-cli` in its environment, Esc | `sdk-cli` | not set | `cancel` | 1319 ms |
+
+- The client name, version, protocol and capabilities are the same in `claude -p` and in an interactive session.
+- `CLAUDE_CODE_SESSION_ATTENDED` is wrong in a nested run. An interactive session keeps an inherited `sdk-cli`. So the
+	server uses `CLAUDE_CODE_ENTRYPOINT` together with the time.
+- No page of the Claude Code documentation was found that describes these two variables, or the answer to a question in
+	`claude -p`.
+
+With the server, on a computer with three releases:
+
+- `claude -p "Start Inventor."` started one hidden Inventor 2025, the release that ran last, on the first call. No
+	process was left after the run.
+- `claude -p` with Inventor 2027 in the prompt started it hidden, made a part and closed it. No process was left.
+- Esc started nothing in both interactive sessions.
+- `Software\Autodesk\Inventor\Current Version` in the registry of the user, and the program that opens a `.ipt` file,
+	changed from 2025 to 2027 after the hidden 2027 run. So they name the release that ran last, and a hidden start
+	counts.

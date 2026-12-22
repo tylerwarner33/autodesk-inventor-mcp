@@ -69,7 +69,11 @@ internal static partial class InventorTool
 
 		On waiting-for-user with a panel, the user chooses the window in the panel under the call: stop, and wait for the
 		message from the panel. On start-mode-required, ask the user if Inventor starts with its window or hidden, then
-		call again with hidden. In a run with no person to ask (ex. claude -p), call again with hidden set to true.
+		call again with hidden.
+
+		In a run with no person to ask (ex. claude -p), a new Inventor starts hidden, and with no version it is the
+		release that ran last, or else the newest one. An older release cannot open a file saved in a newer one, so give version
+		when the task or its files need one.
 
 		An Inventor that this tool starts can end with the MCP client when the client crashes or is ended by force, and
 		unsaved changes are then lost. For important work, the user can open Inventor themselves.
@@ -85,6 +89,7 @@ internal static partial class InventorTool
 		InventorInstallations installations,
 		StartedInventors started,
 		SafetySettings settings,
+		ClientSession session,
 		RequestContext<CallToolRequestParams> context,
 		IProgress<ProgressNotificationValue> progress,
 		[Description("Release year to start, ex. 2025. Omit to start the release this session uses, or the only release with the add-in deployed, or to let the user choose.")] int? version = null,
@@ -130,6 +135,7 @@ internal static partial class InventorTool
 		string[] notDeployed = [.. installed.Where(static release => release.AddInDeployed is false).Select(static release => release.DisplayName)];
 
 		InventorRelease release;
+		string? releaseNote = null;
 
 		if (TryReadChosenRelease(context.Params, out ElicitResult? answer))
 		{
@@ -173,6 +179,10 @@ internal static partial class InventorTool
 		{
 			release = deployed[0];
 		}
+		else if (session.IsPrintMode)
+		{
+			(release, releaseNote) = ChooseReleaseWithNoPerson(deployed, installations.DefaultYear());
+		}
 		else if (CanAskUser(context.Server))
 		{
 			throw new InputRequiredException(
@@ -199,7 +209,8 @@ internal static partial class InventorTool
 		{
 			StartModeSetting setting = CurrentStartMode(context, settings);
 
-			if (setting.Mode is StartMode.Ask && newInstance is false && OtherInventors(installations, release.Year) is { Count: > 0 } withoutBridge)
+			// A run with no person starts a separate hidden Inventor, so the one that the user opens does not stop it.
+			if (setting.Mode is StartMode.Ask && session.IsPrintMode is false && newInstance is false && OtherInventors(installations, release.Year) is { Count: > 0 } withoutBridge)
 				return StartingOrNoBridge(release, withoutBridge);
 
 			StartChoice choice = await ChooseStartModeAsync(context, settings, setting, cancellationToken).ConfigureAwait(false);
@@ -274,8 +285,33 @@ internal static partial class InventorTool
 
 		using (process)
 		{
-			return await WaitForBridgeAsync(bridge, selection, started, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved), progress, cancellationToken).ConfigureAwait(false);
+			return await WaitForBridgeAsync(bridge, selection, started, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved, releaseNote), progress, cancellationToken).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>
+	/// 	Chooses the release in a run where no person can answer: the one that ran last, or else the newest.
+	/// </summary>
+	/// <remarks>
+	/// 	The release that ran last is the default of Windows for Inventor files. It comes first, because the newest
+	/// 	release can save a file that the user's own release cannot open.
+	/// </remarks>
+	/// <param name="deployed">
+	/// 	The releases that can start, at least one.
+	/// </param>
+	/// <param name="defaultYear">
+	/// 	The release that ran last, or null.
+	/// </param>
+	/// <returns>
+	/// 	The release, and the text for the result.
+	/// </returns>
+	private static (InventorRelease Release, string Note) ChooseReleaseWithNoPerson(List<InventorRelease> deployed, int? defaultYear)
+	{
+		InventorRelease? preferred = deployed.Find(candidate => candidate.Year == defaultYear);
+		InventorRelease release = preferred ?? deployed.MaxBy(static candidate => candidate.Year)!;
+		string reason = preferred is null ? "the newest release with the add-in" : "the release that ran last";
+
+		return (release, $"No version was given, so {release.DisplayName} started: {reason}. To use another release, call inventor_start with version.");
 	}
 
 	/// <summary>

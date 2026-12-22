@@ -40,11 +40,10 @@ bridge items, then the dialog items, then the checks of the other plans.
 	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
 		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
 - [ ] `inventor_start` with `startMode` `ask`, in each client. Claude Desktop chat passed with Inventor 2027 (see
-	`Docs/Research/Hidden-Inventor.md`). Claude Code and `claude -p` are not checked yet.
-	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code and in `claude -p`. In Claude Code, also press Esc
-		on the question.
-	- **Expect:** Claude Code shows the window question, and Decline and Esc start nothing. Record what Esc sends.
-		`claude -p` starts nothing on the first call, and the model then calls again with `hidden`.
+	`Docs/Research/Hidden-Inventor.md`), and so did `claude -p` and Esc in Claude Code. An accepted answer and Decline in
+	Claude Code are not checked yet.
+	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code. Choose a window, then try again with Decline.
+	- **Expect:** Inventor starts as chosen, and Decline starts nothing.
 - [ ] A write confirmation that shows again in Claude Desktop. The start question passed (see
 	`Docs/Research/Hidden-Inventor.md`). The unit tests and a fake panel host passed for both.
 	- **Do:** with `confirmWriteTools` `true`, answer a write confirmation. Open another chat, then come back.
