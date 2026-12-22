@@ -93,7 +93,11 @@ Desktop decides from `tools/list` whether a tool has a panel.
 | Ask for a second value, then Deny | The message said "Nothing changed. Continue without this change, and do not make it another way." The model said that the user denied the change. Inventor still had the first value. |
 
 In each case the model first told the user to click "Allow Once or Always Allow", because the result named both buttons.
-The result now names only the buttons that the panel shows.
+The result now names only the buttons that the panel shows. A second check passed, with Deny: the model named only
+Allow Once.
+
+With Inventor closed, the panel asked the same question, although the call could not run. The plan for this is in
+`Docs/Tasks/Confirm-Only-When-Inventor-Runs.md`.
 
 ### The notice in Claude Code
 
