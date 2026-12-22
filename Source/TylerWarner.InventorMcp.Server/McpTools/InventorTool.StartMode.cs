@@ -55,7 +55,7 @@ internal static partial class InventorTool
 			return new StartChoice(setting.Mode is StartMode.Hidden, setting.Source);
 
 		if (ToolPipeline.CanAskUser(context.Server))
-			return await AskStartModeAsync(context, cancellationToken).ConfigureAwait(false);
+			return await AskStartModeAsync(context, CanRememberStartMode(settings), cancellationToken).ConfigureAwait(false);
 
 		if (ConfirmationPanel.ClientShowsPanels(context.Server) && context.Services?.GetService<PendingConfirmations>() is { } confirmations)
 		{
@@ -84,14 +84,17 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Asks the user through elicitation, the same way as the confirmation of a write tool.
 	/// </summary>
-	private static async Task<StartChoice> AskStartModeAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
+	/// <param name="canRemember">
+	/// 	False when a saved choice would not apply (see <see cref="CanRememberStartMode"/>).
+	/// </param>
+	private static async Task<StartChoice> AskStartModeAsync(RequestContext<CallToolRequestParams> context, bool canRemember, CancellationToken cancellationToken)
 	{
 		ElicitResult answer;
 		long asked = Stopwatch.GetTimestamp();
 
 		try
 		{
-			answer = await context.Server.ElicitAsync(StartModeForm(), cancellationToken).ConfigureAwait(false);
+			answer = await context.Server.ElicitAsync(StartModeForm(canRemember), cancellationToken).ConfigureAwait(false);
 		}
 		catch (McpException)
 		{
@@ -129,7 +132,7 @@ internal static partial class InventorTool
 		if (window is not (StartMode.Visible or StartMode.Hidden))
 			return StartChoice.Return(new { error = "answer-not-valid", message = "The answer has no window choice. Nothing was started. Ask the user again." });
 
-		bool remember = answer.Content?.TryGetValue(RememberField, out JsonElement rememberValue) is true && rememberValue.ValueKind is JsonValueKind.True;
+		bool remember = canRemember && answer.Content?.TryGetValue(RememberField, out JsonElement rememberValue) is true && rememberValue.ValueKind is JsonValueKind.True;
 
 		return new StartChoice(window is StartMode.Hidden, StartMode.FromAnswer)
 		{
@@ -210,31 +213,41 @@ internal static partial class InventorTool
 	/// </summary>
 	private static bool CanRememberStartMode(SafetySettings settings) => settings.VariableStartMode is null;
 
-	private static ElicitRequestParams StartModeForm() => new()
+	private static ElicitRequestParams StartModeForm(bool canRemember)
 	{
-		Message = "Inventor is not running. How should it start?",
-		RequestedSchema = new ElicitRequestParams.RequestSchema
+		Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition> properties = new(StringComparer.Ordinal)
 		{
-			Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>(StringComparer.Ordinal)
+			// Claude Code cuts a title that is longer than about 45 characters.
+			[WindowField] = new ElicitRequestParams.TitledSingleSelectEnumSchema
 			{
-				[WindowField] = new ElicitRequestParams.TitledSingleSelectEnumSchema
-				{
-					Title = "Inventor window",
-					OneOf =
-					[
-						new ElicitRequestParams.EnumSchemaOption { Const = StartMode.Visible, Title = "Show it: we work together in Inventor" },
-						new ElicitRequestParams.EnumSchemaOption { Const = StartMode.Hidden, Title = "Hidden: Claude works in a separate Inventor in the background" }
-					]
-				},
-				[RememberField] = new ElicitRequestParams.BooleanSchema
-				{
-					Title = "Remember my choice",
-					Default = false
-				}
-			},
-			Required = [WindowField]
+				Title = "Inventor window",
+				OneOf =
+				[
+					new ElicitRequestParams.EnumSchemaOption { Const = StartMode.Visible, Title = "Show it: we work together in Inventor" },
+					new ElicitRequestParams.EnumSchemaOption { Const = StartMode.Hidden, Title = "Hidden: Claude works in its own Inventor" }
+				]
+			}
+		};
+
+		if (canRemember)
+		{
+			properties[RememberField] = new ElicitRequestParams.BooleanSchema
+			{
+				Title = "Remember my choice",
+				Default = false
+			};
 		}
-	};
+
+		return new ElicitRequestParams
+		{
+			Message = "Inventor is not running. How should it start?",
+			RequestedSchema = new ElicitRequestParams.RequestSchema
+			{
+				Properties = properties,
+				Required = [WindowField]
+			}
+		};
+	}
 
 	/// <summary>
 	/// 	The text for the result of a start, about the window and where the choice came from.

@@ -1401,6 +1401,37 @@ public sealed class ToolPipelineTests
 
 	[Theory]
 	[InlineData(null, true)]
+	[InlineData(StartMode.Ask, false)]
+	public async Task StartQuestionOffersToRememberOnlyWhenTheChoiceWouldApply(string? variable, bool offered)
+	{
+		ElicitRequestParams? question = null;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools with { VariableStartMode = variable },
+			(request, _) =>
+			{
+				question = request;
+
+				// A client can send a field that the form does not have.
+				return ValueTask.FromResult(new ElicitResult
+				{
+					Action = "accept",
+					Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+					{
+						["window"] = JsonSerializer.SerializeToElement("visible"),
+						["remember"] = JsonSerializer.SerializeToElement(true)
+					}
+				});
+			});
+
+		AssertWentOnToStart(await server.Client.CallToolAsync("inventor_start", StartArguments(), cancellationToken: TestContext.Current.CancellationToken));
+
+		Assert.Equal(offered, question!.RequestedSchema!.Properties.ContainsKey("remember"));
+		Assert.Equal(offered, File.Exists(server.SettingsFile) && (await File.ReadAllTextAsync(server.SettingsFile, TestContext.Current.CancellationToken)).Contains("\"startMode\": \"visible\"", StringComparison.Ordinal));
+	}
+
+	[Theory]
+	[InlineData(null, true)]
 	[InlineData(StartMode.Visible, null)]
 	[InlineData(StartMode.Hidden, null)]
 	public async Task StartAsksNothingWhenTheCallOrTheVariableDecides(string? variable, bool? hidden)

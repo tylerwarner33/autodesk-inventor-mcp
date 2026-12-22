@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 
+using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Services;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
@@ -21,6 +22,20 @@ public sealed class InventorLauncherTests
 
 		Assert.True(process.HasExited);
 		Assert.Equal(3, process.ExitCode);
+	}
+
+	[Theory]
+	[InlineData(true, 1)]
+	[InlineData(false, 0)]
+	public async Task OnlyAHiddenStartTellsTheProgram(bool hidden, int expected)
+	{
+		string arguments = $"/c if defined {HiddenStart.Variable} (exit 1) else (exit 0)";
+
+		using Process process = hidden ? InventorLauncher.StartHidden(_commandPrompt, arguments) : InventorLauncher.Start(_commandPrompt, arguments);
+		await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+		Assert.Equal(expected, process.ExitCode);
+		Assert.Null(Environment.GetEnvironmentVariable(HiddenStart.Variable));
 	}
 
 	[Fact]

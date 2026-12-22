@@ -35,6 +35,28 @@ after 15 to 21 s on 2026 (15 s for one normal start), and after 26 to 36 s on 20
 With only an `/Automation` process of 2025 running, a program that created `Inventor.Application` got that process. It
 could then quit it. After `CoSuspendClassObjects` in the hidden process, COM started its own Inventor instead.
 
+Until 2026-12-22, only a snippet of the server called it, which waits until Inventor finished its start. The add-in now
+calls it when it loads. Checked on that day with Inventor 2025.4 and 2026.4, and a script that asked COM for
+`Inventor.Application`. "Ready" is when the pipe opens, 5 s after the start on 2025:
+
+| The other program asks | Shield | Hidden release | It gets |
+| --- | --- | --- | --- |
+| 3 s after the start, before ready | Snippet | 2025 | The hidden Inventor. Its `Quit()` closed it after `inventor_start` returned `started`. |
+| About 2 s after ready | Snippet | 2025 | The hidden Inventor, and closed it |
+| 3 s after the start, before ready | Add-in | 2025 | The hidden Inventor, and closed it |
+| At ready | Add-in | 2025 | Its own Inventor, in 3 of 3 tries |
+| 15 s after ready | Add-in | 2025 | Its own Inventor |
+| At ready, or 15 s after | Add-in | 2026 | No answer, in 4 of 4 tries. See below. |
+
+- The gap that stays: COM keeps a request that comes before any Inventor is registered, and gives it to the first one
+	that registers. That is before an add-in loads. A program that starts `Inventor.exe` by its path does not have the
+	problem.
+- The shield does not slow the other program: it waited 35 to 41 s, and 37 s with no hidden Inventor.
+- With a hidden 2026, the COM default was still 2025, so COM started a 2025. It never loaded its add-ins, and the request
+	failed after 120 s. The time of the shield made no difference. The cause is not known. The hidden Inventor was not
+	affected.
+- Each start of Inventor writes its release to `LocalServer32` of the user, which is the release that COM starts next.
+
 ## Dialogs, show, hide and close
 
 | Action | Result |
@@ -93,6 +115,20 @@ calls of the panel itself, so the panel in Desktop and the message to the chat a
 | Leave the chat after the answer, and come back | The panel looked open again, with its buttons on. Desktop builds the panel again from the first result. `inventor_question_state` corrects this. |
 | The same after that fix, with Don't Start | The panel showed "You chose Don't Start. This question started nothing.", with its buttons off |
 | Come back to a chat that was answered before that fix | The panel said that the question is closed, with its buttons off |
+
+## The start question in Claude Code
+
+2026-12-22, Claude Code 2.1.355 in a console, the server 4.1.0. A script pressed the keys.
+
+| Step | Result |
+| --- | --- |
+| Decline | `canceled`. No Inventor started, and the model stopped. |
+| No version, then 2026 in the release form, then Hidden | One hidden 2026 |
+| 2027, then Show It with Remember my choice | 2027 opened with its window. Only the `startMode` line of the user's file changed. |
+| The same start from a second session, with the Vault sign-in open | `blocked-by-dialog`. Nothing more started. |
+| `INVENTORMCP_START_MODE` is `ask` | The question shows no Remember my choice |
+
+Six more hidden starts, 3 on 2026 and 3 on 2027, each opened its bridge, made a part and stopped.
 
 ## A run with no person
 

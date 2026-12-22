@@ -75,8 +75,8 @@ internal static partial class InventorTool
 		release that ran last, or else the newest one. An older release cannot open a file saved in a newer one, so give version
 		when the task or its files need one.
 
-		An Inventor that this tool starts can end with the MCP client when the client crashes or is ended by force, and
-		unsaved changes are then lost. For important work, the user can open Inventor themselves.
+		An Inventor that this tool starts, with or without a window, ends at once when the MCP client crashes or is ended by
+		force, and unsaved changes are lost. Save often. For important work, the user can open Inventor themselves.
 
 		On success, call inventor_session to confirm the session. Inventor can still be at a sign-in or recovery dialog.
 		On still-starting or inventor-starting-or-no-bridge, wait with inventor_session and waitSeconds. On
@@ -253,7 +253,7 @@ internal static partial class InventorTool
 
 			// The processes that ran before the start. They are never the new instance, and the session never moves to one.
 			existing = newInstance ? [.. others.Select(static inventor => inventor.ProcessId)] : [];
-			process = InventorLauncher.Start(release.ExecutablePath, startHidden ? AutomationProcess.HiddenArguments : null);
+			process = startHidden ? InventorLauncher.StartHidden(release.ExecutablePath) : InventorLauncher.Start(release.ExecutablePath);
 
 			// Only a process that this server started can be closed with inventor_stop.
 			started.Add(process.Id);

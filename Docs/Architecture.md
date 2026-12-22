@@ -354,8 +354,9 @@ gets the variables of the MCP client.
 
 - When the server ends normally, the SDK removes the kill flag. A normal Inventor stays open, and
 	`HiddenInventorCleanup` closes a hidden one.
-- When `dotnet tool exec` is killed, Windows ends Inventor too, and unsaved changes are lost. For a hidden Inventor that
-	is better than a process that no user can see. The tool description tells it to the model.
+- When Claude Code crashes or `dotnet tool exec` is killed, Windows ends Inventor at once, with or without a window, and
+	unsaved changes are lost. For a hidden Inventor that is better than a process that no user can see. The tool
+	description tells it to the model.
 - An Inventor that the user opened is never in the job.
 
 Rejected: Explorer as the assigned parent (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), which the server used before 4.1.0.
@@ -407,8 +408,8 @@ The user decides, not the server: both modes are right for different work, so ne
 layers of the other tool settings, so a project can set its own mode with `INVENTORMCP_START_MODE`. Its default is
 `ask`, and the question comes only when a new process must start.
 
-- The question uses `ElicitAsync`, the path of the write confirmation, which Claude Code shows. The release choice
-	uses a Multi Round-Trip Request, which no client is seen to show yet.
+- The question uses `ElicitAsync`, the path of the write confirmation. The release choice uses a Multi Round-Trip
+	Request. Claude Code shows both, one after the other.
 - Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
 	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
 	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
@@ -422,7 +423,8 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - The question has a token of the kind `start-mode` in `PendingConfirmations`. `inventor_confirm` refuses that kind,
 	so a start question can never run a call.
 - "Remember my choice" writes `startMode` with the writer of "Always allow", which keeps the comments of the user's
-	file. The mode is read again before each start, so the saved choice applies at once.
+	file. The mode is read again before each start, so the saved choice applies at once. The question does not offer it
+	when `INVENTORMCP_START_MODE` is set, because the variable wins over the file.
 
 - It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
 	the same server uses the first process again, also while that process still loads and has no pipe. A gate lets one
@@ -430,7 +432,13 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - The command line marks it `automation`, so no other session chooses it unasked.
 - `InventorLauncher.DisablePowerThrottling` stays until live starts prove that a child process does not need it. Windows
 	can slow a process with no window, and the start can then take minutes.
-- `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it.
+- `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it. The
+	add-in calls it when it loads (`ComActivation`), because a snippet of the server waits until Inventor finished its
+	start, and COM gave the process away before that. The server marks the process with the variable
+	`INVENTORMCP_HIDDEN_START`. The switch `/Automation` is not enough: another program can start Inventor with it, and then
+	expects to get it through COM. The server still sends the snippet, for an older add-in. One gap stays: a COM request
+	that already waits when Inventor registers gets this process, because no add-in runs before that. See the research
+	file, "COM gives the hidden process away".
 - Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
@@ -453,7 +461,7 @@ The release is resolved before anything starts. The tool offers only installed r
 several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool
 throws `InputRequiredException`, the client retries with the answer, and the retry repeats each check. Read the
 client's capabilities from the request's server, because 2026-07-28 declares them per request. A client without
-elicitation gets `version-required`. Elicitation is not yet seen to work in a client (see the evidence file).
+elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see the evidence file).
 
 After the start, the tool only connects to the pipe and sends no request, because a request can block on a dialog,
 and a canceled read would leave the stream out of step.

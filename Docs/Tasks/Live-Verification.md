@@ -23,35 +23,20 @@ bridge items, then the dialog items, then the checks of the other plans.
 
 ## Starting Inventor
 
-- [ ] `inventor_start`: the release form inside Claude Code itself. A first try got no answer from the client.
-	Find why first, see `Docs/Architecture.md`, "The server waits for Inventor, not the model".
-	- **Do:** with two releases installed and Inventor closed, call `inventor_start` with no version. Read in the
-		server log if the client declared elicitation for that request.
-	- **Expect:** the client shows a form, and the retry starts the chosen release.
-	- **If not:** when the client does not declare elicitation, the tool must return `version-required`. Record
-		the client version and the result.
-- [ ] `inventor_start`: a native 2026-07-28 MRTR client.
-	- **Do:** the same call from a client that sends the base protocol 2026-07-28 (ex. MCP Inspector).
-	- **Expect:** an input request, then a start after the answer.
-- [ ] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor. A test client
-	passed on 2025, 2026 and 2027 (see `Docs/Research/Architecture-Evidence.md`). Claude Code itself, and a normal Inventor with a client
-	that is ended by force, are open.
-	- **Do:** start Inventor with the tool, then close the client window, then end the client process tree.
-	- **Expect:** after the close, the normal Inventor still runs and the hidden one ended. After the end of the process
-		tree, both ended. Through `dotnet tool exec`, the add-in loads, and a hidden start takes less than 25 s.
-- [ ] `inventor_start` with `startMode` `ask`, in each client. Claude Desktop chat passed with Inventor 2027 (see
-	`Docs/Research/Hidden-Inventor.md`), and so did `claude -p` and Esc in Claude Code. An accepted answer and Decline in
-	Claude Code are not checked yet.
-	- **Do:** with Inventor closed, ask "start Inventor" in Claude Code. Choose a window, then try again with Decline.
-	- **Expect:** Inventor starts as chosen, and Decline starts nothing.
+- [x] `inventor_start`: the release form inside Claude Code itself, a native client of the protocol 2026-07-28.
+	- Claude Code 2.1.355 showed the form, then the window question. See `Docs/Research/Architecture-Evidence.md`.
+- [x] `inventor_start`: close Claude Code while Inventor runs, for a normal and for a hidden Inventor, and end it by force.
+	- See the table in `Docs/Research/Architecture-Evidence.md`.
+- [x] `inventor_start` with `startMode` `ask`, in each client.
+	- Claude Desktop chat, Claude Code (each choice, Decline, Esc, Remember my choice) and `claude -p` passed. See
+		`Docs/Research/Hidden-Inventor.md`.
 - [ ] A write confirmation that shows again in Claude Desktop. The start question passed (see
 	`Docs/Research/Hidden-Inventor.md`). The unit tests and a fake panel host passed for both.
 	- **Do:** with `confirmWriteTools` `true`, answer a write confirmation. Open another chat, then come back.
 	- **Expect:** the panel shows the answer, and its buttons are off.
-- [ ] `inventor_start` results: `inventor-starting-or-no-bridge`, `addin-not-deployed`, `inventor-exited` and
-	`start-failed`.
-	- **Do:** one case for each: Inventor open with the add-in turned off, the manifest of one release removed
-		for the test, Inventor ended in Task Manager during the start, and an executable path that cannot start.
+- [ ] `inventor_start` results: `addin-not-deployed` and `start-failed`. `inventor-exited` and
+	`inventor-starting-or-no-bridge` passed on 2027 (2026-12-22).
+	- **Do:** the manifest of one release removed for the test, and an executable path that cannot start.
 	- **Expect:** each code, with a message that gives the next step. Put the manifest back.
 - [ ] `inventor_session` with `waitSeconds`: the early end when the pipe belongs to a different release, or to a
 	process that is not this user's Inventor.

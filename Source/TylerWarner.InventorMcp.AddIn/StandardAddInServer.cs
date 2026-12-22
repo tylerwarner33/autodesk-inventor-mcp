@@ -51,6 +51,10 @@ public sealed class StandardAddInServer : ApplicationAddInServer
 
 			BridgeLog.UseRelease(releaseYear);
 
+			// Before the slower steps, because COM can give this process to another program while it loads.
+			if (ComActivation.SuspendWhenStartedHidden() is int result)
+				BridgeLog.Write($"The MCP server started this Inventor hidden. COM no longer gives it to another program (result {result}).");
+
 			// Created here so the message only window belongs to Inventor's main thread.
 			_dispatcher = new MainThreadDispatcher();
 			_dispatcher.Start();

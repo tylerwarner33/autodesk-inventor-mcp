@@ -131,6 +131,7 @@ internal static partial class InventorTool
 	/// 	Runs <see cref="ShieldSnippet"/> one time in a hidden Inventor that this server started, and in no other.
 	/// </summary>
 	/// <remarks>
+	/// 	The add-in does this itself when it loads (<see cref="Contracts.HiddenStart"/>). The snippet stays for an older add-in.
 	/// 	A failure (ex. a dialog at the start) does not fail the call. The next inventor_session tries again.
 	/// </remarks>
 	private static async Task ShieldHiddenAsync(BridgeClient bridge, StartedInventors started, CancellationToken cancellationToken)
