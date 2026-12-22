@@ -104,12 +104,16 @@ answer to a form question.
 | `claude -p` | `sdk-cli` | not set | `cancel` | 3 ms |
 | `claude -p` from inside an interactive session | `sdk-cli` | `1` | `cancel` | 3 ms |
 | `claude -p` with stream JSON input | `sdk-cli` | not set | `cancel` | 3 ms |
+| `claude -p` from inside `claude -p` | `sdk-cli` | `0` | `cancel` | 2 ms |
 | Interactive, a script pressed Esc | `cli` | not set | `cancel` | 1733 ms |
 | Interactive, started with `sdk-cli` in its environment, Esc | `sdk-cli` | not set | `cancel` | 1319 ms |
+| Interactive, opened by a `claude -p` run, Esc | `sdk-cli` | `0` | `cancel` | 1721 ms |
 
 - The client name, version, protocol and capabilities are the same in `claude -p` and in an interactive session.
-- `CLAUDE_CODE_SESSION_ATTENDED` is wrong in a nested run. An interactive session keeps an inherited `sdk-cli`. So the
+- `CLAUDE_CODE_SESSION_ATTENDED` describes the session that opened this one, so it is wrong in a nested run. An interactive session keeps an inherited `sdk-cli`. So the
 	server uses `CLAUDE_CODE_ENTRYPOINT` together with the time.
+- No other variable helps. In a comparison of all of them, `claude -p` and an interactive session, both inside
+	`claude -p`, differed only in identifiers, a token and paths.
 - No page of the Claude Code documentation was found that describes these two variables, or the answer to a question in
 	`claude -p`.
 
@@ -118,6 +122,8 @@ With the server, on a computer with three releases:
 - `claude -p "Start Inventor."` started one hidden Inventor 2025, the release that ran last, on the first call. No
 	process was left after the run.
 - `claude -p` with Inventor 2027 in the prompt started it hidden, made a part and closed it. No process was left.
+- `claude -p` with the server through `dotnet tool exec` did the same as the first run: one start call, a hidden 2025, and
+	that process ended with the run.
 - Esc started nothing in both interactive sessions.
 - `Software\Autodesk\Inventor\Current Version` in the registry of the user, and the program that opens a `.ipt` file,
 	changed from 2025 to 2027 after the hidden 2027 run. So they name the release that ran last, and a hidden start
