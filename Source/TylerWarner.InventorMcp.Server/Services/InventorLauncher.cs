@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
+using TylerWarner.InventorMcp.Contracts;
+
 using Microsoft.Win32.SafeHandles;
 
 namespace TylerWarner.InventorMcp.Server.Services;
@@ -49,6 +51,39 @@ internal static class InventorLauncher
 
 		return Process.Start(startInfo)
 			?? throw new Win32Exception($"Windows returned no process for '{executablePath}'.");
+	}
+
+	/// <summary>
+	/// 	Starts Inventor hidden, and tells its add-in so.
+	/// </summary>
+	/// <remarks>
+	/// 	The variable goes into the server's own environment for the time of the start, because a shell start cannot have
+	/// 	its own variables. So the caller must let only one start run at a time.
+	/// </remarks>
+	/// <param name="executablePath">
+	/// 	Full path of the program.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The command line after the program. Only a test passes other arguments.
+	/// </param>
+	/// <returns>
+	/// 	The started process.
+	/// </returns>
+	/// <exception cref="Win32Exception">
+	/// 	Windows did not start the program.
+	/// </exception>
+	public static Process StartHidden(string executablePath, string arguments = AutomationProcess.HiddenArguments)
+	{
+		Environment.SetEnvironmentVariable(HiddenStart.Variable, HiddenStart.Value);
+
+		try
+		{
+			return Start(executablePath, arguments);
+		}
+		finally
+		{
+			Environment.SetEnvironmentVariable(HiddenStart.Variable, null);
+		}
 	}
 
 	/// <summary>

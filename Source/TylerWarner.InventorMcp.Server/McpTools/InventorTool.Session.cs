@@ -131,6 +131,7 @@ internal static partial class InventorTool
 		BridgeClient bridge,
 		ReleaseSelection selection,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		IProgress<ProgressNotificationValue> progress,
 		[Description("Seconds to wait for the bridge to answer before the result, 0 to 45. Default 0. Use it after inventor_start returns still-starting, or while the user starts Inventor. Call again to wait longer.")] int waitSeconds = 0,
 		CancellationToken cancellationToken = default)
@@ -144,7 +145,9 @@ internal static partial class InventorTool
 				Contracts.Models.SessionInfo session = await bridge.InvokeAsync<Contracts.Models.SessionInfo>(BridgeOperations.Session, null, cancellationToken).ConfigureAwait(false);
 
 				// A hidden start that took longer than its wait was not shielded then.
-				await ShieldHiddenAsync(bridge, started, cancellationToken).ConfigureAwait(false);
+				if (await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) is { } taken)
+					return taken;
+
 				JsonElement state = await ReadSessionStateAsync(bridge, documentName: null, cancellationToken).ConfigureAwait(false);
 
 				return (object)new

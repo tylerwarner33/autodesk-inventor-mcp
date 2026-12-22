@@ -1,5 +1,7 @@
 using System.Diagnostics;
 
+using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -49,6 +51,27 @@ public sealed class HiddenInventorJobsTests
 			Assert.True(jobs.Add(process));
 			Assert.True(jobs.SetEndWithServer(process.Id, endWithServer: false));
 
+			jobs.Dispose();
+
+			Assert.False(await ExitsWithinAsync(process, _stayWait));
+		}
+		finally
+		{
+			EndIfRunning(process);
+		}
+	}
+
+	[Fact]
+	public async Task ProcessThatAnotherProgramGotStaysWhenTheServerEnds()
+	{
+		using Process process = StartWaitingProcess();
+
+		try
+		{
+			HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+			Assert.True(jobs.Add(process));
+
+			_ = InventorTool.GiveUpTaken(new ReleaseSelection($"InventorMcp.Test.{Guid.NewGuid():N}", string.Empty), new StartedInventors(), jobs, process.Id);
 			jobs.Dispose();
 
 			Assert.False(await ExitsWithinAsync(process, _stayWait));

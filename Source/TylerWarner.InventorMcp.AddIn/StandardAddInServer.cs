@@ -51,8 +51,11 @@ public sealed class StandardAddInServer : ApplicationAddInServer
 
 			BridgeLog.UseRelease(releaseYear);
 
+			// Before the slower steps, so the watch sees the first call of another program.
+			ComActivation? activation = ComActivation.StartWhenStartedHidden(BridgeLog.Write);
+
 			// Created here so the message only window belongs to Inventor's main thread.
-			_dispatcher = new MainThreadDispatcher();
+			_dispatcher = new MainThreadDispatcher(activation is null ? null : activation.StopWatching);
 			_dispatcher.Start();
 
 			_activity = new ActivityRecorder(_inventor);

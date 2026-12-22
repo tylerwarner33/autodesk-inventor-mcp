@@ -48,6 +48,11 @@ internal static class ConfirmationPanel
 	public const string ChooseStartTool = "inventor_choose_start";
 
 	/// <summary>
+	/// 	The tool that a panel calls when it shows a question, to learn if the user answered it before.
+	/// </summary>
+	public const string QuestionStateTool = "inventor_question_state";
+
+	/// <summary>
 	/// 	The tool that shows the start question in the panel.
 	/// </summary>
 	public const string StartTool = "inventor_start";
@@ -77,6 +82,11 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string StartSavedKey = "inventormcp/start-saved";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> of <c>inventor_question_state</c> that holds the state.
+	/// </summary>
+	public const string QuestionStateKey = "inventormcp/question-state";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Panel.html";
 
 	private static readonly Lazy<string> _html = new(ReadHtml);
@@ -86,7 +96,7 @@ internal static class ConfirmationPanel
 	/// <summary>
 	/// 	Says if a tool is only for a panel (this one or the viewer), so a model must not call it.
 	/// </summary>
-	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool or ChooseStartTool || ModelViewer.IsAppOnly(tool);
+	public static bool IsAppOnly(string? tool) => tool is ConfirmTool or OpenSettingsTool or ChooseStartTool or QuestionStateTool || ModelViewer.IsAppOnly(tool);
 
 	/// <summary>
 	/// 	Says if the client shows MCP App panels.
@@ -233,6 +243,9 @@ internal static class ConfirmationPanel
 			? $"The user must confirm {call.Name} in the panel under this call. Nothing changed yet. "
 			: $"{unsavedDocument} has unsaved changes that the user made, so the user must allow {call.Name} to change it in the panel under this call. Nothing changed yet. ";
 
+		// The model tells the user which button to click, so the text names only the buttons that the panel shows.
+		string allowButtons = canAlwaysAllow ? "Allow Once or Always Allow" : "Allow Once";
+
 		if (SettingsMeta(settings) is { } settingsMeta)
 			meta[SettingsKey] = settingsMeta;
 
@@ -247,7 +260,7 @@ internal static class ConfirmationPanel
 						{
 							status = "waiting-for-user",
 							message = message +
-								"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks Allow Once or Always Allow, and shows the result. " +
+								$"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
 								"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
 								"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health)."
 						},

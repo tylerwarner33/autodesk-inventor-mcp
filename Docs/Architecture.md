@@ -356,8 +356,9 @@ gets the variables of the MCP client.
 	`HiddenInventorCleanup` closes a hidden one.
 - An installed server runs with no `dotnet tool exec`, so it has no job. An Inventor with a window then stays when the
 	server is killed. A hidden one has its own job (see "A hidden Inventor ends with the server").
-- When `dotnet tool exec` is killed, Windows ends Inventor too, and unsaved changes are lost. For a hidden Inventor that
-	is better than a process that no user can see. The tool description tells it to the model.
+- When Claude Code crashes or `dotnet tool exec` is killed, Windows ends Inventor at once, with or without a window, and
+	unsaved changes are lost. For a hidden Inventor that is better than a process that no user can see. The tool
+	description tells it to the model.
 - An Inventor that the user opened is never in the job.
 
 Rejected: Explorer as the assigned parent (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`), which the server used before 4.1.0.
@@ -409,11 +410,14 @@ The user decides, not the server: both modes are right for different work, so ne
 layers of the other tool settings, so a project can set its own mode with `INVENTORMCP_START_MODE`. Its default is
 `ask`, and the question comes only when a new process must start.
 
-- The question uses `ElicitAsync`, the path of the write confirmation, which Claude Code shows. The release choice
-	uses a Multi Round-Trip Request, which no client is seen to show yet.
-- No answer (`cancel`) and a decline start nothing. A client sends `cancel` for Esc and for a run with no person (ex.
-	`claude -p`), so the server cannot tell them apart, and Esc must never start an Inventor. The result tells the model
-	to start hidden only when there is no person to ask. `INVENTORMCP_START_MODE` avoids the question.
+- The question uses `ElicitAsync`, the path of the write confirmation. The release choice uses a Multi Round-Trip
+	Request. Claude Code shows both, one after the other.
+- Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
+	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
+	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
+	unknown value, nothing starts, and the result tells the model what to do. The evidence is in the research file.
+- With no person and several releases, the release that ran last starts, or else the newest. The path that Inventor
+	records for it is never used, because any program of the user can change it.
 - The question comes after the checks of the release, so the user is not asked about a start that cannot happen.
 - The Claude Desktop panel only records the choice and sends it to the chat. Desktop sends panel calls to a second
 	server process, and `StartedInventors`, the cleanup and `inventor_window` belong to the process that starts
@@ -421,7 +425,8 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - The question has a token of the kind `start-mode` in `PendingConfirmations`. `inventor_confirm` refuses that kind,
 	so a start question can never run a call.
 - "Remember my choice" writes `startMode` with the writer of "Always allow", which keeps the comments of the user's
-	file. The mode is read again before each start, so the saved choice applies at once.
+	file. The mode is read again before each start, so the saved choice applies at once. The question does not offer it
+	when `INVENTORMCP_START_MODE` is set, because the variable wins over the file.
 
 - It is always a new process, so the session never takes the Inventor that the user works in. A second hidden start in
 	the same server uses the first process again, also while that process still loads and has no pipe. A gate lets one
@@ -429,7 +434,17 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - The command line marks it `automation`, so no other session chooses it unasked.
 - `InventorLauncher.DisablePowerThrottling` stays until live starts prove that a child process does not need it. Windows
 	can slow a process with no window, and the start can then take minutes.
-- `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it.
+- COM can give it to another program, which can quit it. The add-in handles that (`ComActivation`), because the server
+	cannot run code in the process while it loads:
+	- The server marks the process with the variable `INVENTORMCP_HIDDEN_START`. The switch `/Automation` is not enough:
+		another program can start Inventor with it, and then expects to get it through COM.
+	- While Inventor loads, a message filter watches for a call from another process. It never refuses one: the other
+		program already has its object, and gets an error.
+	- Before the first work of the server, `CoSuspendClassObjects` stops new COM activations, and Inventor gets its own
+		filter back. An earlier suspend made a request of another program fail.
+	- When a program got the process, the server returns `inventor-taken`, forgets the process, and the model calls
+		`inventor_start` again. Not selected: a second start in the same call, because one start can use the full 45 s.
+	- The server still sends the suspend as a snippet, for an older add-in, and reads the answer of the add-in with it.
 - Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
@@ -448,6 +463,8 @@ no user can see.
 	Inventor with a window.
 - At a normal end, the flags go off after the cleanup. The cleanup can leave an Inventor open with unsaved changes, or
 	reach its time limit, and the job must not end that Inventor.
+- The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
+	it, so it must not end with this server.
 - A failed assignment is a warning in the log. The start continues.
 - The server is never in a job of its own, and Inventor keeps its normal start.
 
@@ -488,7 +505,7 @@ The release is resolved before anything starts. The tool offers only installed r
 several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool
 throws `InputRequiredException`, the client retries with the answer, and the retry repeats each check. Read the
 client's capabilities from the request's server, because 2026-07-28 declares them per request. A client without
-elicitation gets `version-required`. Elicitation is not yet seen to work in a client (see the evidence file).
+elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see the evidence file).
 
 After the start, the tool only connects to the pipe and sends no request, because a request can block on a dialog,
 and a canceled read would leave the stream out of step.
@@ -885,8 +902,12 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
 	"Always allow" answer leaves a grant with the token, which is how the model's process learns of it. The write tools
-	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm` and
-	`inventor_open_settings` are app-only, and a client that shows no panel does not see them. See
+	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm`,
+	`inventor_choose_start`, `inventor_question_state` and `inventor_open_settings` are app-only, and a client that shows
+	no panel does not see them. Claude Desktop builds a panel again from the first result when the user comes back to the
+	chat, so a panel asks `inventor_question_state` if its question is closed. The answer record is one fixed word under
+	the hash of the token. It changes only what the panel shows, and no call runs because of it. The state is on the
+	server and not in the storage of the page, because the host decides if a panel has storage. See
 	`Docs/Research/Tool-Settings-Checks.md`.
 - The model viewer is a second MCP App page of the same project (`viewer.html`), with its own resource and a policy that
 	lets it load only the Autodesk Viewer from the Autodesk CDN. The page checks the script and the style sheet against

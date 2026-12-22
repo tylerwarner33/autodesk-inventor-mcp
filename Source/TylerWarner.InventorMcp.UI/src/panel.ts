@@ -54,7 +54,8 @@ const OpenSettingsTool = "inventor_open_settings";
 const StartChoiceKey = "inventormcp/start-choice";
 const StartSavedKey = "inventormcp/start-saved";
 const ChooseStartTool = "inventor_choose_start";
-
+const QuestionStateTool = "inventor_question_state";
+const QuestionStateKey = "inventormcp/question-state";
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -213,10 +214,8 @@ function showConfirmation(confirmation: Confirmation): void {
 		: `Do not ask again before ${confirmation.tool}.`;
 	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
 	showArguments(confirmation.arguments);
-	page.allow.disabled = false;
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
-	page.alwaysAllow.disabled = false;
-	page.deny.disabled = false;
+	setConfirmButtons(true);
 	showStatus("Nothing changes until you answer.");
 }
 
@@ -229,6 +228,101 @@ let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
 
 type Answer = "allow" | "always-allow" | "deny";
+
+/** True after the user answers in this panel, so a late state of the question does not replace the status. */
+let answeredHere = false;
+
+/** The answer that the server recorded. Null when it has none: the question expired, or the record is gone. */
+interface ClosedQuestion {
+	answer: string | null;
+	saved: boolean;
+}
+
+/**
+ * Asks the server if the question was closed before. The host builds the panel again from the first result when the
+ * user comes back to the chat, so the result alone always looks like an open question.
+ *
+ * @returns The closed question, or null when the user can still answer, or when the server gives no state.
+ */
+async function readClosedQuestion(questionToken: string): Promise<ClosedQuestion | null> {
+	try {
+		const result = await app.callServerTool({ name: QuestionStateTool, arguments: { token: questionToken } });
+		const state = result._meta?.[QuestionStateKey];
+
+		if (result.isError === true || isRecord(state) === false || state.waiting !== false || answeredHere) {
+			return null;
+		}
+
+		return { answer: typeof state.answer === "string" ? state.answer : null, saved: state.saved === true };
+	} catch {
+		// The buttons stay on. The server refuses an answer to a closed question.
+		return null;
+	}
+}
+
+/** Shows the earlier answer to a write call, with the buttons off. */
+async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
+	const closed = await readClosedQuestion(questionToken);
+
+	if (closed === null) {
+		return;
+	}
+
+	setConfirmButtons(false);
+
+	const savedText = closed.saved ? " Always Allow was saved." : "";
+
+	switch (closed.answer) {
+		case "deny":
+			showStatus("You denied this call. It did not run.");
+			break;
+		case "allow":
+			showStatus("You answered Allow Once to this call. Ask Claude for the result.");
+			break;
+		case "always-allow":
+			showStatus(`You answered Always Allow to this call.${savedText} Ask Claude for the result.`);
+			break;
+		case "second-question":
+			showStatus(`You allowed this call, and it then asked about your unsaved changes.${savedText} If you did not answer that question, ask Claude to make the change again.`);
+			break;
+		default:
+			showStatus("This question is closed: it was answered before, or it expired. If you still want the change, ask Claude to make it again.");
+	}
+}
+
+/** Shows the earlier answer to the start question, with the buttons off. */
+async function closeAnsweredStart(questionToken: string): Promise<void> {
+	const closed = await readClosedQuestion(questionToken);
+
+	if (closed === null) {
+		return;
+	}
+
+	setStartButtons(false);
+	page.remember.checked = closed.saved;
+
+	const savedText = closed.saved ? " Your choice was saved." : "";
+
+	switch (closed.answer) {
+		case "visible":
+			showStatus(`You chose Show It.${savedText}`);
+			break;
+		case "hidden":
+			showStatus(`You chose Hidden.${savedText}`);
+			break;
+		case "cancel":
+			showStatus("You chose Don't Start. This question started nothing.");
+			break;
+		default:
+			showStatus("This question is closed: it was answered before, or it expired. To start Inventor, ask Claude again.");
+	}
+}
+
+function setConfirmButtons(enabled: boolean): void {
+	page.allow.disabled = enabled === false;
+	page.alwaysAllow.disabled = enabled === false;
+	page.deny.disabled = enabled === false;
+}
 
 /**
  * The status after the answer, with the result of "Always Allow" when the user chose it.
@@ -394,7 +488,7 @@ function collapsible(box: HTMLElement): HTMLElement {
  *
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, saved: boolean, resultInContext: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
@@ -402,7 +496,10 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, res
 	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
 	const title = toolTitle === null ? "" : ` (${toolTitle})`;
 	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
-	const where = resultInContext ? "The result is in your context." : "Check the result with a read tool.";
+
+	// A host can accept the model context and not give it to the model, so the text does not say that the model has the result.
+	// See Docs/Research/Tool-Settings-Checks.md, "MCP Apps in Claude Desktop chat".
+	const where = "Check the result with a read tool.";
 
 	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
 	const next = choice === "deny"
@@ -436,9 +533,8 @@ async function answer(choice: Answer): Promise<void> {
 		return;
 	}
 
-	page.allow.disabled = true;
-	page.alwaysAllow.disabled = true;
-	page.deny.disabled = true;
+	answeredHere = true;
+	setConfirmButtons(false);
 	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
 	try {
@@ -468,14 +564,16 @@ async function answer(choice: Answer): Promise<void> {
 		}
 
 		// The model does not see a panel. A host that supports it adds this to the context of the model.
-		const inContext = await app.updateModelContext({
+		await app.updateModelContext({
 			content: [{ type: "text", text: `The user answered ${choice} in the confirmation panel. Result: ${text.slice(0, ModelContextLimit)}` }],
-		}).then(() => true, () => false);
+		}).catch(() => {
+			// The host has no model context. The message to the chat tells the model to check the result.
+		});
 
 		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
 		const saved = result._meta?.[AlwaysAllowKey];
 
-		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, inContext)) {
+		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true)) {
 			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
 				/ Tell Claude( to continue)?\.$/,
 				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
@@ -535,6 +633,7 @@ async function answerStart(choice: StartAnswer): Promise<void> {
 	}
 
 	const remember = choice !== "cancel" && page.remember.checked;
+	answeredHere = true;
 	setStartButtons(false);
 	showStatus("Sending your answer...");
 
@@ -637,6 +736,7 @@ app.ontoolresult = (result) => {
 		toolTitle = confirmation.title;
 		kind = confirmation.kind;
 		showConfirmation(confirmation);
+		void closeAnsweredConfirmation(confirmation.token);
 		return;
 	}
 
@@ -644,6 +744,7 @@ app.ontoolresult = (result) => {
 
 	if (start !== null) {
 		showStartChoice(start);
+		void closeAnsweredStart(start.token);
 		return;
 	}
 

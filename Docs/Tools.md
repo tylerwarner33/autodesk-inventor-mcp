@@ -238,10 +238,16 @@ Only your answer adds a trusted entry while the server runs. `inventor_confirm` 
 and no tool of the server writes the file for a model. A snippet that you allowed can still write it (see "Always
 Allow"), and its change waits for the next start. Check the list after a session that ran code you did not read.
 
-The panel calls two tools that only a panel can use: `inventor_confirm` and `inventor_open_settings`. The viewer calls
+The panel calls four tools that only a panel can use: `inventor_confirm`, `inventor_choose_start`,
+`inventor_question_state` and `inventor_open_settings`. The viewer calls
 two more: `inventor_view_export` and `inventor_view_file`. A client that shows no panel does not see them. Claude Desktop starts the server two times, one process for the model and one for
 the panel, so a call that waits for you is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`. Its token works
 one time and expires after 10 minutes.
+
+When you come back to a chat, Claude Desktop builds each panel again from the first result of the call. The panel then
+asks the server if you answered, shows your answer, and turns its buttons off. For this, the server keeps your answer
+(ex. `hidden` or `deny`, with no tool name and no arguments) in the same folder for 30 days. After that, the panel says
+that the question is closed.
 
 ### Limits
 
@@ -262,6 +268,10 @@ When a session ends with unsaved changes in its hidden Inventor, the window open
 close the documents, then click the close button: Inventor ends. With unsaved changes, the close button does not end
 it, and the window comes back.
 
+A program that starts Inventor through COM (ex. a script with `Inventor.Application`) can get the hidden Inventor while
+it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
+starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.
+
 A hidden start is not faster than a visible one (see `Docs/Research/Hidden-Inventor.md`). It keeps the window off your
 screen, but a dialog still opens there.
 
@@ -276,7 +286,7 @@ setting `startMode` decides:
 | Client | How it asks |
 | --- | --- |
 | Claude Code | A question in the terminal, with the window choice and **Remember my choice**. Decline and Esc start nothing. |
-| `claude -p`, or any run where nobody answers | The question closes with no answer, so nothing starts. The result tells Claude to call again with `hidden`. To start with no question, say "hidden" in the prompt, or set `INVENTORMCP_START_MODE` to `hidden`. |
+| `claude -p` | No question: nobody can answer, so Inventor starts hidden. See "A run with no person" below. |
 | Claude Desktop chat | A panel under the call, with **Show It**, **Hidden**, **Don't Start** (Esc) and **Remember my choice**. The panel sends your choice to the chat, and Claude calls `inventor_start` again with it. |
 | A client that can do neither | `start-mode-required`: Claude asks you in the chat, then calls again. |
 
@@ -290,6 +300,21 @@ choice**.
 Why the panel does not start Inventor itself: Claude Desktop sends the calls of a panel to a second server process.
 The cleanup at the end of a session, `inventor_window` and `inventor_stop` follow the process that started Inventor, so
 the start must run in the process of the model.
+
+### A run with no person
+
+`claude -p` starts Inventor hidden on the first call when `startMode` is `ask`. `visible` still wins.
+
+When several releases have the add-in, and neither the prompt nor the session names one, the server starts:
+
+1. The release that ran last. Windows also opens that one when you double-click an Inventor file.
+2. Else the newest release that has the add-in.
+
+The result names the release. Each release that runs, also hidden, becomes the default of Windows: Inventor does that
+itself. For the same release each time, name it in the prompt or set `INVENTORMCP_RELEASE`.
+
+Another client that closes the question with no answer gets `start-mode-required`, and nothing starts. Set
+`INVENTORMCP_START_MODE` to `hidden` for such a run.
 
 ## Units and parameter kinds
 
