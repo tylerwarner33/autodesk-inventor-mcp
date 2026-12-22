@@ -30,10 +30,8 @@ bridge items, then the dialog items, then the checks of the other plans.
 - [x] `inventor_start` with `startMode` `ask`, in each client.
 	- Claude Desktop chat, Claude Code (each choice, Decline, Esc, Remember my choice) and `claude -p` passed. See
 		`Docs/Research/Hidden-Inventor.md`.
-- [ ] A write confirmation that shows again in Claude Desktop. The start question passed (see
-	`Docs/Research/Hidden-Inventor.md`). The unit tests and a fake panel host passed for both.
-	- **Do:** with `confirmWriteTools` `true`, answer a write confirmation. Open another chat, then come back.
-	- **Expect:** the panel shows the answer, and its buttons are off.
+- [x] A write confirmation that shows again in Claude Desktop.
+	- Allow Once passed (2026-12-22). See `Docs/Research/Tool-Settings-Checks.md`, "The write confirmation in Claude Desktop".
 - [ ] `inventor_start` results: `addin-not-deployed` and `start-failed`. `inventor-exited` and
 	`inventor-starting-or-no-bridge` passed on 2027 (2026-12-22).
 	- **Do:** the manifest of one release removed for the test, and an executable path that cannot start.

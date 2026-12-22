@@ -663,6 +663,7 @@ public sealed class ToolPipelineTests
 		CallToolResult waiting = await model.Client.CallToolAsync("inventor_close_documents", arguments, cancellationToken: TestContext.Current.CancellationToken);
 		JsonNode confirmation = Assert.IsType<JsonObject>(waiting.Meta?["inventormcp/confirmation"]);
 		Assert.True(confirmation["canAlwaysAllow"]!.GetValue<bool>());
+		Assert.Contains("clicks Allow Once or Always Allow,", Text(waiting), StringComparison.Ordinal);
 
 		CallToolResult allowed = await panel.Client.CallToolAsync(
 			"inventor_confirm",
@@ -775,6 +776,7 @@ public sealed class ToolPipelineTests
 			cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.False(waiting.Meta?["inventormcp/confirmation"]?["canAlwaysAllow"]?.GetValue<bool>());
+		Assert.Contains("clicks Allow Once,", Text(waiting), StringComparison.Ordinal);
 	}
 
 	/// <summary>

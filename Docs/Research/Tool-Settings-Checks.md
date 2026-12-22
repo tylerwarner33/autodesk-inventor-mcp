@@ -80,6 +80,21 @@ for local servers. The probe tested a confirmation panel and each channel for a 
 
 Desktop decides from `tools/list` whether a tool has a panel.
 
+### The write confirmation in Claude Desktop
+
+2026-12-22, Claude Desktop 19.39161.7 chat with Sonnet 5.6, Inventor 2025.4, the server 4.1.0 from the local feed, and
+`INVENTORMCP_CONFIRM_WRITE_TOOLS` `true` in the client entry. A person did these steps.
+
+| Step | Result |
+| --- | --- |
+| Ask to set the Description of a part | The panel showed the arguments, Deny and Allow Once. Always Allow did not show, because the variable is set. |
+| Allow Once | Desktop asked before it sent the message of the panel: "Allowed once: inventor_set_property (Set an iProperty). The call ran. Check the result with a read tool. Continue." The model read the property and reported the new value. |
+| Open another chat, and come back | The panel showed "You answered Allow Once to this call. Ask Claude for the result.", with its buttons off |
+| Ask for a second value, then Deny | The message said "Nothing changed. Continue without this change, and do not make it another way." The model said that the user denied the change. Inventor still had the first value. |
+
+In each case the model first told the user to click "Allow Once or Always Allow", because the result named both buttons.
+The result now names only the buttons that the panel shows.
+
 ### The notice in Claude Code
 
 Claude Code 2.1.352, interactive: the first tool call showed the notice as "MCP server ... requests your input", with

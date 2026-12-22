@@ -243,6 +243,9 @@ internal static class ConfirmationPanel
 			? $"The user must confirm {call.Name} in the panel under this call. Nothing changed yet. "
 			: $"{unsavedDocument} has unsaved changes that the user made, so the user must allow {call.Name} to change it in the panel under this call. Nothing changed yet. ";
 
+		// The model tells the user which button to click, so the text names only the buttons that the panel shows.
+		string allowButtons = canAlwaysAllow ? "Allow Once or Always Allow" : "Allow Once";
+
 		if (SettingsMeta(settings) is { } settingsMeta)
 			meta[SettingsKey] = settingsMeta;
 
@@ -257,7 +260,7 @@ internal static class ConfirmationPanel
 						{
 							status = "waiting-for-user",
 							message = message +
-								"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks Allow Once or Always Allow, and shows the result. " +
+								$"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
 								"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
 								"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health)."
 						},
