@@ -268,9 +268,9 @@ When a session ends with unsaved changes in its hidden Inventor, the window open
 close the documents, then click the close button: Inventor ends. With unsaved changes, the close button does not end
 it, and the window comes back.
 
-Another program that starts Inventor through COM (ex. a script with `Inventor.Application`) can get the hidden Inventor
-when it asks in the first seconds of the start, and can close it. The next call then says that the process has closed:
-start it again.
+A program that starts Inventor through COM (ex. a script with `Inventor.Application`) can get the hidden Inventor while
+it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
+starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.
 
 A hidden start is not faster than a visible one (see `Docs/Research/Hidden-Inventor.md`). It keeps the window off your
 screen, but a dialog still opens there.

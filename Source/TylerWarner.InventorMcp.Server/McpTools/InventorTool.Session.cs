@@ -144,7 +144,9 @@ internal static partial class InventorTool
 				Contracts.Models.SessionInfo session = await bridge.InvokeAsync<Contracts.Models.SessionInfo>(BridgeOperations.Session, null, cancellationToken).ConfigureAwait(false);
 
 				// A hidden start that took longer than its wait was not shielded then.
-				await ShieldHiddenAsync(bridge, started, cancellationToken).ConfigureAwait(false);
+				if (await ShieldHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false) is { } taken)
+					return taken;
+
 				JsonElement state = await ReadSessionStateAsync(bridge, documentName: null, cancellationToken).ConfigureAwait(false);
 
 				return (object)new

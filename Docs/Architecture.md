@@ -432,13 +432,17 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - The command line marks it `automation`, so no other session chooses it unasked.
 - `InventorLauncher.DisablePowerThrottling` stays until live starts prove that a child process does not need it. Windows
 	can slow a process with no window, and the start can then take minutes.
-- `CoSuspendClassObjects` runs in it one time, so COM does not give it to another program, which could quit it. The
-	add-in calls it when it loads (`ComActivation`), because a snippet of the server waits until Inventor finished its
-	start, and COM gave the process away before that. The server marks the process with the variable
-	`INVENTORMCP_HIDDEN_START`. The switch `/Automation` is not enough: another program can start Inventor with it, and then
-	expects to get it through COM. The server still sends the snippet, for an older add-in. One gap stays: a COM request
-	that already waits when Inventor registers gets this process, because no add-in runs before that. See the research
-	file, "COM gives the hidden process away".
+- COM can give it to another program, which can quit it. The add-in handles that (`ComActivation`), because the server
+	cannot run code in the process while it loads:
+	- The server marks the process with the variable `INVENTORMCP_HIDDEN_START`. The switch `/Automation` is not enough:
+		another program can start Inventor with it, and then expects to get it through COM.
+	- While Inventor loads, a message filter watches for a call from another process. It never refuses one: the other
+		program already has its object, and gets an error.
+	- Before the first work of the server, `CoSuspendClassObjects` stops new COM activations, and Inventor gets its own
+		filter back. An earlier suspend made a request of another program fail.
+	- When a program got the process, the server returns `inventor-taken`, forgets the process, and the model calls
+		`inventor_start` again. Not selected: a second start in the same call, because one start can use the full 45 s.
+	- The server still sends the suspend as a snippet, for an older add-in, and reads the answer of the add-in with it.
 - Its dialogs open on the user's screen. `BlockingDialogs` finds them with the hidden main window. A WinForms dialog
 	does not disable that window, so each titled window on its thread counts.
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.

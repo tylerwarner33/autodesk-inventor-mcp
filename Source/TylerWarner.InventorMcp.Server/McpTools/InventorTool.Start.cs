@@ -79,6 +79,7 @@ internal static partial class InventorTool
 		force, and unsaved changes are lost. Save often. For important work, the user can open Inventor themselves.
 
 		On success, call inventor_session to confirm the session. Inventor can still be at a sign-in or recovery dialog.
+		On inventor-taken, call inventor_start again as the message says.
 		On still-starting or inventor-starting-or-no-bridge, wait with inventor_session and waitSeconds. On
 		waiting-for-user, a dialog holds the start (ex. a Vault sign-in): tell the user, never answer it for them, and
 		then wait with inventor_session and waitSeconds.
@@ -397,7 +398,10 @@ internal static partial class InventorTool
 
 			try
 			{
-				return await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
+				object own = await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
+
+				// The start that returned still-starting did not reach the shield.
+				return await ShieldHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false) ?? own;
 			}
 			catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
 			{
@@ -568,8 +572,8 @@ internal static partial class InventorTool
 
 				bool hidden = AutomationProcess.IsAutomation(processId);
 
-				if (hidden)
-					await ShieldHiddenAsync(bridge, started, cancellationToken).ConfigureAwait(false);
+				if (hidden && await ShieldHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false) is { } taken)
+					return taken;
 
 				return new
 				{

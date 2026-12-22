@@ -19,7 +19,11 @@ internal static partial class InventorTool
 	/// </remarks>
 	private const string ShieldSnippet = """
 		[System.Runtime.InteropServices.DllImport("ole32.dll")] static extern int CoSuspendClassObjects();
-		return System.Text.Json.JsonSerializer.Serialize(new { result = CoSuspendClassObjects() });
+		return System.Text.Json.JsonSerializer.Serialize(new
+		{
+			result = CoSuspendClassObjects(),
+			start = System.Environment.GetEnvironmentVariable("INVENTORMCP_HIDDEN_START")
+		});
 		""";
 
 	/// <summary>
@@ -131,13 +135,18 @@ internal static partial class InventorTool
 	/// 	Runs <see cref="ShieldSnippet"/> one time in a hidden Inventor that this server started, and in no other.
 	/// </summary>
 	/// <remarks>
-	/// 	The add-in does this itself when it loads (<see cref="Contracts.HiddenStart"/>). The snippet stays for an older add-in.
+	/// 	The add-in does this itself before its first work (<see cref="Contracts.HiddenStart"/>). The snippet stays for an older add-in.
 	/// 	A failure (ex. a dialog at the start) does not fail the call. The next inventor_session tries again.
+	/// 	The add-in reports when another program got the process before the shield. That program works in it and can close
+	/// 	it, so the server gives it up: it does not use it, and does not close it.
 	/// </remarks>
-	private static async Task ShieldHiddenAsync(BridgeClient bridge, StartedInventors started, CancellationToken cancellationToken)
+	/// <returns>
+	/// 	The result to return when another program got the process, else null.
+	/// </returns>
+	private static async Task<object?> ShieldHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
 	{
 		if (bridge.InventorProcessId is not int processId || IsHiddenStart(started, processId) is false || started.IsShielded(processId))
-			return;
+			return null;
 
 		try
 		{
@@ -145,11 +154,42 @@ internal static partial class InventorTool
 
 			if (shielded.TryGetProperty("result", out JsonElement result) && result.GetInt32() == 0)
 				started.MarkShielded(processId);
+
+			return IsTaken(shielded) ? GiveUpTaken(selection, started, processId) : null;
 		}
 		catch (InventorBridgeException)
 		{
 			// The caller reports the state of Inventor.
+			return null;
 		}
+	}
+
+	/// <summary>
+	/// 	Reads the answer of <see cref="ShieldSnippet"/>.
+	/// </summary>
+	internal static bool IsTaken(JsonElement shielded) =>
+		shielded.TryGetProperty("start", out JsonElement start)
+		&& start.ValueKind is JsonValueKind.String
+		&& start.ValueEquals(Contracts.HiddenStart.Taken);
+
+	/// <summary>
+	/// 	Forgets a hidden Inventor that another program got through COM.
+	/// </summary>
+	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, int processId)
+	{
+		int? year = selection.Chosen;
+		started.Remove(processId);
+		selection.Choose(null);
+
+		return new
+		{
+			error = "inventor-taken",
+			processId,
+			message = $"Another program asked Windows for Inventor at the same moment, and got the hidden Inventor process {processId}. It can close it at any time, " +
+				"so this session does not use it, and leaves it to that program. Do not close it. " +
+				$"Call inventor_start again now with version {year} and hidden set to true. You do not have to ask the user. " +
+				"If this result comes back a second time, stop and tell the user."
+		};
 	}
 
 	/// <summary>

@@ -35,27 +35,34 @@ after 15 to 21 s on 2026 (15 s for one normal start), and after 26 to 36 s on 20
 With only an `/Automation` process of 2025 running, a program that created `Inventor.Application` got that process. It
 could then quit it. After `CoSuspendClassObjects` in the hidden process, COM started its own Inventor instead.
 
-Until 2026-12-22, only a snippet of the server called it, which waits until Inventor finished its start. The add-in now
-calls it when it loads. Checked on that day with Inventor 2025.4 and 2026.4, and a script that asked COM for
-`Inventor.Application`. "Ready" is when the pipe opens, 5 s after the start on 2025:
+That was a snippet of the server, which waits until Inventor finished its start. Checked again on 2026-12-22 with
+Inventor 2025.4, 2026.4 and 2027.2, and a script that asked COM for `Inventor.Application`:
 
-| The other program asks | Shield | Hidden release | It gets |
-| --- | --- | --- | --- |
-| 3 s after the start, before ready | Snippet | 2025 | The hidden Inventor. Its `Quit()` closed it after `inventor_start` returned `started`. |
-| About 2 s after ready | Snippet | 2025 | The hidden Inventor, and closed it |
-| 3 s after the start, before ready | Add-in | 2025 | The hidden Inventor, and closed it |
-| At ready | Add-in | 2025 | Its own Inventor, in 3 of 3 tries |
-| 15 s after ready | Add-in | 2025 | Its own Inventor |
-| At ready, or 15 s after | Add-in | 2026 | No answer, in 4 of 4 tries. See below. |
+| Method | The other program asks | Result |
+| --- | --- | --- |
+| Snippet after the start | 3 s after the start of the process, or 2 s after the pipe opens (2025) | It got the hidden Inventor. Its `Quit()` closed it after `inventor_start` returned `started`. |
+| Suspend when the add-in loads | 3 s after the start (2025) | The same. COM gives a request that waits to the first Inventor that registers, before an add-in loads. |
+| Suspend when the add-in loads | When the pipe opens (2025) | It got its own Inventor, in 3 of 3 tries |
+| Suspend and watch when the add-in loads | 2 s after the start | 2025 and 2026: it got the hidden one, and the server saw it. 2027: its request failed with `0x80080005`. |
+| Refuse its calls with the filter | 2 s after the start (2025) | It got a broken object |
+| Watch while Inventor loads, then suspend (selected) | 2 s after the start (2025, 2026, 2027), and 10 s (2027) | It got the hidden one and worked in it until its own `Quit()`. The server returned `inventor-taken`, and the second start worked. |
+| The same | 15 s after the pipe opens (2025) | It got its own Inventor |
 
-- The gap that stays: COM keeps a request that comes before any Inventor is registered, and gives it to the first one
-	that registers. That is before an add-in loads. A program that starts `Inventor.exe` by its path does not have the
-	problem.
-- The shield does not slow the other program: it waited 35 to 41 s, and 37 s with no hidden Inventor.
-- With a hidden 2026, the COM default was still 2025, so COM started a 2025. It never loaded its add-ins, and the request
-	failed after 120 s. The time of the shield made no difference. The cause is not known. The hidden Inventor was not
-	affected.
+- The watch saw no other program in 9 normal hidden starts (4 on 2025, 3 on 2026, 2 on 2027).
+- The filter sees the first call 0.02 to 0.3 s after the add-in loads, when the request waited.
+- A limit: a program that gets the process, but makes its first call after the watch ends, is not seen.
+- COM also starts an Inventor for the request that got the hidden one. No program uses it, and it stays. That is how COM
+	works, and it needs no MCP server.
+- The shield does not slow the other program: it waited 33 to 41 s, and 37 s with no hidden Inventor.
+- With a hidden 2026, the COM default was still 2025, so COM started a 2025. It did not answer in 70 s (3 of 3), and one
+	request failed after 120 s. The cause is not known. The hidden Inventor was not affected.
 - Each start of Inventor writes its release to `LocalServer32` of the user, which is the release that COM starts next.
+
+## The first document is slow
+
+The first new part in a hidden Inventor took 5 to 7 s on 2025 and 2026, and 17 to 20 s on 2027. The next one took about
+1 s or less. It is the same with and without the watch. On a busy computer it takes longer, so a slow first call is not
+always a hang. One hidden 2025 gave no answer for 140 s, while two other releases started. The cause is not known.
 
 ## Dialogs, show, hide and close
 
