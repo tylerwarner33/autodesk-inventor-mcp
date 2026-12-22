@@ -208,6 +208,11 @@ internal static class ToolPipeline
 			if (bridge.ClientName is null && context.Server.ClientInfo is { } client)
 				bridge.ClientName = ExecutionAuditLog.OneLine($"{client.Name} {client.Version}").Trim();
 
+			// With no token, the client asked for no progress, and the server must send none.
+			CallProgress.Begin(context.Params?.ProgressToken is { } token
+				? new CallProgress((value, cancel) => context.Server.NotifyProgressAsync(token, value, cancellationToken: cancel), TimeProvider.System)
+				: null);
+
 			// Stays "exception" when the call throws before a result exists.
 			string outcome = "exception";
 			try

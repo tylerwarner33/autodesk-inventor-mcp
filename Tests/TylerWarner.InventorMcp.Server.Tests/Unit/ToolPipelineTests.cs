@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -698,6 +699,47 @@ public sealed class ToolPipelineTests
 		Assert.True(wrong.IsError);
 		Assert.Contains("token-not-valid", Text(wrong), StringComparison.Ordinal);
 		Assert.Empty(Directory.EnumerateFiles(server.ConfirmationFolder));
+	}
+
+	[Fact]
+	public async Task OnlyACallWithAProgressTokenGetsProgress()
+	{
+		McpServerTool tool = McpServerTool.Create(
+			async (CancellationToken cancellationToken) =>
+				CallProgress.Current is { } progress ? (await progress.ReportAsync("Waiting behind session.", cancellationToken)).ToString() : "no token",
+			new McpServerToolCreateOptions { Name = "inventor_documents", Title = "List open documents", ReadOnly = true, Destructive = false });
+
+		await using ToolServer server = await ToolServer.StartAsync(new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: false), replace: tool);
+		ConcurrentQueue<string?> messages = new();
+
+		// The client removes the handler of a call's progress when the response comes, and it can handle the
+		// notification after the response, so that handler loses it. This handler stays until the end of the test.
+		await using IAsyncDisposable handler = server.Client.RegisterNotificationHandler(
+			NotificationMethods.ProgressNotification,
+			(notification, _) =>
+			{
+				messages.Enqueue(notification.Params?.Deserialize<ProgressNotificationParams>(McpJsonUtilities.DefaultOptions)?.Progress.Message);
+				return ValueTask.CompletedTask;
+			});
+
+		CallToolResult without = await server.Client.CallToolAsync("inventor_documents", cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult with = await server.Client.CallToolAsync(
+			"inventor_documents",
+			progress: new IgnoredProgress(),
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Equal("no token", Text(without));
+		Assert.Equal("True", Text(with));
+		await TestBridge.WaitUntilAsync(() => messages.IsEmpty is false);
+		Assert.Equal("Waiting behind session.", Assert.Single(messages));
+	}
+
+	// Only gives the call a progress token. The notification handler of the test reads the messages.
+	private sealed class IgnoredProgress : IProgress<ProgressNotificationValue>
+	{
+		public void Report(ProgressNotificationValue value)
+		{
+		}
 	}
 
 	[Fact]
