@@ -116,5 +116,4 @@ Do one of these when its topic changes, and record the answer in the file on the
 | If the add-in loads in the oldest update of each release. **Expect:** no `FileLoadException` for `Autodesk.Inventor.Interop` in `addin-startup.log` | `.agents/rules/addin-isolation.md` |
 | `dev.watch` of Visual Studio Code: what the client shows when the server restarts during a tool call | `.agents/rules/mcp-clients.md` |
 | If Copilot in Visual Studio Code reads `AGENTS.md` | `Docs/Development.md` |
-- A new hidden Inventor 2027 sometimes hangs in its first `Documents.Add`. The main thread waits, uses no CPU, and has no
-	dialog, and `dotnet-stack` gets no answer. The next start works. Read a native stack when it occurs again.
+| Why a new hidden Inventor 2027 sometimes hangs in its first `Documents.Add`. The main thread waits with no CPU use and no dialog, `dotnet-stack` gets no answer, and the next start works. Read a native stack when it occurs again | `.agents/rules/hidden-inventor.md` |
