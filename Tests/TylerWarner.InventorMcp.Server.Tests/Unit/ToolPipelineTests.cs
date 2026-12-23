@@ -1990,7 +1990,9 @@ public sealed class ToolPipelineTests
 			if (Directory.Exists(ConfirmationFolder))
 				Directory.Delete(ConfirmationFolder, recursive: true);
 
-			File.Delete(SettingsFile);
+			// File.Delete throws when the folder does not exist, which is so on a clean PC until another test makes it.
+			if (File.Exists(SettingsFile))
+				File.Delete(SettingsFile);
 		}
 	}
 
