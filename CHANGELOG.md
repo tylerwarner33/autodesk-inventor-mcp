@@ -9,12 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.0] - 2026-12-23
 
 ### Breaking
-- The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`.
-
-### Security
-- `inventor_dialog_click` refuses each button that runs or trusts an iLogic rule in these two dialogs, so only a person at Inventor can allow a rule that iLogic flagged. `inventor_dialogs` lists these buttons in `onlyTheUserCanClick`.
-
-## [4.3.0] - 2026-12-23
+- The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Added
 - An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
@@ -28,6 +23,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Removed
 - The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. The build property `BundleInventorApiDocumentation` of 4.1.0 is gone. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+### Security
+- `inventor_dialog_click` refuses each button that runs or trusts an iLogic rule in these two dialogs, so only a person at Inventor can allow a rule that iLogic flagged. `inventor_dialogs` lists these buttons in `onlyTheUserCanClick`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ## [4.2.0] - 2026-12-23
 
