@@ -227,6 +227,12 @@ public sealed class DialogPolicyTests
 	}
 
 	[Fact]
+	public void OnlyAPersonSendsARuleToTheAssistantOfInventor2027() =>
+		Assert.Equal(
+			["Analyze with Autodesk Assistant", "Run the rule"],
+			DialogPolicy.UserOnlyButtons(SecurityAlert(Button("Don't run the rule"), Button("Analyze with Autodesk Assistant"), Button("Run the rule"), Button("Show details"))));
+
+	[Fact]
 	public void RunTheRuleIsRefusedWhenTheAlertCouldNotBeRead() =>
 		Assert.False(DialogPolicy.CanClick(new DialogSnapshot(0x1234, "Security Alert", "#32770", null, string.Empty, [], "The dialog did not answer within 2 s."), "Run the rule"));
 

@@ -95,7 +95,7 @@ documents:
 - **`inventor-busy`.** Open a modal dialog (ex. Parameters) or start a large rebuild, then call a tool.
 	**Expect:** `inventor-busy` or `blocked-by-dialog`. A hang or an unhandled `COMException` is a defect. If Inventor
 	rejects calls, add a retry in `BridgeClient`, which needs no add-in build.
-- **iLogic Security Alert.** Run a new rule that reads the registry. **Expect:** `blocked-by-dialog` with the text and the
+- **iLogic Security Alert.** Run a new rule that reads the registry, in a saved file. It needs `AddReference "Microsoft.Win32.Registry"`. **Expect:** `blocked-by-dialog` with the text and the
 	buttons, and no click. Then call `inventor_dialog_click` with "Run the rule". **Expect:** `Refused`, and the dialog stays open.
 	With "Don't run the rule". **Expect:** the dialog closes.
 - **`inventor_auto_balloon`.** A view of several hundred parts against the 6 s limit, a drawing that is not open, and
@@ -107,7 +107,7 @@ Do one of these when its topic changes, and record the answer in the file on the
 
 | Question | Record in |
 | --- | --- |
-| The texts of the Security Alert and the Security Advisor for a rule inside a document. The match of the Alert needs its text, and only then are its other buttons refused | `.agents/rules/dialogs.md` |
+| The text of the Security Advisor for a rule inside a document | `.agents/rules/dialogs.md` |
 | If a trusted rule keeps its trust after an edit that adds system code (ex. a new `Imports`) | `.agents/rules/dialogs.md` |
 | A dialog of another process (ex. Vault). **Expect:** `blocked-by-dialog` with "its main window is disabled, but it has no dialog", after two checks | `.agents/rules/dialogs.md` |
 | With Inventor as administrator and the client not, if `inventor_dialogs` can read a dialog and `inventor_dialog_click` can click it. The connection works | `.agents/rules/dialogs.md` |
