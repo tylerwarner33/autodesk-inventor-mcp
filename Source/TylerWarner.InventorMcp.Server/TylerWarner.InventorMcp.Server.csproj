@@ -31,7 +31,7 @@
 	<ItemGroup>
 		<!--
 			The UI Automation COM API, for the dialogs that block Inventor. Not System.Windows.Automation, which needs the
-			.NET Desktop Runtime. See Docs/Research/Blocking-Dialog-Detection.md.
+			.NET Desktop Runtime. See .agents/rules/dialogs.md.
 		-->
 		<PackageReference Include="Interop.UIAutomationClient" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" />
@@ -67,7 +67,7 @@
 		<EmbeddedResource Include="DialogSettings.json" LogicalName="TylerWarner.InventorMcp.Server.DialogSettings.json" />
 	</ItemGroup>
 
-	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md points here. -->
+	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tool-Settings.md points here. -->
 	<ItemGroup>
 		<EmbeddedResource Include="ToolSettings.json" LogicalName="TylerWarner.InventorMcp.Server.ToolSettings.json" />
 	</ItemGroup>

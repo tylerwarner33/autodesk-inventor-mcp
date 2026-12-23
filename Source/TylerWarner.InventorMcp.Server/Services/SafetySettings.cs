@@ -16,7 +16,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	"Always allow" answer of the user writes it (see <see cref="AlwaysAllowList"/>). No tool that the model can call
 /// 	writes the file. <c>startMode</c> is also read again before each start, because "Remember my choice" writes it (see
 /// 	<see cref="Services.StartMode"/>).
-/// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
+/// 	See <c>Docs/Tool-Settings.md</c>.
 /// </remarks>
 /// <param name="ReadOnlyTools">
 /// 	True to offer only the tools that change no document.

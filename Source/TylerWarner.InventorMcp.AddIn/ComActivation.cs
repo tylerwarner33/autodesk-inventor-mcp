@@ -11,7 +11,7 @@ namespace TylerWarner.InventorMcp.AddIn;
 /// 	COM gives this process to a program that asks while it loads, also before the add-in loads. That program then calls
 /// 	Inventor, and a message filter sees the call. The filter only watches: a refused call breaks the other program.
 /// 	COM activations stop only when the watch ends. To stop them earlier makes a request fail that COM works on.
-/// 	See <c>Docs/Research/Hidden-Inventor.md</c>, "COM gives the hidden process away".
+/// 	See <c>.agents/rules/hidden-inventor.md</c>, "COM can give the process to another program".
 /// </remarks>
 internal sealed class ComActivation : ComActivation.IOleMessageFilter
 {

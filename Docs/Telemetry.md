@@ -6,7 +6,7 @@ over days or across users (ex. how long a tool takes, and how often it fails). F
 logs (`Docs/Setup-and-Usage-Guide.md`, "Logs").
 
 The decisions are in `Docs/Architecture.md`, "Telemetry is optional, and goes through a Collector", and the
-measurements in `Docs/Research/OpenTelemetry-Findings.md`.
+facts behind the setup in `.agents/rules/telemetry.md`.
 
 **The server only sends data. It stores nothing.** A program must receive the data to show or keep it:
 
@@ -229,8 +229,7 @@ A client that restarts the server gets a new `service.instance.id`, and one more
 ## Other viewers
 
 Any OTLP viewer, ex. the Aspire dashboard, can take the data for a live look. With no Collector, only the server's
-guard applies. The repository supports only the stack above (`Docs/Research/OpenTelemetry-Findings.md`,
-"Aspire was removed").
+guard applies. The repository supports only the stack above.
 
 Claude Code can export its own traces, but as separate traces, because it sends no trace context to a stdio server.
 Do not send them to this Collector. Their attributes can hold prompts and tool input, so send them only to a viewer

@@ -37,7 +37,7 @@ internal static class TelemetryRegistration
 	/// <remarks>
 	/// 	The last export runs when stdin closes, and the process ends only after it.
 	/// 	With the SDK's default of 10 s and no Collector, the server took 6 to 15 s to end.
-	/// 	See <c>Docs/Research/OpenTelemetry-Findings.md</c>, "Phase 0 results".
+	/// 	See <c>.agents/rules/telemetry.md</c>, "Facts that the setup depends on".
 	/// </remarks>
 	public static readonly TimeSpan DefaultExportTimeout = TimeSpan.FromMilliseconds(500);
 

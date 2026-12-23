@@ -356,19 +356,19 @@ public sealed class DialogPolicyTests
 		new(0x1234, title, className, "WinForm", "Text", buttons);
 
 	/// <summary>
-	/// 	Inventor's migration dialog as the Win32 read returns it. See Docs/Research/Blocking-Dialog-Detection.md.
+	/// 	Inventor's migration dialog as the Win32 read returns it. See .agents/rules/dialogs.md.
 	/// </summary>
 	private static DialogSnapshot MigrationDialog(params DialogButton[] buttons) =>
 		new(0x1234, "Data Format Has Changed", "#32770", "Win32", "The data format of the following files was migrated to the current release.", buttons);
 
 	/// <summary>
-	/// 	The .NET error dialog as the server log recorded it. See Docs/Research/Blocking-Dialog-Detection.md.
+	/// 	The .NET error dialog as the server log recorded it. See .agents/rules/dialogs.md.
 	/// </summary>
 	private static DialogSnapshot DotNetErrorDialog(string text, params DialogButton[] buttons) =>
 		new(0x1234, "Microsoft .NET", "WindowsForms10.Window.8.app.0.ffc8c_r3_ad1", "WinForm", text, buttons);
 
 	/// <summary>
-	/// 	The iLogic Security Alert as the server read it on Inventor 2027. See Docs/Research/Blocking-Dialog-Detection.md.
+	/// 	The iLogic Security Alert as the server read it on Inventor 2027. See .agents/rules/dialogs.md.
 	/// </summary>
 	private static DialogSnapshot SecurityAlert(params DialogButton[] buttons) =>
 		new(0x1234, "Security Alert", "#32770", "Win32", SecurityAlertText, buttons);
@@ -402,7 +402,7 @@ public sealed class DialogPolicyTests
 
 	/// <summary>
 	/// 	The dialog as the server log recorded it on Inventor 2025.4, after a project switch.
-	/// 	See Docs/Research/Blocking-Dialog-Detection.md.
+	/// 	See .agents/rules/dialogs.md.
 	/// </summary>
 	private static DialogSnapshot DownloadProgress(params DialogButton[] buttons) => new(
 		0x1234,

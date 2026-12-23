@@ -50,7 +50,7 @@ exporters:
       insecure: true
   # Prometheus takes OTLP, which has the start time of each counter. Prometheus then writes a 0 at that time, so
   # increase() counts the first call of a new server process. A scrape has no start time, and lost most calls.
-  # See Docs/Research/OpenTelemetry-Findings.md, "Counts of short server processes".
+  # See .agents/rules/telemetry.md, "Facts that the setup depends on".
   otlp_http/prometheus:
     endpoint: http://prometheus:9090/api/v1/otlp
 

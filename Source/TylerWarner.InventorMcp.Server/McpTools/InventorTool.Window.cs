@@ -15,7 +15,7 @@ internal static partial class InventorTool
 	/// </summary>
 	/// <remarks>
 	/// 	Inventor registers itself with COM when it starts with the automation switch. A program that creates an Inventor
-	/// 	would then get this one, open documents in it, and quit it. See <c>Docs/Research/Hidden-Inventor.md</c>.
+	/// 	would then get this one, open documents in it, and quit it. See <c>.agents/rules/hidden-inventor.md</c>.
 	/// </remarks>
 	private const string ShieldSnippet = """
 		[System.Runtime.InteropServices.DllImport("ole32.dll")] static extern int CoSuspendClassObjects();

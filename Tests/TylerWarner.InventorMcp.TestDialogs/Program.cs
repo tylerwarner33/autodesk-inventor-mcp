@@ -177,7 +177,7 @@ internal static class Program
 	/// 	hidden template buttons.
 	/// </summary>
 	/// <remarks>
-	/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "The iLogic error dialog".
+	/// 	See <c>.agents/rules/dialogs.md</c>, "The dialogs that were read".
 	/// </remarks>
 	private static WinForms.Form CreateILogicLikeDialog()
 	{
@@ -214,7 +214,7 @@ internal static class Program
 	/// 	A copy of the iLogic Security Advisor: two radio buttons, OK, and three other buttons, one of them with no text.
 	/// </summary>
 	/// <remarks>
-	/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "The iLogic Security Alert".
+	/// 	See <c>.agents/rules/dialogs.md</c>, "The dialogs that were read".
 	/// </remarks>
 	private static WinForms.Form CreateAdvisorLikeDialog(bool trustFolder)
 	{

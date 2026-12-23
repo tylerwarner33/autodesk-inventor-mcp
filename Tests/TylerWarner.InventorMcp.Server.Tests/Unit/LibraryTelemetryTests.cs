@@ -23,7 +23,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// </summary>
 /// <remarks>
 /// 	The names start with <c>Experimental.</c>, so an update of the library can change them. These tests then fail.
-/// 	See <c>Docs/Research/OpenTelemetry-Findings.md</c>, "Phase 0 results".
+/// 	See <c>.agents/rules/telemetry.md</c>, "A library update".
 /// </remarks>
 [Trait("Level", "Unit")]
 public sealed class LibraryTelemetryTests

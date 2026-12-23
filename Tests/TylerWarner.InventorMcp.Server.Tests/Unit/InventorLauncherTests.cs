@@ -10,8 +10,18 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	The start that <c>inventor_start</c> uses, with a small Windows program in place of Inventor.
 /// </summary>
 [Trait("Level", "Unit")]
+[Collection(HiddenStartCollection)]
 public sealed class InventorLauncherTests
 {
+	/// <summary>
+	/// 	The classes that start a process hidden, so they do not run at the same time.
+	/// </summary>
+	/// <remarks>
+	/// 	A hidden start sets a variable of the whole test process for a moment. In the server, a gate lets one start run
+	/// 	at a time.
+	/// </remarks>
+	internal const string HiddenStartCollection = "Hidden start";
+
 	private static readonly string _commandPrompt = Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
 	[Fact]

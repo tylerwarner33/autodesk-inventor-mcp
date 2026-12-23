@@ -30,6 +30,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	The host looks for pipes with a test prefix and sees a fake release, so no test finds or starts a real Inventor.
 /// </remarks>
 [Trait("Level", "Unit")]
+[Collection(InventorLauncherTests.HiddenStartCollection)]
 public sealed class ToolPipelineTests
 {
 	private static readonly SafetySettings _allTools = new(ReadOnlyTools: false, ConfirmWriteTools: false);
@@ -295,6 +296,75 @@ public sealed class ToolPipelineTests
 		Assert.Contains("invalid-arguments", Assert.IsType<TextContentBlock>(result.Content[0]).Text, StringComparison.Ordinal);
 		Assert.Null(result.Meta?[ConfirmationPanel.ConfirmationKey]);
 		Assert.Empty(Directory.Exists(server.ConfirmationFolder) ? Directory.GetFiles(server.ConfirmationFolder) : []);
+	}
+
+	/// <summary>
+	/// 	With no Inventor, a write call gives the error of the tool, with no question and no panel.
+	/// </summary>
+	[Theory]
+	[InlineData(false, "inventor_set_property", "setName", "name", "value")]
+	[InlineData(true, "inventor_set_property", "setName", "name", "value")]
+	[InlineData(false, "inventor_eval_csharp", "code")]
+	[InlineData(true, "inventor_eval_csharp", "code")]
+	public async Task WriteCallWithNoInventorIsRefusedWithNoQuestion(bool panels, string tool, params string[] argumentNames)
+	{
+		int questions = 0;
+		Dictionary<string, object?> arguments = argumentNames.ToDictionary(static name => name, static _ => (object?)"1", StringComparer.Ordinal);
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			panels
+				? null
+				: (_, _) =>
+				{
+					questions++;
+
+					return ValueTask.FromResult(new ElicitResult { Action = "accept" });
+				},
+			panels,
+			inventorRuns: false);
+		await using ToolServer noConfirmation = await ToolServer.StartAsync(_allTools);
+
+		CallToolResult result = await server.Client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken);
+		CallToolResult ofTheTool = await noConfirmation.Client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains(BridgeErrorCodes.NotRunning, Text(result), StringComparison.Ordinal);
+		// The model sees the same as after "Allow once".
+		Assert.Equal(Text(ofTheTool), Text(result));
+		Assert.Equal(0, questions);
+		Assert.Null(result.Meta?[ConfirmationPanel.ConfirmationKey]);
+		Assert.Empty(Directory.Exists(server.ConfirmationFolder) ? Directory.GetFiles(server.ConfirmationFolder) : []);
+	}
+
+	/// <summary>
+	/// 	A tool that works without the bridge asks also with no Inventor.
+	/// </summary>
+	[Theory]
+	[InlineData("inventor_dialog_click", """{"handle":"0x1","title":"Test Dialog","button":"OK"}""")]
+	[InlineData("inventor_test_copy", """{"sources":["C:\\Work\\Test.ipt"],"target":"C:\\Work\\Copy"}""")]
+	[InlineData("inventor_stop", """{"processId":1}""")]
+	public async Task ToolThatWorksWithoutTheBridgeAsksWithNoInventor(string tool, string arguments)
+	{
+		List<string> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: true),
+			(request, _) =>
+			{
+				questions.Add(request?.Message ?? "");
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			inventorRuns: false);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			tool,
+			JsonSerializer.Deserialize<Dictionary<string, object?>>(arguments),
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("denied-by-user", Text(result), StringComparison.Ordinal);
+		Assert.Contains(tool, Assert.Single(questions), StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -1794,7 +1864,7 @@ public sealed class ToolPipelineTests
 	/// <summary>
 	/// 	An MCP server with the tools and the call filter of <c>Program.cs</c>, and a client, in memory.
 	/// </summary>
-	private sealed class ToolServer(IHost host, McpClient client, string confirmationFolder, ConcurrentQueue<string> outcomes, string settingsFile) : IAsyncDisposable
+	private sealed class ToolServer(IHost host, McpClient client, string confirmationFolder, ConcurrentQueue<string> outcomes, string settingsFile, TestInventor? inventor) : IAsyncDisposable
 	{
 		public McpClient Client { get; } = client;
 
@@ -1826,8 +1896,19 @@ public sealed class ToolPipelineTests
 			StartedInventors? started = null,
 			ReleaseSelection? selection = null,
 			BridgeClient? bridge = null,
-			ClientSession? session = null)
+			ClientSession? session = null,
+			bool inventorRuns = true)
 		{
+			// The server asks about a write call only when it can reach Inventor.
+			TestInventor? inventor = null;
+
+			if (inventorRuns && settings.ConfirmWriteTools && bridge is null && selection is null)
+			{
+				inventor = new TestInventor();
+				bridge = inventor.Bridge.Client;
+				selection = inventor.Bridge.Selection;
+			}
+
 			Pipe toServer = new();
 			Pipe toClient = new();
 			confirmationFolder ??= Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N"));
@@ -1894,7 +1975,7 @@ public sealed class ToolPipelineTests
 				options,
 				cancellationToken: TestContext.Current.CancellationToken);
 
-			return new ToolServer(host, client, confirmationFolder, outcomes, settingsFile);
+			return new ToolServer(host, client, confirmationFolder, outcomes, settingsFile, inventor);
 		}
 
 		public async ValueTask DisposeAsync()
@@ -1903,10 +1984,38 @@ public sealed class ToolPipelineTests
 			await host.StopAsync(TestContext.Current.CancellationToken);
 			host.Dispose();
 
+			if (inventor is not null)
+				await inventor.DisposeAsync();
+
 			if (Directory.Exists(ConfirmationFolder))
 				Directory.Delete(ConfirmationFolder, recursive: true);
 
 			File.Delete(SettingsFile);
+		}
+	}
+
+	/// <summary>
+	/// 	An add-in that accepts the connection, and answers each request as if Inventor does not run.
+	/// </summary>
+	private sealed class TestInventor : IAsyncDisposable
+	{
+		private readonly CancellationTokenSource _ended = new();
+		private readonly Task _answers;
+
+		public TestBridge Bridge { get; } = new();
+
+		public TestInventor()
+		{
+			Bridge.Server.Listen();
+			_answers = Bridge.RefuseAllRequestsAsync(BridgeErrorCodes.NotRunning, _ended.Token);
+		}
+
+		public async ValueTask DisposeAsync()
+		{
+			await _ended.CancelAsync();
+			await _answers;
+			await Bridge.DisposeAsync();
+			_ended.Dispose();
 		}
 	}
 }

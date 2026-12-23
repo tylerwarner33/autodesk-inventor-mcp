@@ -24,6 +24,15 @@ public sealed class ScriptPreludeTests
 	}
 
 	[Fact]
+	public void SnippetThatSavesWithTheHelperGetsThePrelude()
+	{
+		string composed = ScriptPrelude.Apply("SaveDocument(Document);");
+
+		Assert.Contains("void SaveDocument(object document, bool allowReleaseChange = false, bool includeReferenced = false)", composed);
+		Assert.EndsWith("#line 1\nSaveDocument(Document);", composed);
+	}
+
+	[Fact]
 	public void LeadingUsingDirectivesStayFirst()
 	{
 		string composed = ScriptPrelude.Apply("using System.IO;\r\n// A comment\r\nusing IO = System.IO;\r\nreturn ToInches(1);");

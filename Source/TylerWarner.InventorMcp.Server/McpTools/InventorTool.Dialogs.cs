@@ -12,7 +12,7 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 /// <remarks>
 /// 	These tools use only the server, with no bridge call, so they work while a dialog blocks Inventor's main thread.
 /// 	Reading and clicking are two tools, so a client can allow the reads and still ask the user before a click.
-/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>.
+/// 	See <c>.agents/rules/dialogs.md</c>.
 /// </remarks>
 internal static partial class InventorTool
 {

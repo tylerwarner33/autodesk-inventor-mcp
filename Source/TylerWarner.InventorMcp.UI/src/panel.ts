@@ -498,7 +498,7 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean): Pr
 	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
 
 	// A host can accept the model context and not give it to the model, so the text does not say that the model has the result.
-	// See Docs/Research/Tool-Settings-Checks.md, "MCP Apps in Claude Desktop chat".
+	// See .agents/rules/mcp-clients.md, "Panels in Claude Desktop chat".
 	const where = "Check the result with a read tool.";
 
 	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.

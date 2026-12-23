@@ -54,3 +54,17 @@ List `AssemblyLoadContext.All`. A type asked from inside a snippet reports the s
 
 iLogic ships Roslyn **4.6.0.0 on 2025** and 4.13.0.0 on 2026 and 2027.
 iLogic loads it lazily, so run a rule before checking the load contexts, or the collision is never tested.
+
+What a correct process shows:
+
+| Inventor | Context of the loader | Context of the add-in |
+| --- | --- | --- |
+| 2025.4 | `Default` | The loader's |
+| 2026.4 | Inventor's `AddinLoadContext` | The loader's |
+| 2027.2 | Not used | Inventor's `AddinLoadContext` |
+
+On each, the interop is loaded once, in the default context. A globals cast failure that names the context `Default`
+means that a copy of the add-in is there.
+
+The interop of the first build of each release, which the add-in compiles against, is 29.0.0.0 (2025), 30.0.17500.0
+(2026) and 31.0.19200.0 (2027). A higher version than the installed one gives a `FileLoadException`.

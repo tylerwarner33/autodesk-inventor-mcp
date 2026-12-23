@@ -13,7 +13,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Live;
 /// </summary>
 /// <remarks>
 /// 	Needs Inventor with the add-in loaded. Each test creates and closes its own documents.
-/// 	See <c>.agents/rules/build.md</c>, "Tests", and <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "Live test results".
+/// 	See <c>.agents/rules/build.md</c>, "Tests", and <c>.agents/rules/dialogs.md</c>.
 /// </remarks>
 [Trait("Level", "Live")]
 [Collection(DesktopCollection.Name)]

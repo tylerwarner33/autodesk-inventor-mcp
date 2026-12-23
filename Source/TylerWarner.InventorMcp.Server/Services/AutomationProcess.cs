@@ -20,7 +20,7 @@ internal static class AutomationProcess
 	/// 	The command line that starts Inventor with no window.
 	/// </summary>
 	/// <remarks>
-	/// 	Inventor ignores a hidden window request in the startup info. See <c>Docs/Research/Hidden-Inventor.md</c>.
+	/// 	Inventor ignores a hidden window request in the startup info. See <c>.agents/rules/hidden-inventor.md</c>.
 	/// </remarks>
 	public const string HiddenArguments = "/Automation";
 

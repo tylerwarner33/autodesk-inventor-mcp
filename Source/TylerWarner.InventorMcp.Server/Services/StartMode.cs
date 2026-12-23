@@ -7,7 +7,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// <remarks>
 /// 	The mode is a preference, not a safety setting, so no policy locks it. The variable wins over the files, so a project
 /// 	can have its own mode. The user's file is read again before each start, because "Remember my choice" writes it while
-/// 	the server runs. See <c>Docs/Tools.md</c>, "Start Inventor hidden or visible".
+/// 	the server runs. See <c>Docs/Tool-Settings.md</c>, "Start mode".
 /// </remarks>
 internal static class StartMode
 {

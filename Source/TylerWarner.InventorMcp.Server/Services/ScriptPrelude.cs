@@ -23,6 +23,7 @@ internal static partial class ScriptPrelude
 		"FindOpenDocument",
 		"OpenOrReuseDocument",
 		"CloseDocumentsOpenedHere",
+		"SaveDocument",
 		"ILogicAutomation",
 		"ILogicRuleNames",
 		"ILogicRuleText",

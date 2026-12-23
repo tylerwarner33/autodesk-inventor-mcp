@@ -11,7 +11,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	was read. Any other button makes it a dialog the server has not read, so it stays open.
 /// 	Add a dialog type to the catalog only after a real example was read, and add its entry to
 /// 	<c>DialogSettings.json</c>.
-/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>.
+/// 	See <c>.agents/rules/dialogs.md</c>.
 /// </remarks>
 internal static partial class DialogPolicy
 {

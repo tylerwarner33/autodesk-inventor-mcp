@@ -30,8 +30,12 @@ the server waits until it closes (up to 10 minutes), with no click, and lists it
 
 - `inventor_file_info` gives `savedBy` (the release that saved the file), the model state names, and the iProperties
   of each state. It reads many files in pages: it stops before about 8 s and returns `nextOffset`.
-- Before you save, compare `savedBy` with the release that reads the file next. A save in this session migrates the
-  file to this session's release. Ask the user before you save a file that an older release must read.
+- In a snippet, save with `SaveDocument(document)` from the `snippets` skill, not with `Save` or `Save2`. A save in this
+  session migrates the file to this session's release and update (ex. 2025.4). The helper refuses such a save and names
+  the files. Ask the user, then pass `allowReleaseChange: true` only if they agree.
+- `SaveAs` and a tool that saves have no such guard. Compare `savedBy` with the release that reads the file next.
+- With model states, save the factory. `Save2` on a member fails with E_FAIL, and the member that an assembly references
+  says that it has no changes while the factory has them. `SaveDocument` handles both.
 
 ## Copies for a test
 

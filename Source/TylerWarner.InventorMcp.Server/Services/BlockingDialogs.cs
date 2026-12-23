@@ -49,7 +49,7 @@ internal interface IBlockingDialogs
 /// 	A Win32 dialog with no owner leaves the main window enabled, so it is found by its owner and its thread.
 /// 	In a hidden Inventor, a WinForms dialog leaves the main window enabled too, so each titled window on the main
 /// 	thread counts.
-/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>.
+/// 	See <c>Docs/Architecture.md</c>, "How the server finds, reads and clicks a dialog".
 /// </remarks>
 /// <param name="isMainWindow">
 /// 	Tests a window class and title for the main window, or null for the Inventor main frame.
@@ -118,7 +118,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	/// 	The test is narrow on purpose: the server sends no call while Inventor is blocked.
 	/// 	A modeless dialog of Inventor has the main window as its owner, and a window of a different thread does not
 	/// 	hold the main thread.
-	/// 	See <c>Docs/Research/Vault-Check-In.md</c>, "Dialogs".
+	/// 	See <c>.agents/rules/vault.md</c>, "The dialogs".
 	/// </remarks>
 	private static bool IsDialogWithNoOwner(WindowInfo window, WindowInfo main) =>
 		window.ClassName == Win32DialogClass
@@ -235,7 +235,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	/// <remarks>
 	/// 	<c>BM_CLICK</c> from a different process can be lost when the dialog is not in front, so the dialog gets
 	/// 	<c>WM_COMMAND</c> with the button's control id. The time limit stops a wait on a dialog that does not answer.
-	/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "The migration dialog".
+	/// 	See <c>.agents/rules/dialogs.md</c>, "What each one does".
 	/// </remarks>
 	private ClickOutcome InvokeThroughWin32(IntPtr handle, string title, string buttonName)
 	{
@@ -296,7 +296,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 		List<DialogButton> buttons = [.. content.Buttons.Select(pair => pair.Button)];
 
 		// UI Automation finds nothing in some Win32 dialogs (seen on Inventor's migration dialog), so the child windows
-		// are read directly. See Docs/Research/Blocking-Dialog-Detection.md, "The migration dialog".
+		// are read directly. See .agents/rules/dialogs.md, "What each one does".
 		if (buttons.Count == 0 && window.ClassName == Win32DialogClass)
 		{
 			List<Win32Control> controls = Win32Controls(window.Handle);
@@ -334,7 +334,7 @@ internal sealed class BlockingDialogs(Func<string, string, bool>? isMainWindow =
 	/// 	top level window. Otherwise a dialog over a dialog mixes their text and buttons.
 	/// 	UI Automation from the dialog can also miss buttons that are windows of their own (seen on the DevExpress buttons
 	/// 	of the iLogic error dialog), so the Win32 child windows are read too, each from its own handle.
-	/// 	See <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "Live test results".
+	/// 	See <c>Docs/Architecture.md</c>, "How the server finds, reads and clicks a dialog".
 	/// </remarks>
 	private DialogContent Collect(IntPtr dialog)
 	{

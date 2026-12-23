@@ -18,7 +18,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	and the marker names the file: the model does not run a snippet again to read the rest, which would repeat a write.
 /// 	The limit counts the characters of the JSON text that the client gets, after escaping, because that is what the
 /// 	client measures.
-/// 	The numbers and the client limits are in <c>Docs/Architecture.md</c>, "Results have a size limit".
+/// 	The numbers and the client limits are in <c>Docs/Architecture.md</c>, "Safety".
 /// </remarks>
 internal static class OutputLimit
 {

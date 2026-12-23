@@ -8,7 +8,7 @@ namespace TylerWarner.InventorMcp.AddIn.Operations;
 /// 	The guard for unsaved changes uses it: a call may change a document whose unsaved changes all came from bridge
 /// 	calls, because no person's work is at risk. A change from outside a bridge call, or a document that has unsaved
 /// 	changes with no record, keeps the guard on. Use it only from Inventor's main thread. It has no Inventor types, so the
-/// 	unit tests compile it. See <c>Docs/Architecture.md</c>, "The guard for unsaved changes".
+/// 	unit tests compile it. See <c>Docs/Architecture.md</c>, "The guard for unsaved changes protects the work of a person".
 /// </remarks>
 internal sealed class UnsavedChangeLedger
 {

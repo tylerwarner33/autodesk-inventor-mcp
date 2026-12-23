@@ -30,6 +30,15 @@ internal static class ToolPipeline
 	private static readonly HashSet<string> _sessionTools = new(StringComparer.Ordinal) { "inventor_start", "inventor_use_release", "inventor_window", ConfirmationPanel.ChooseStartTool };
 
 	/// <summary>
+	/// 	The write tools that can do their work, or give a better answer, with no connection to the add-in.
+	/// </summary>
+	/// <remarks>
+	/// 	A dialog can block an Inventor that does not host the bridge yet, <c>inventor_test_copy</c> uses Apprentice in its own
+	/// 	process, and <c>inventor_stop</c> first says if this server started the process.
+	/// </remarks>
+	private static readonly HashSet<string> _toolsWithoutBridge = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_test_copy", "inventor_stop" };
+
+	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
 	/// </summary>
 	/// <remarks>
@@ -332,6 +341,11 @@ internal static class ToolPipeline
 		tool.Annotations?.DestructiveHint is true && ConfirmationPanel.IsAppOnly(tool.Name) is false;
 
 	/// <summary>
+	/// 	Says if a tool can do nothing without a connection to the add-in.
+	/// </summary>
+	internal static bool UsesBridge(Tool tool) => _toolsWithoutBridge.Contains(tool.Name) is false;
+
+	/// <summary>
 	/// 	Says if the user must confirm a call: a write tool, or a call that removes the guard for unsaved changes.
 	/// </summary>
 	/// <param name="tool">
@@ -476,6 +490,10 @@ internal static class ToolPipeline
 				message = $"The call has no value for the required arguments {string.Join(", ", missing)}. Nothing was done. Call it again with all of the required arguments."
 			});
 		}
+
+		// With no Inventor to reach, the call cannot run. The model gets the error that the tool would give.
+		if (write && UsesBridge(tool.ProtocolTool) && await InventorTool.ConnectionFailureAsync(context, cancellationToken).ConfigureAwait(false) is { } connectionFailure)
+			return connectionFailure;
 
 		// A snippet that does not compile cannot run either. The model gets the errors at once, with no question.
 		if (write && await InventorTool.CompileFailureAsync(context, cancellationToken).ConfigureAwait(false) is { } compileFailure)

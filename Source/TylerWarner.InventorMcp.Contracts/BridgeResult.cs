@@ -10,8 +10,7 @@ namespace TylerWarner.InventorMcp.Contracts;
 /// 	An MCP result must be an object, and an operation can return a string or nothing. So each result is an object with
 /// 	the value in <see cref="ValueMember"/>, and no member for no value.
 /// 	The wrapper also keeps a null result away from the SDK: SDK 2.4.0 writes a null result with no <c>result</c>
-/// 	member, and its client then never completes the call. See <c>Docs/Research/Mcp-Over-Pipe-Spike.md</c>, "SDK
-/// 	behavior to check again on each SDK update".
+/// 	member, and its client then never completes the call. See <c>.agents/rules/mcp-sdk.md</c>.
 /// </remarks>
 public static class BridgeResult
 {
