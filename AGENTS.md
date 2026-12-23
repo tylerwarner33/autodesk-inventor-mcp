@@ -1,7 +1,7 @@
 # TylerWarner Inventor MCP Server
 
 An MCP server that exposes a live Autodesk Inventor session, 2025 through 2027.
-See `README.md` for the quick start, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work.
+See `README.md` for the quick start, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work (the folder exists only while there is some).
 
 These are the instructions for a coding agent that works on this repository (ex. Claude Code, GitHub Copilot).
 The rules a model needs to *use* the Inventor tools travel with the server instead, in
@@ -61,6 +61,7 @@ the request or the files about to change. If several match, open all of them.
 - **`.agents/rules/inventor-interop.md`** - Open when editing `Source/TylerWarner.InventorMcp.AddIn/`, or writing a snippet that touches parameters, `UnitsOfMeasure`, health, `ErrorManager`, or transactions. Covers the add-in's interop facts and the long snippet limit, and points to the server's skills (`Source/TylerWarner.InventorMcp.Server/Skills/`) for the snippet facts.
 - **`.agents/rules/addin-isolation.md`** - Open when touching `TylerWarner.InventorMcp.AddIn.Loader`, the `.addin` manifest template, the bundle layout, add-in package references, or the Roslyn scripting host, or when debugging a load context or globals cast failure.
 - **`.agents/rules/changelog.md`** - Open before you create or update a pull request, or when editing `CHANGELOG.md` or the `<Version>` in `Directory.Build.props`.
+- **`.agents/rules/release-signing.md`** - Open before making a release or pushing a version tag, when editing `release.yml`, `CODE_SIGNING_POLICY.md` or `.signpath/`, or when applying to a code signing service. The open steps to the first signed release.
 - **`.agents/rules/build.md`** - Open before running `dotnet build`, deploying the add-in or bundle, reading logs, or driving the server by hand. Also for an analyzer or style error in the build, the CI workflow, a file lock during a build, the local tool feed, or a client configuration entry for the server.
 - **`.agents/rules/telemetry.md`** - Open when editing `Source/TylerWarner.InventorMcp.Server/Telemetry/` or `Tools/Telemetry/`, when adding a span tag, a metric tag or an instrument anywhere in the server, or when updating the `ModelContextProtocol` or `OpenTelemetry` packages.
 - **`.agents/rules/dialogs.md`** - Open when editing `DialogPolicy.cs`, `BlockingDialogs.cs` or `DialogSettings.json`, when adding a dialog type, or when the server answers a dialog wrongly. The real dialogs that were read, and what each button does.

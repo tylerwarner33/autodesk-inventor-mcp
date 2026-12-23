@@ -482,18 +482,25 @@ no user can see.
 - The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
 	it, so it must not end with this server.
 - A failed assignment is a warning in the log. The start continues.
-- The server is never in a job of its own, and Inventor keeps its normal start.
+- The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
+	or `dotnet tool exec` already has the server in a job.
 
 ### The installer
 
 One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
-`Docs/Installer.md`, and the measurements are in `Docs/Research/Install-Without-Sdk.md`.
+`Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
-- **Self-contained**, because the setup of Inventor does not guarantee .NET 10. We must then release each .NET security fix.
+- **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
+	2026.4 update and 2027 bring .NET 10, and that setup ignores a failed runtime install. We must then release each .NET
+	security fix: the .NET SDK of the build selects the runtime version in the file.
 	Rejected: a .NET runtime in the installer (it needs administrator rights), and trimming or Native AOT (the MCP SDK and the
 	JSON contract use reflection).
+- **`dotnet tool exec` stays the developer setup only**, because it needs the .NET SDK and a package feed.
 - **For one user**, so it needs no administrator. `InventorInstallations.IsAddInDeployed` reads only the folders of the user.
-- **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee.
+	An install for all users needs a change there. `SECURITY.md` says why an IT department can want one.
+- **No check for a new version on the internet.** The user gets a new MSI by hand.
+- **No `.mcpb` bundle for Claude Desktop.** It cannot install the add-in, so it does not replace the MSI.
+- **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee when the release makes revenue.
 - **`register` is a command of the server**, not a second program, which would add a second .NET runtime of 70 MB. Claude Code
 	owns its configuration, so the command calls `claude mcp`. Claude Desktop has no such command, so its file is edited.
 - **The last page shows the result of `register` in a window**, because Windows Installer discards the output of a page. Claude
@@ -568,7 +575,7 @@ the files of the installed Inventor. `InventorInteropPackageVersion` in `Directo
 	`InventorApi\<year>.xml` beside the tests, because CI has no Inventor. `InventorApiDocumentationVersions` in
 	`TylerWarner.InventorMcp.Server.Tests.csproj` names the packages of the latest updates. Raise a version by hand when
 	a newer update is published. The build fails when a supported release has no package. The installed files of
-	2025.5, 2026.4 and 2027.2 are the same bytes as these packages (see `Docs/Research/Install-Without-Sdk.md`).
+	2025.5, 2026.4 and 2027.2 are the same bytes as these packages.
 
 `inventor_api_lookup` uses the file of the connected release, because the 2027 file names members that 2025 does not
 have.

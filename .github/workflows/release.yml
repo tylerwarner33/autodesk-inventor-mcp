@@ -1,5 +1,5 @@
 # Builds the installer from a version tag, and makes a draft pre-release. A person publishes it.
-# The MSI is UNSIGNED until the code signing service accepts the project. See Docs/Tasks/Install-Without-Sdk.md, "Steps".
+# The MSI is UNSIGNED until the code signing service accepts the project. See .agents/rules/release-signing.md.
 # The signing is one request for the finished MSI, after the build and before the attestation, because a signature changes
 # the bytes.
 name: Release
