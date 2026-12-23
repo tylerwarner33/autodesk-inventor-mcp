@@ -35,6 +35,8 @@ answers it, and no setting changes that. The call stops with `blocked-by-dialog`
 
 - `inventor_dialog_click` refuses each button that runs or trusts a rule, also after you tell Claude to click it. Click it
 	yourself in Inventor. A hidden Inventor shows the dialog on the screen too.
+- For a file that was never saved, the dialog has only "OK", which closes it and does not run the rule. Save the file first to
+	get the question.
 - "Don't run the rule" disables the rule until you enable it in Tools > Options > iLogic Configuration.
 - "OK" in the Security Advisor trusts the rule on this PC from now on. You can remove a trusted rule in Tools > Options >
 	iLogic Configuration > Security.

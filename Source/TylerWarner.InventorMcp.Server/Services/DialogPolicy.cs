@@ -232,7 +232,14 @@ internal static partial class DialogPolicy
 		button != RunRuleButton
 		&& (Classify(dialog) is not string type
 			|| _securityButtons.TryGetValue(type, out string[]? permitted) is false
-			|| permitted.Contains(button));
+			|| permitted.Contains(button)
+			|| (type == SecurityAlertType && button == OkButton && OnlySaysThatTheRuleIsDisabled(dialog)));
+
+	/// <summary>
+	/// 	True for the alert of a file that was never saved, which offers no way to run the rule, so OK only closes it.
+	/// </summary>
+	private static bool OnlySaysThatTheRuleIsDisabled(DialogSnapshot dialog) =>
+		dialog.ReadError is null && dialog.Buttons.Any(button => button.Name == RunRuleButton) is false;
 
 	/// <summary>
 	/// 	The visible buttons of the dialog that <see cref="CanClick"/> leaves to a person.

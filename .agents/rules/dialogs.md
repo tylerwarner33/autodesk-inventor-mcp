@@ -36,7 +36,7 @@ A WinForms class has a suffix that differs for each process, so match only the s
 | iLogic compile errors | `Rule Compile Errors in <rule>, in <document>`, WinForms | The compiler errors. `OK`, with the same hidden buttons |
 | .NET error | `Microsoft .NET`, WinForms | "Cannot access a disposed object." `Details`, `Continue`. `Quit` was not visible |
 | Migration | `Data Format Has Changed`, `#32770` | The files that a save migrates. `OK`, `Cancel`, `Help` |
-| Security Alert | `Security Alert`, `#32770`, a task dialog | "iLogic has disabled a potentially harmful rule." `Don't run the rule`, `Run the rule`, `Show details` |
+| Security Alert | `Security Alert`, `#32770`, a task dialog | "iLogic has disabled a potentially harmful rule." `Don't run the rule`, `Run the rule`, `Show details`. For a file that was never saved: only `Show details` and `OK` |
 | Security Advisor | `iLogic Security Advisor`, WinForms | Two options: "Assume that this external rule is safe" (selected) and "Assume that all external rules in this folder are safe". `Security Options`, `OK`, `<< Back`, and one with no text |
 | Vault sign-in | `Log In`, WinForms | Has `Vault:` and a password field. `Open`, `<<`, `Help`, `Cancel` |
 | Vault download | `Download progress`, WinForms | "Preparing Files" or "Reading Local Files". `Cancel` |
@@ -54,6 +54,7 @@ A WinForms class has a suffix that differs for each process, so match only the s
 	it. `WM_COMMAND` with the control id did.
 - **Security Alert.** iLogic checks a rule when it compiles it, so a rule that does not compile shows the compile error
 	and no alert. An edit that adds only a comment keeps the trust. `Run the rule` opens the Advisor.
+	For a file that was never saved, `OK` only closes the alert and the rule does not run, so a click on it is permitted.
 - **Security Advisor.** `OK` makes iLogic trust the rule from then on, or each rule in the folder with the second option.
 - **Vault sign-in.** The order at a start is fixed: the add-in loads, Inventor shows its main window, and then Vault shows
 	the sign-in. So it can open just after `inventor_start` returns, and the watch then stops the next call. A wait in

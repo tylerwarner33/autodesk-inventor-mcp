@@ -219,6 +219,14 @@ public sealed class DialogPolicyTests
 		Assert.Equal(canClick, DialogPolicy.CanClick(Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)), button));
 
 	[Fact]
+	public void OkIsPermittedOnlyWhenTheAlertOffersNoWayToRunTheRule()
+	{
+		Assert.True(DialogPolicy.CanClick(SecurityAlert(Button("Show details"), Button("OK")), "OK"));
+		Assert.Empty(DialogPolicy.UserOnlyButtons(SecurityAlert(Button("Show details"), Button("OK"))));
+		Assert.False(DialogPolicy.CanClick(SecurityAlert(Button("Run the rule"), Button("OK")), "OK"));
+	}
+
+	[Fact]
 	public void RunTheRuleIsRefusedWhenTheAlertCouldNotBeRead() =>
 		Assert.False(DialogPolicy.CanClick(new DialogSnapshot(0x1234, "Security Alert", "#32770", null, string.Empty, [], "The dialog did not answer within 2 s."), "Run the rule"));
 
