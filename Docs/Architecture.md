@@ -837,6 +837,9 @@ until a person restarts the server.
 - It also checks before it sends a call, because the modal loop of an open dialog still runs the add-in's work, and a
 	new call would run nested in it. A `"Wait"` dialog holds the request here until it closes.
 - `inventor_dialogs` and `inventor_dialog_click` use the same service with no bridge call.
+- **The iLogic security dialogs have no setting and no click that allows a rule** (`DialogPolicy.CanClick`). They ask a person if a
+	flagged rule is safe, so an answer of the server or of a model would remove that check. They are rare, so the wait is
+	acceptable. Rejected: a setting that is off by default, because it still ships a way around the check.
 - The UI Automation COM interop (`Interop.UIAutomationClient`) replaces `System.Windows.Automation`, so the server needs
 	no .NET Desktop Runtime.
 

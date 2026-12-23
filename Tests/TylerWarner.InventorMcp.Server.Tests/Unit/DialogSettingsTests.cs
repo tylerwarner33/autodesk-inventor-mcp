@@ -57,7 +57,7 @@ public sealed class DialogSettingsTests
 
 	[Fact]
 	public void ValueIsMatchedWithoutCase() =>
-		Assert.Equal("Don't run the rule", Create("""{ "iLogicSecurityAlert": "don't RUN the rule" }""").ButtonFor("iLogicSecurityAlert"));
+		Assert.Equal("Continue", Create("""{ "dotNetDisposedObjectError": "CONTINUE" }""").ButtonFor("dotNetDisposedObjectError"));
 
 	[Fact]
 	public void WrongValueIsAskAndReported()

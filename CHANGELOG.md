@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.0] - 2026-12-23
+
+### Breaking
+- The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`.
+
+### Security
+- `inventor_dialog_click` refuses each button that runs or trusts an iLogic rule in these two dialogs, so only a person at Inventor can allow a rule that iLogic flagged. `inventor_dialogs` lists these buttons in `onlyTheUserCanClick`.
+
 ## [4.3.0] - 2026-12-23
 
 ### Added

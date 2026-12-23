@@ -27,6 +27,7 @@ The server lets an AI model run code in Inventor with your rights. These are the
 | Unsaved work | A change to a document with your unsaved changes asks first. A close that discards them always asks. |
 | Read-only mode | Removes each tool that changes a document. An IT department can lock this setting. See [Tool Settings](Docs/Tool-Settings.md). |
 | A record of the code | Each snippet is written to `%LOCALAPPDATA%\TylerWarner\InventorMcp\<year>\executed-code.log` before it runs. |
+| Flagged iLogic rules | Only you can allow a rule that iLogic flags as unsafe. The server cannot click that button. |
 | No hidden leftovers | When the server ends, Windows ends each hidden Inventor that it started. |
 | Telemetry | Off by default. See [Telemetry](Docs/Telemetry.md). |
 

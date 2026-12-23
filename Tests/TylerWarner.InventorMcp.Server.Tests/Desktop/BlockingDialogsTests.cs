@@ -151,7 +151,7 @@ public sealed class BlockingDialogsTests
 	}
 
 	[Fact]
-	public async Task AdvisorOptionsAreReadAndOnlyTheOneRuleIsTrusted()
+	public async Task AdvisorOptionsAreReadAndOnlyAPersonTrustsARule()
 	{
 		using DialogFixture fixture = await DialogFixture.StartAsync("advisor");
 		DialogSnapshot dialog = Assert.Single(_detector.Detect(fixture.ProcessId).Dialogs);
@@ -161,7 +161,7 @@ public sealed class BlockingDialogsTests
 			[new DialogOption("Assume that this external rule is safe", "radio button", true), new DialogOption("Assume that all external rules in this folder are safe", "radio button", false)],
 			dialog.Options);
 		Assert.Null(DialogPolicy.ButtonToClick(dialog, DialogSettings.Defaults));
-		Assert.Equal("OK", DialogPolicy.ButtonToClick(dialog, TestDialogSettings.TrustsRules));
+		Assert.Equal(["OK", "Security Options"], DialogPolicy.UserOnlyButtons(dialog).Order());
 	}
 
 	[Fact]
@@ -183,7 +183,7 @@ public sealed class BlockingDialogsTests
 		DialogSnapshot dialog = Assert.Single(_detector.Detect(fixture.ProcessId).Dialogs);
 
 		Assert.Contains(dialog.Options, option => option.Name.Contains("all external rules", StringComparison.Ordinal) && option.IsSelected);
-		Assert.Null(DialogPolicy.ButtonToClick(dialog, TestDialogSettings.TrustsRules));
+		Assert.Null(DialogPolicy.ButtonToClick(dialog, DialogSettings.Defaults));
 		Assert.False(fixture.HasExited);
 	}
 

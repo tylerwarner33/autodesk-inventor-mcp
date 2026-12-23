@@ -109,7 +109,8 @@ The terms of SignPath Foundation (<https://signpath.org/terms>) make these condi
 	privacy section. Do not replace the text with the fixed sentence of the terms, which says that nothing leaves the PC
 	unless the user asks: the model viewer gets a script from Autodesk, and the AI client can send results to its provider.
 - **An uninstaller, and a warning before a change of the system.**
-- **No feature that gets around a security measure of Windows or Inventor.**
+- **No feature that gets around a security measure of Windows or Inventor.** So only a person answers the iLogic security
+	dialogs. See `.agents/rules/dialogs.md`, "Rules".
 - Multi-factor authentication for each person with a role.
 
 ## Sources

@@ -1918,7 +1918,7 @@ public sealed class ToolPipelineTests
 
 			HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 			_ = builder.Logging.ClearProviders();
-			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
+			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => DialogSettings.Defaults);
 			_ = builder.Services.AddSingleton(confirmations);
 			_ = builder.Services.AddSingleton(installations ?? FakeInstallations());
 			_ = builder.Services.AddSingleton(started ?? new StartedInventors());

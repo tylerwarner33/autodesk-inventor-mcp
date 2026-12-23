@@ -47,7 +47,7 @@ What each tool does, and how code execution is bounded. For the settings, see `D
 | `inventor_view` | Show a part or an assembly in a 3D viewer in a panel, after the user clicks Load. Only in a client that shows MCP App panels. See "See a model in the viewer". |
 | `inventor_auto_balloon` | Replace the balloons of one assembly view: one per part, sides chosen per part or limited, in one Undo step |
 | `inventor_dialogs` | The modal dialogs that block Inventor, with their text and buttons. Works while Inventor is blocked. |
-| `inventor_dialog_click` | Click one visible button of a blocking dialog. Marked destructive, so a client can ask first. |
+| `inventor_dialog_click` | Click one visible button of a blocking dialog. Marked destructive, so a client can ask first. It refuses to run or trust a rule in an iLogic security dialog. |
 
 </details>
 

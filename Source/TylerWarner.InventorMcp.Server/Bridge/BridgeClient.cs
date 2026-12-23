@@ -814,6 +814,7 @@ internal sealed partial class BridgeClient(
 	internal static InventorBridgeException BlockedByDialog(DialogSnapshot dialog)
 	{
 		string? type = DialogPolicy.Classify(dialog);
+		IReadOnlyList<string> userOnly = DialogPolicy.UserOnlyButtons(dialog);
 
 		// Some dialogs paint their message (ex. the Vault "Check In Error"), so it has no text to read.
 		string text = dialog.Text.Length switch
@@ -830,7 +831,8 @@ internal sealed partial class BridgeClient(
 			$"Visible buttons: {string.Join(", ", dialog.GetClickableButtons())}" + Environment.NewLine +
 			(dialog.Options.Count == 0 ? string.Empty : $"Options: {DescribeOptions(dialog.Options)}" + Environment.NewLine) +
 			"Do not close a dialog that asks a question without asking the user. Read it with inventor_dialogs, and close it " +
-			"with inventor_dialog_click only after the user chose the button.";
+			"with inventor_dialog_click only after the user chose the button." +
+			(userOnly.Count == 0 ? string.Empty : $" Only the user can click {string.Join(", ", userOnly.Select(button => $"'{button}'"))}, so ask them to answer it in Inventor.");
 
 		return new InventorBridgeException(BridgeErrorCodes.BlockedByDialog, message, dialog.Text);
 	}

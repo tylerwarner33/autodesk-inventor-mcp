@@ -42,9 +42,8 @@ A rule runs again when a parameter that it uses changes, and one run can take mo
   the server clicks `Continue` on a "Microsoft .NET" error ("Cannot access a disposed object").
 - iLogic shows the same error for the same rule only one time in 120 minutes. So no `blockingDialogs` entry on a run
   again does not mean that the rule ran. Read the model state after the run.
-- The server answers the iLogic Security Alert and the Security Advisor as the user set in its dialog settings
-  (`DialogSettings.json`). By default it leaves both open for the user. A user can set it to click **Run the rule**,
-  then `OK` in the Advisor, but only when the option for the one rule is selected. The result lists each click in
-  `blockingDialogs`: tell the user that the rule is now trusted.
+- The iLogic Security Alert and the Security Advisor are for the user only. The server never answers them, and
+  `inventor_dialog_click` refuses each button that runs or trusts a rule. Tell the user which rule iLogic flagged, and
+  ask them to answer the dialog in Inventor. Then read the state, and continue.
 - When the call returns `blocked-by-dialog`, never answer the dialog for the user. Read it with `inventor_dialogs`,
   tell the user, and click with `inventor_dialog_click` only the button that the user chose.

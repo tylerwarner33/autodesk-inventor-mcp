@@ -1,3 +1,4 @@
+using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.Services;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
@@ -21,7 +22,6 @@ public sealed class DialogPolicyTests
 
 	private static readonly string _defaultText = DefaultText();
 	private static readonly DialogSettings _defaults = DialogSettings.Defaults;
-	private static readonly DialogSettings _trustsRules = TestDialogSettings.TrustsRules;
 
 	private const string UnhandledExceptionText =
 		"Unhandled exception has occurred in a component in your application. If you click Continue, the application will " +
@@ -190,29 +190,54 @@ public sealed class DialogPolicyTests
 		Assert.Null(DialogPolicy.ButtonToClick(dialog, _defaults));
 	}
 
-	[Fact]
-	public void SecurityAlertCanBeSetToRunTheRule() =>
-		Assert.Equal(
-			"Run the rule",
-			DialogPolicy.ButtonToClick(SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Show details")), _trustsRules));
+	[Theory]
+	[InlineData("iLogicSecurityAlert", "Run the rule")]
+	[InlineData("iLogicSecurityAlert", "Don't run the rule")]
+	[InlineData("iLogicSecurityAdvisor", "OK")]
+	public void SecurityDialogCannotBeSetToAButton(string type, string button)
+	{
+		DialogSettings settings = WithUserFile($$"""{ "{{type}}": "{{button}}" }""");
+
+		Assert.Null(DialogPolicy.ButtonToClick(SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Show details")), settings));
+		Assert.Null(DialogPolicy.ButtonToClick(Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)), settings));
+		_ = Assert.Single(settings.Problems);
+	}
+
+	[Theory]
+	[InlineData("Run the rule", false)]
+	[InlineData("Always run", false)]
+	[InlineData("Don't run the rule", true)]
+	[InlineData("Show details", true)]
+	public void OnlyAPersonRunsAFlaggedRule(string button, bool canClick) =>
+		Assert.Equal(canClick, DialogPolicy.CanClick(SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Show details")), button));
+
+	[Theory]
+	[InlineData("OK", false)]
+	[InlineData("Security Options", false)]
+	[InlineData("<< Back", true)]
+	public void OnlyAPersonTrustsARule(string button, bool canClick) =>
+		Assert.Equal(canClick, DialogPolicy.CanClick(Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)), button));
 
 	[Fact]
-	public void SecurityAlertCanBeSetToNotRunTheRule() =>
-		Assert.Equal(
-			"Don't run the rule",
-			DialogPolicy.ButtonToClick(
-				SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Show details")),
-				WithUserFile("""{ "iLogicSecurityAlert": "Don't run the rule" }""")));
+	public void RunTheRuleIsRefusedWhenTheAlertCouldNotBeRead() =>
+		Assert.False(DialogPolicy.CanClick(new DialogSnapshot(0x1234, "Security Alert", "#32770", null, string.Empty, [], "The dialog did not answer within 2 s."), "Run the rule"));
 
 	[Fact]
-	public void SecurityAlertAskStaysOpen() =>
-		Assert.Null(DialogPolicy.ButtonToClick(
-			SecurityAlert(Button("Don't run the rule"), Button("Run the rule")),
-			WithUserFile("""{ "iLogicSecurityAlert": "Ask" }""")));
+	public void OtherDialogsCanBeClickedAfterTheUserChose()
+	{
+		Assert.True(DialogPolicy.CanClick(MigrationDialog(Button("OK"), Button("Cancel")), "OK"));
+		Assert.True(DialogPolicy.CanClick(Dialog("Not in the catalog", WinFormsClass, Button("Yes"), Button("No")), "Yes"));
+		Assert.Empty(DialogPolicy.UserOnlyButtons(MigrationDialog(Button("OK"), Button("Cancel"))));
+	}
 
 	[Fact]
-	public void SecurityAlertWithAnUnknownButtonStaysOpen() =>
-		Assert.Null(DialogPolicy.ButtonToClick(SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Always run")), _trustsRules));
+	public void BlockedMessageSaysWhichButtonsAreForTheUser()
+	{
+		Assert.Contains(
+			"Only the user can click 'Run the rule'",
+			BridgeClient.BlockedByDialog(SecurityAlert(Button("Don't run the rule"), Button("Run the rule"), Button("Show details"))).Message);
+		Assert.DoesNotContain("Only the user can click", BridgeClient.BlockedByDialog(MigrationDialog(Button("OK"), Button("Cancel"))).Message);
+	}
 
 	[Fact]
 	public void SecurityAlertWithoutItsMessageIsAMessageBox() =>
@@ -278,38 +303,13 @@ public sealed class DialogPolicyTests
 		Assert.Null(DialogPolicy.Classify(new DialogSnapshot(0x1234, "Log In", "WindowsForms10.Window.8.app.0.ffc8c_r3_ad1", "WinForm", "User Name:", [Button("OK")])));
 
 	[Fact]
-	public void SecurityAlertStaysOpenWhenAutoCloseIsOff() =>
-		Assert.False(ShouldClose(SecurityAlert(Button("Don't run the rule"), Button("Run the rule")), answersOn: false));
-
-	[Fact]
 	public void AdvisorStaysOpenByDefault() =>
 		Assert.Null(DialogPolicy.ButtonToClick(Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)), _defaults));
-
-	[Fact]
-	public void AdvisorTrustingTheRuleClosesWithOk() =>
-		Assert.Equal("OK", DialogPolicy.ButtonToClick(Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)), _trustsRules));
-
-	[Fact]
-	public void AdvisorTrustingTheFolderStaysOpen() =>
-		Assert.Null(DialogPolicy.ButtonToClick(Advisor(Option(TrustThisRule, false), Option(TrustTheFolder, true)), _trustsRules));
-
-	[Fact]
-	public void AdvisorWithNoOptionReadStaysOpen() =>
-		Assert.Null(DialogPolicy.ButtonToClick(Advisor(), _trustsRules));
-
-	[Fact]
-	public void AdvisorAskStaysOpen() =>
-		Assert.Null(DialogPolicy.ButtonToClick(
-			Advisor(Option(TrustThisRule, true), Option(TrustTheFolder, false)),
-			WithUserFile("""{ "iLogicSecurityAdvisor": "Ask" }""")));
 
 	[Fact]
 	public void ConsequenceOfEachClickIsReported()
 	{
 		Assert.Contains("this release's format", DialogPolicy.ClickConsequence("migration", "OK"));
-		Assert.Contains("runs the rule", DialogPolicy.ClickConsequence("iLogicSecurityAlert", "Run the rule"));
-		Assert.Contains("disabled the rule", DialogPolicy.ClickConsequence("iLogicSecurityAlert", "Don't run the rule"));
-		Assert.Contains("from now on", DialogPolicy.ClickConsequence("iLogicSecurityAdvisor", "OK"));
 		Assert.Equal(string.Empty, DialogPolicy.ClickConsequence("iLogicError", "OK"));
 	}
 
