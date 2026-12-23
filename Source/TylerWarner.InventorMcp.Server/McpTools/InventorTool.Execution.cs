@@ -67,6 +67,10 @@ internal static partial class InventorTool
 		Helpers you can call:
 		- OpenOrReuseDocument(fullFileName, visible = false) returns the open copy or opens it, and
 		  CloseDocumentsOpenedHere() closes only the documents it opened, drawings first, with no save.
+		- SaveDocument(document, allowReleaseChange = false, includeReferenced = false) saves a document that has a path. Use
+		  it in place of Save and Save2. It throws, and saves nothing, when the save would change a file to a newer Inventor
+		  release or update, when a file is read-only, or when a referenced document has unsaved changes. Pass
+		  allowReleaseChange only after the user agrees.
 		- ILogicAutomation(), ILogicRuleNames(document), ILogicRuleText(document, name),
 		  SetILogicRuleText(document, name, text) and RunILogicRule(document, name) take any document type.
 		- ToInches, FromInches, ToMillimeters, FromMillimeters (from and to centimeters), ToDegrees, FromDegrees.
@@ -97,6 +101,40 @@ internal static partial class InventorTool
 				documentName,
 				cancellationToken).ConfigureAwait(false),
 			cancellationToken));
+
+	/// <summary>
+	/// 	Connects to Inventor before the user is asked to allow a call.
+	/// </summary>
+	/// <remarks>
+	/// 	Without it, the user reads and allows a call that then fails with <c>inventor-not-running</c>.
+	/// </remarks>
+	/// <returns>
+	/// 	The bridge error as the result that the tool gives for it, or null when the call can go on to the question.
+	/// </returns>
+	internal static async Task<CallToolResult?> ConnectionFailureAsync(RequestContext<CallToolRequestParams> context, CancellationToken cancellationToken)
+	{
+		if (context.Services?.GetService<BridgeClient>() is not { } bridge)
+			return null;
+
+		bool connected = false;
+
+		object failure = await SafeAsync(
+			async () =>
+			{
+				await bridge.RequireConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+				return connected = true;
+			},
+			tool: context.Params.Name).ConfigureAwait(false);
+
+		return connected
+			? null
+			: new CallToolResult
+			{
+				Content = [new TextContentBlock { Text = JsonSerializer.Serialize(failure, ToolPipeline.ResultSerializerOptions) }],
+				IsError = true
+			};
+	}
 
 	/// <summary>
 	/// 	Compiles the snippet of an <c>inventor_eval_csharp</c> call with no run, before the user is asked to allow it.

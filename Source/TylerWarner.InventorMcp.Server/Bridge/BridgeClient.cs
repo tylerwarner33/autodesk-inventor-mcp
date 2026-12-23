@@ -492,6 +492,36 @@ internal sealed partial class BridgeClient(
 	}
 
 	/// <summary>
+	/// 	Connects to the pipe when there is no connection, and fails as a call would fail, without sending a request.
+	/// </summary>
+	/// <remarks>
+	/// 	For a check before the user is asked about a call. A connection that works returns at once, so the check does not
+	/// 	wait behind a call that runs. A dialog that blocks Inventor is no failure here: the user can close it.
+	/// </remarks>
+	/// <param name="cancellationToken">
+	/// 	Cancels the attempt.
+	/// </param>
+	/// <exception cref="InventorBridgeException">
+	/// 	No call can reach Inventor now, with the code and the message that a call would give.
+	/// </exception>
+	public async Task RequireConnectionAsync(CancellationToken cancellationToken)
+	{
+		if (HasLiveConnection && _connectedGeneration == _selection.Generation)
+			return;
+
+		await WaitForGateAsync("connect", cancellationToken).ConfigureAwait(false);
+
+		try
+		{
+			_ = await EnsureConnectedAsync(retrying: false, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			ReleaseGate();
+		}
+	}
+
+	/// <summary>
 	/// 	Examines the connected Inventor for a blocking dialog, with no bridge call.
 	/// </summary>
 	/// <remarks>

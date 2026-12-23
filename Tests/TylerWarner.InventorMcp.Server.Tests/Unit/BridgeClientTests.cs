@@ -50,6 +50,23 @@ public sealed class BridgeClientTests
 		Assert.Contains("Text: Save changes to Part1.ipt?", BridgeClient.BlockedByDialog(_question).Message, StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// 	The check before a question must not make the question wait behind a call that runs.
+	/// </summary>
+	[Fact]
+	public async Task ACheckOfAConnectionThatWorksDoesNotWaitBehindACall()
+	{
+		await using TestBridge bridge = new();
+		(Task<string> call, TestConnection connection, TestRequest request) = await bridge.StartCallAsync();
+
+		await bridge.Client.RequireConnectionAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+		Assert.False(call.IsCompleted);
+		Assert.Equal(0, connection.QueuedRequests);
+		await connection.RespondAsync(request.Id, "ok");
+		Assert.Equal("ok", await call);
+	}
+
 	[Fact]
 	public async Task PipeOfAProcessThatIsNotInventorIsRefused()
 	{

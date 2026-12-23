@@ -19,7 +19,7 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 /// 	Claude Desktop chat cannot ask through elicitation for a local server, but it shows an MCP App under a tool call.
 /// 	A tool has a panel only when its entry in <c>tools/list</c> names the resource. A result alone shows no panel.
 /// 	Only this file and <see cref="ModelViewer"/> use the MCP Apps extension, which is experimental in the C# SDK, so a
-/// 	change of the API changes two files. See <c>Docs/Tools.md</c>, "Limit what a model can do", and <c>.agents/rules/mcp-clients.md</c>.
+/// 	change of the API changes two files. See <c>Docs/Tool-Settings.md</c>, "How the client asks you", and <c>.agents/rules/mcp-clients.md</c>.
 /// </remarks>
 [McpServerResourceType]
 internal static class ConfirmationPanel

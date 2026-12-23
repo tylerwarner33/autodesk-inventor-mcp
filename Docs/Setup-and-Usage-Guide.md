@@ -98,7 +98,7 @@ For work that no tool covers (ex. geometry), Claude writes and runs a C# snippet
 	It leaves other dialogs open (ex. "Save changes?"), and Claude asks you which button to click.
 	`Docs/Dialog-Settings.md` tells how to change each answer.
 
-To limit a model to read-only tools, or to turn off the confirmation of each write, see `Docs/Tools.md`, "Limit what a model can do".
+To limit a model to read-only tools, or to turn off the confirmation of each write, see `Docs/Tool-Settings.md`.
 
 ## Troubleshooting
 

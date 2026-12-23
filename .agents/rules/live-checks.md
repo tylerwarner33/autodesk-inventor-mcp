@@ -43,6 +43,12 @@ globs:
 - **The "top face" prompt**, in Visual Studio Code. Ask for a hole in the top face. **Expect:** a `HoleFeature` on +Y,
 	not an extrude cut.
 
+## A write call with Inventor closed
+
+The unit tests and a script over stdio cover both kinds of client. After a change of the gate, ask Claude Desktop chat and
+Claude Code, with Inventor closed, to set the Description of the active part. **Expect:** no question, and Claude says
+that Inventor does not run. Open Inventor with a part, and ask again. **Expect:** the question.
+
 ## Not covered by a test yet
 
 These are built, and no live run has shown them. Each can be a test of the `Live` level that makes and closes its own

@@ -67,7 +67,7 @@
 		<EmbeddedResource Include="DialogSettings.json" LogicalName="TylerWarner.InventorMcp.Server.DialogSettings.json" />
 	</ItemGroup>
 
-	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tools.md points here. -->
+	<!-- The shared default of the safety settings. Services/SafetySettings.cs reads it. Docs/Tool-Settings.md points here. -->
 	<ItemGroup>
 		<EmbeddedResource Include="ToolSettings.json" LogicalName="TylerWarner.InventorMcp.Server.ToolSettings.json" />
 	</ItemGroup>

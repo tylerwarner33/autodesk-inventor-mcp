@@ -321,11 +321,19 @@ fields.
 
 ### Script helpers travel with the snippet
 
-The helpers for `inventor_eval_csharp` (documents, iLogic, units, user parameters, a time guard) are in
+The helpers for `inventor_eval_csharp` (documents, a safe save, iLogic, units, user parameters, a time guard) are in
 `Source/TylerWarner.InventorMcp.Server/ScriptPrelude.csx`, not in the add-in's script globals, so a change needs no add-in build.
 The server puts them before a snippet that calls one of them. The snippet's leading `using` directives go first, and
 `#line` keeps its line numbers. The prelude adds a few tens of milliseconds, so move a helper to the globals only if a
 later measurement shows a cost that matters.
+
+`SaveDocument` is a helper and not a tool, because most saves are inside a longer snippet, so a model would not call a
+separate tool. It makes the safe way the short way: a save in a newer release or update cannot be undone, so it refuses
+one until the user agrees. It cannot stop a snippet that calls `Save()` itself. The facts behind it are in
+`.agents/rules/inventor-interop.md`, "Saving".
+
+Not selected: a tool or a helper to read the selection, to export a PDF, or to place a component. Snippets do those
+rarely, or no session showed a problem that a helper would prevent.
 
 ### Auto balloon is a composed snippet with its own placement rules
 
@@ -856,12 +864,13 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	session. `confirmWriteTools` (on by default) asks the user before each tool with `destructiveHint` and before a call
 	changes a document with unsaved changes of the user: through elicitation when the client can ask, or through an MCP App panel when the
 	client shows one (Claude Desktop chat). The question and the panel show the tool name and all the arguments, with each
-	invisible character escaped. A call that is too long to show in full is refused. The settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the
-	user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file
+	invisible character escaped. A call that is too long to show in full is refused. A call that cannot reach Inventor is
+	refused with no question (`ToolPipeline.UsesBridge`), because the user would allow a change that cannot happen. The
+	settings come from four layers (`SafetySettings`): the embedded `ToolSettings.json`, the user's file, the variables, and a policy registry key that only makes them stricter. A wrong value in the user's file
 	or a variable keeps the tools of the layer below and turns the confirmation on. A wrong value of `tools` selects
 	`read-only`. All are read at start. Only `alwaysAllowTools` and `alwaysAllowUnsavedChanges` are read again before each
 	write, and a process trusts only the entries from start and from an answer of the user (`AlwaysAllowList`). They
-	limit the model, and are not a sandbox. See `Docs/Tools.md`, "Limit what a model can do".
+	limit the model, and are not a sandbox. See `Docs/Tool-Settings.md`.
 - Claude Desktop starts the server two times: one process gets the model's calls, and the other gets the panel's
 	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
 	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`

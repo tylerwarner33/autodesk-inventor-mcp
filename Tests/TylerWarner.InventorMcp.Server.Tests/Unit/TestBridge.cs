@@ -56,11 +56,28 @@ internal sealed class TestPipeServer(int releaseYear = 2025, string? prefix = nu
 	/// <summary>
 	/// 	Waits for the next client connection.
 	/// </summary>
-	public async Task<TestConnection> AcceptAsync()
+	/// <param name="timeout">
+	/// 	The longest wait, or null for 10 s.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Ends the wait, or none for the token of the test.
+	/// </param>
+	public async Task<TestConnection> AcceptAsync(TimeSpan? timeout = null, CancellationToken? cancellationToken = null)
 	{
+		CancellationToken cancellation = cancellationToken ?? TestContext.Current.CancellationToken;
 		NamedPipeServerStream pipe = _listening ?? new(PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 		_listening = null;
-		await pipe.WaitForConnectionAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+		try
+		{
+			await pipe.WaitForConnectionAsync(cancellation).WaitAsync(timeout ?? TimeSpan.FromSeconds(10), cancellation);
+		}
+		catch
+		{
+			await pipe.DisposeAsync();
+
+			throw;
+		}
 
 		TestConnection connection = new(pipe, BridgeVersion);
 		_connections.Add(connection);
@@ -140,10 +157,10 @@ internal sealed class TestConnection : IAsyncDisposable
 	/// </remarks>
 	public int QueuedRequests => _requests.Reader.Count;
 
-	public async Task<TestRequest> ReadRequestAsync(TimeSpan? timeout = null) =>
-		await _requests.Reader.ReadAsync(TestContext.Current.CancellationToken)
+	public async Task<TestRequest> ReadRequestAsync(TimeSpan? timeout = null, CancellationToken? cancellationToken = null) =>
+		await _requests.Reader.ReadAsync(cancellationToken ?? TestContext.Current.CancellationToken)
 			.AsTask()
-			.WaitAsync(timeout ?? TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+			.WaitAsync(timeout ?? TimeSpan.FromSeconds(10), cancellationToken ?? TestContext.Current.CancellationToken);
 
 	public Task RespondAsync(string id, object? result)
 	{
@@ -323,11 +340,50 @@ internal sealed class TestBridge : IAsyncDisposable
 	/// </param>
 	public async Task<(Task<string> Call, TestConnection Connection, TestRequest Request)> StartCallAsync(TestConnection? connection = null, CancellationToken? cancellationToken = null)
 	{
-		Task<TestConnection> accept = connection is null ? Server.AcceptAsync() : Task.FromResult(connection);
+		Task<TestConnection> accept = connection is null ? Server.AcceptAsync(cancellationToken: TestContext.Current.CancellationToken) : Task.FromResult(connection);
 		Task<string> call = Client.InvokeAsync<string>(BridgeOperations.Session, null, cancellationToken ?? TestContext.Current.CancellationToken);
 		TestConnection accepted = await accept;
 
-		return (call, accepted, await accepted.ReadRequestAsync());
+		return (call, accepted, await accepted.ReadRequestAsync(cancellationToken: TestContext.Current.CancellationToken));
+	}
+
+	/// <summary>
+	/// 	Accepts each connection, and answers each request with one bridge error, until the token is canceled.
+	/// </summary>
+	/// <remarks>
+	/// 	For a test of what happens before a call runs: Inventor can be reached, and the result of the call does not matter.
+	/// </remarks>
+	public async Task RefuseAllRequestsAsync(string code, CancellationToken cancellationToken)
+	{
+		List<Task> connections = [];
+
+		try
+		{
+			while (cancellationToken.IsCancellationRequested is false)
+				connections.Add(RefuseAsync(await Server.AcceptAsync(Timeout.InfiniteTimeSpan, cancellationToken), code, cancellationToken));
+		}
+		catch (OperationCanceledException)
+		{
+			// The test ended.
+		}
+
+		await Task.WhenAll(connections);
+	}
+
+	private static async Task RefuseAsync(TestConnection connection, string code, CancellationToken cancellationToken)
+	{
+		try
+		{
+			while (cancellationToken.IsCancellationRequested is false)
+			{
+				TestRequest request = await connection.ReadRequestAsync(Timeout.InfiniteTimeSpan, cancellationToken);
+				await connection.FailAsync(request.Id, code, "The test add-in refuses each request.");
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			// The test ended.
+		}
 	}
 
 	/// <summary>
