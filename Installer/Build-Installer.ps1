@@ -134,7 +134,7 @@ function New-Package {
 	$licenseRtf = Join-Path $OutputFolder 'License.rtf'
 	New-LicenseRtf $licenseRtf
 
-	$msi = Join-Path $OutputFolder "TylerWarner.InventorMcp-$PackageVersion-x64.msi"
+	$msi = Join-Path $OutputFolder "TylerWarner.InventorMcp-$PackageVersion.msi"
 
 	# An extension without --global goes to .wix in the current folder.
 	Push-Location $OutputFolder

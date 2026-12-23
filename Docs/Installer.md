@@ -9,7 +9,7 @@ It needs no .NET SDK, no Node.js, no copy of this repository and no administrato
 ## Install
 
 1. Close Inventor, and quit each AI client that uses the server (Claude Desktop: quit from the tray).
-2. Get `TylerWarner.InventorMcp-<version>-x64.msi` from the
+2. Get `TylerWarner.InventorMcp-<version>.msi` from the
 	[releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases), and run it.
 3. Select the add-in for each Inventor release that you use. All are selected at the start.
 4. On the last page, keep **Add the server to Claude Code and Claude Desktop** selected, or add the entry by hand (see
@@ -42,7 +42,7 @@ The installer changes nothing when one of these is true, and says which one:
 ## Install with no pages
 
 ```powershell
-msiexec /i TylerWarner.InventorMcp-<version>-x64.msi /qn /l*v install.log REGISTERCLAUDE=1
+msiexec /i TylerWarner.InventorMcp-<version>.msi /qn /l*v install.log REGISTERCLAUDE=1
 ```
 
 - `REGISTERCLAUDE=1` adds the server to the Claude apps. Leave it out to change no client.

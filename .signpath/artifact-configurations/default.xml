@@ -10,7 +10,7 @@
 	</parameters>
 	<!-- actions/upload-artifact puts the MSI in a ZIP. -->
 	<zip-file>
-		<msi-file path="TylerWarner.InventorMcp-*-x64.msi" subject="TylerWarner Inventor MCP Server" author="Tyler Warner">
+		<msi-file path="TylerWarner.InventorMcp-*.msi" subject="TylerWarner Inventor MCP Server" author="Tyler Warner">
 			<!-- Third-party files are not in the set, so SignPath leaves them as they are. -->
 			<pe-file-set product-name="TylerWarner Inventor MCP Server" product-version="${version}" company-name="Tyler Warner">
 				<include path="**/TylerWarner.InventorMcp.Server.exe" />

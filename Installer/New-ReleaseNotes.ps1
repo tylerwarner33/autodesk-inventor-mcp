@@ -37,7 +37,7 @@ The installer needs no .NET SDK and no administrator rights. See the [guide]($si
 Check that GitHub built the file from this repository:
 
 ``````powershell
-gh attestation verify TylerWarner.InventorMcp-$version-x64.msi --repo tylerwarner33/autodesk-inventor-mcp
+gh attestation verify TylerWarner.InventorMcp-$version.msi --repo tylerwarner33/autodesk-inventor-mcp
 ``````
 
 [Code signing policy]($site/blob/v$version/CODE_SIGNING_POLICY.md) | [Privacy]($site/blob/v$version/README.md#privacy)

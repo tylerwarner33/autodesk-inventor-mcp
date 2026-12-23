@@ -1,4 +1,5 @@
-# Builds the installer from a version tag, and makes a draft pre-release. A person publishes it.
+# Builds the installer from a release branch (ex. releases/v5.0.0), and makes a draft pre-release. A person publishes it, and
+# GitHub then makes the tag (ex. v5.0.0) on the same commit. A tag starts no build, or each release would build two times.
 # The MSI is UNSIGNED until the code signing service accepts the project. See .agents/rules/release-signing.md.
 # The signing is one request for the finished MSI, after the build and before the attestation, because a signature changes
 # the bytes.
@@ -6,7 +7,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: ["releases/v*"]
 
 permissions:
   contents: read
@@ -25,9 +26,13 @@ jobs:
     name: Build and test
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The full history, to find the commit on master.
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -41,13 +46,19 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Compare the tag with the version
+      - name: Compare the branch with the version and with master
+        id: version
         shell: pwsh
         run: |
           $version = "$(dotnet msbuild Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -nologo -getProperty:Version)".Trim()
-          if ($env:GITHUB_REF_NAME -cne "v$version") {
-            throw "The tag is $env:GITHUB_REF_NAME, but <Version> in Directory.Build.props is $version."
+          if ($env:GITHUB_REF_NAME -cne "releases/v$version") {
+            throw "The branch is $env:GITHUB_REF_NAME, but <Version> in Directory.Build.props is $version."
           }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/master
+          if ($LASTEXITCODE -ne 0) {
+            throw "The commit $env:GITHUB_SHA is not on master. A release holds only merged work."
+          }
+          Add-Content $env:GITHUB_OUTPUT "tag=v$version"
 
       - name: Test
         shell: pwsh
@@ -80,7 +91,7 @@ jobs:
           foreach ($name in 'newer', 'rebuilt') {
             ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
             $folder = New-Item "artifacts/upgrade/$name" -ItemType Directory -Force
-            Move-Item artifacts/installer/*-99.0.0-*.msi $folder
+            Move-Item artifacts/installer/*-99.0.0.msi $folder
           }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -154,10 +165,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
+          $releases = gh release list --limit 1000 --json tagName | ConvertFrom-Json
+          if ($releases.tagName -ccontains $env:TAG) {
+            throw "A release or a draft of $env:TAG exists. Delete the draft first, or release a new version."
+          }
           $msi = Get-Item release/*.msi
           $checksum = "$($msi.FullName).sha256"
           Set-Content $checksum "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant())  $($msi.Name)"
-          gh release create $env:GITHUB_REF_NAME $msi.FullName $checksum release/staging/Server/THIRD-PARTY-NOTICES.txt `
-            --verify-tag --draft --prerelease --title "$env:GITHUB_REF_NAME (unsigned, for testing)" --notes-file release/release-notes.md
+          gh release create $env:TAG $msi.FullName $checksum release/staging/Server/THIRD-PARTY-NOTICES.txt `
+            --target $env:GITHUB_SHA --draft --prerelease --title "$env:TAG (unsigned, for testing)" --notes-file release/release-notes.md

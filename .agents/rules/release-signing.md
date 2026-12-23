@@ -2,7 +2,7 @@
 name: Release and Code Signing
 description: How a release is made, how to set up SignPath and add the signing to release.yml, and what a change must not break
 triggers:
-  - Making or publishing a release, or pushing a version tag
+  - Making or publishing a release, or pushing a release branch
   - Editing release.yml, CODE_SIGNING_POLICY.md, .signpath/ or the release notes script
   - Changing the code signing service
 globs:
@@ -19,9 +19,21 @@ The installer is **not signed yet**, so each release is a pre-release for testin
 normal release: a new program that starts `Inventor.exe`, opens a named pipe and runs code looks like malware to endpoint security.
 
 1. Do the checks in `.agents/rules/live-checks.md`, "The installer on a clean PC".
-2. Push the tag `v<version>` of a commit on `master`. The tag must be the `<Version>` in `Directory.Build.props`.
+2. Push the branch `releases/v<version>` from a commit on `master`. The version must be the `<Version>` in
+	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.0.0`.
 3. Approve the `publish` job, which waits in the environment `release`.
 4. The job makes a **draft**, which only people with write access can see. Check it on the Releases page, then select Publish.
+	GitHub then makes the tag `v<version>` on the commit of the branch.
+
+Each version has its own branch and its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
+cannot tell a branch and a tag with the same name apart. If a run fails for a reason outside the code, delete the draft, if
+there is one, then delete the branch and push it again. If the code must change, make a new version.
+
+GitHub settings that this needs:
+
+- Environment `release`: a required reviewer, and only the branches `releases/v*`.
+- Ruleset for the branches `releases/v*`: no update and no force push, so the branch stays on the commit that was built.
+- Ruleset for the tags `v*`: no update, no force push and no delete, so a published version always has the same source.
 
 ## Two kinds of proof
 
@@ -42,13 +54,12 @@ In SignPath:
 3. Make a **CI user** for this project. Its API token shows one time only. Give it no role other than submitter.
 4. Make two signing policies, `test-signing` and `release-signing`, with the CI user as the submitter. For `release-signing`, set:
 	- The approval process, with the owner as the approver.
-	- Verify origin. For a run that a tag starts, GitHub reports the tag name as the branch, so try `v*` as the allowed branch
-		name. The SignPath documentation does not say this. Test it.
+	- Verify origin, with `releases/*` as the only allowed branch name.
 	- A pipeline policy with `github-build-policies`: `disallow_reruns: true`, and GitHub-hosted runners only.
 
 In GitHub:
 
-1. Make an environment `signing`, with only `v*` tags allowed and no reviewer. The approval in SignPath is the lock.
+1. Make an environment `signing`, with only the branches `releases/v*` allowed and no reviewer. The approval in SignPath is the lock.
 2. In that environment, add the secret `SIGNPATH_API_TOKEN` (the token of the CI user). A repository secret would be open to
 	each workflow of the repository.
 3. Add the repository variable `SIGNPATH_ORGANIZATION_ID`. It is not a secret.

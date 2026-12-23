@@ -104,7 +104,7 @@ jobs:
           foreach ($name in 'newer', 'rebuilt') {
             ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
             $folder = New-Item "artifacts/upgrade/$name" -ItemType Directory -Force
-            Move-Item artifacts/installer/*-99.0.0-*.msi $folder
+            Move-Item artifacts/installer/*-99.0.0.msi $folder
           }
 
       - name: Install, change, upgrade and uninstall
