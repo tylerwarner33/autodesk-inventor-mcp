@@ -1,10 +1,10 @@
 ---
 name: Release and Code Signing
-description: How a release is made, how to add the SignPath signing to it, what SignPath needs, and the application
+description: How a release is made, how to set up SignPath and add the signing to release.yml, and what a change must not break
 triggers:
   - Making or publishing a release, or pushing a version tag
   - Editing release.yml, CODE_SIGNING_POLICY.md, .signpath/ or the release notes script
-  - Applying to SignPath, or choosing or changing the code signing service
+  - Changing the code signing service
 globs:
   - ".github/workflows/release.yml"
   - ".signpath/**"
@@ -13,132 +13,95 @@ globs:
   - "Installer/Test-Signature.ps1"
 ---
 
-## State
+## Make a release
 
-The installer is built and tested on CI, and is **not signed**. The owner decides each step below. When a step is done, change
-this file, and move a changed decision to `Docs/Architecture.md`, "The installer".
+The installer is **not signed yet**, so each release is a pre-release for testing. Do not publish an unsigned installer as a
+normal release: a new program that starts `Inventor.exe`, opens a named pipe and runs code looks like malware to endpoint security.
 
-1. **Test on a PC with Inventor.** `.agents/rules/live-checks.md`, "The installer on a clean PC".
-2. **Publish the unsigned pre-release.** Push the tag `v<version>` of a commit on `master`. Approve the `publish` job, which
-	waits in the environment `release`. Then check and publish the draft.
-3. **Ask SignPath the three questions, then apply.** See below. If SignPath refuses, use the next service in the table.
-4. **Sign.** Add the signing request to `release.yml`, in the order of "The order in release.yml". Copy the artifact
-	configuration to SignPath, and test it first with the test-signing policy. Remove the unsigned warnings from
-	`New-ReleaseNotes.ps1`, `CODE_SIGNING_POLICY.md`, `Docs/Installer.md` and the README, and `--prerelease` from `release.yml`.
-5. **Do the clean PC checks again with the signed MSI**, then publish the first signed release.
-
-## Who signs
-
-An unsigned, new program that starts `Inventor.exe`, opens a named pipe and runs code looks like malware to endpoint security.
-**Do not publish an unsigned installer as a normal release.** The pre-release of step 2 is the one exception, because SignPath
-needs it before it accepts the project.
-
-| Service | Publisher shown | Cost | Against |
-| --- | --- | --- | --- |
-| **SignPath Foundation.** Apply first | SignPath Foundation | Free for open source | They must accept the project. Each release needs a manual approval |
-| **Azure Artifact Signing.** If SignPath refuses | The owner | Approximately 10 USD each month | Individuals only in the USA and Canada. No immediate SmartScreen trust |
-| OV certificate from a CA | The owner | Approximately 150 to 500 USD each year | The key needs a hardware token or a cloud HSM |
-
-- Read the prices and the terms again before you choose. They were read in December 2026.
-- **Do not use a certificate of an employer.** The signature names that company as the publisher, and the use is outside the
-	purpose of the certificate.
-- Add a timestamp, so a signature stays valid after the certificate expires.
-- SmartScreen trust grows with the downloads. Tell the first users which publisher to expect.
+1. Do the checks in `.agents/rules/live-checks.md`, "The installer on a clean PC".
+2. Push the tag `v<version>` of a commit on `master`. The tag must be the `<Version>` in `Directory.Build.props`.
+3. Approve the `publish` job, which waits in the environment `release`.
+4. The job makes a **draft**, which only people with write access can see. Check it on the Releases page, then select Publish.
 
 ## Two kinds of proof
-
-Use both. They answer different questions for different readers.
 
 | | SignPath signature, with origin verification | GitHub artifact attestation |
 | --- | --- | --- |
 | What it proves | A trusted publisher signed the file, after a check of the repository, branch, commit and run that built it | Which workflow, commit and run built the file |
 | Who checks it | Windows, SmartScreen and endpoint security, with no action of the user | A person or a script, with `gh attestation verify` |
 | Where the proof is | In the file (Authenticode) | Beside the file, in GitHub's attestation store |
+| State | Not set up | In `release.yml`. It needs no account and no secret |
 
-SignPath can also make SLSA attestations. Not used: its open source page does not name them as part of the free plan, and the
-MSI would go in a ZIP. See <https://docs.signpath.io/artifact-configuration/attestations>.
+## Set up SignPath
 
-## The order in release.yml
+In SignPath:
 
-1. Build on GitHub-hosted runners only, with no `actions/cache`. The origin verification of SignPath needs both.
-2. Upload the finished MSI alone with `actions/upload-artifact`, and send the artifact id to
-	`signpath/github-action-submit-signing-request`. SignPath signs our files in the MSI and then the MSI, in one request, as
-	`.signpath/artifact-configurations/default.xml` says.
-	- Give the parameter `version` as `<Version>+<commit>` (ex. `4.3.0+${{ github.sha }}`).
-	- A person approves the request in SignPath, and the action waits only 600 seconds. Set
-		`wait-for-completion-timeout-in-seconds` (ex. 7200), and a longer `timeout-minutes` for the job.
-3. Check the signed MSI and the files in it with `Installer/Test-Signature.ps1`. Then run `Installer/Test-Installer.ps1` with
-	it, because SignPath makes the MSI again.
-4. **Attest the signed MSI, not the unsigned one.** A signature changes the bytes, so an attestation of the unsigned file does
-	not match the file that users download.
-5. Make the draft release.
+1. Add the predefined trusted build system **GitHub.com** to the organization, and link it to the project.
+2. In the project, set the repository URL, and paste `.signpath/artifact-configurations/default.xml` as the default artifact
+	configuration. SignPath does not read the file in the repository, so change both.
+3. Make a **CI user** for this project. Its API token shows one time only. Give it no role other than submitter.
+4. Make two signing policies, `test-signing` and `release-signing`, with the CI user as the submitter. For `release-signing`, set:
+	- The approval process, with the owner as the approver.
+	- Verify origin. For a run that a tag starts, GitHub reports the tag name as the branch, so try `v*` as the allowed branch
+		name. The SignPath documentation does not say this. Test it.
+	- A pipeline policy with `github-build-policies`: `disallow_reruns: true`, and GitHub-hosted runners only.
 
-In SignPath, set: the artifact configuration (SignPath keeps its own copy, so change both), the repository URL, the allowed
-branches or tags of the release signing policy, the file metadata restrictions, GitHub-hosted runners only, and no reruns.
+In GitHub:
 
-Sources: <https://docs.signpath.io/trusted-build-systems/github>, <https://docs.signpath.io/origin-verification>,
-<https://docs.signpath.io/artifact-configuration> and <https://github.com/SignPath/demo-github-actions>.
+1. Make an environment `signing`, with only `v*` tags allowed and no reviewer. The approval in SignPath is the lock.
+2. In that environment, add the secret `SIGNPATH_API_TOKEN` (the token of the CI user). A repository secret would be open to
+	each workflow of the repository.
+3. Add the repository variable `SIGNPATH_ORGANIZATION_ID`. It is not a secret.
+4. The SignPath GitHub App is necessary only for policies that read the audit log. We use none.
 
-## What SignPath needs
+## Add the signing to release.yml
 
-From <https://signpath.org/terms>. The page says that it is a draft, so read it again before you apply.
+A new job `sign` goes between `build` and `test-installer`. The order is: build, sign, check the signatures, test the install,
+attest, draft. **Attest the signed MSI, not the unsigned one**: a signature changes the bytes.
 
-| Requirement | State |
-| --- | --- |
-| An OSI license for each component, with no commercial dual license | Done: MIT |
-| No proprietary component in what is signed | See question 1 |
-| Already released in the form to sign | Not done: step 2 |
-| The functions are described on the download page | Done: `Installer/New-ReleaseNotes.ps1` |
-| A code signing policy on the home page and on each release page, with the attribution line, the roles and a privacy statement | Done. The attribution line says "after SignPath accepts", because it is not true before |
-| The same product name and version metadata on each signed file | Done in the build, which stops on a difference. Not done: the restrictions in SignPath |
-| A build from source on CI, and a manual approval for each release | Done: the build. Not done: the approval in SignPath |
-| An uninstaller, and no change to the system with no warning | Done: the MSI |
-| MFA for each team member, on GitHub and on SignPath | Check both accounts before you apply |
-| A team member reviews each change of a person who is not a committer | The owner reviews each pull request, Dependabot included |
-| No feature that gets around a security measure of the system where it runs | See question 3 |
+- `build` must upload the MSI alone in its own artifact, with an `id` on the step, and give the artifact id as a job output.
+- `sign` needs `environment: signing`, and the permissions `actions: read` and `contents: read`.
+- Pin the action to the full commit of a v3 release, as the other actions.
 
-Unsigned third-party files can be in a signed MSI. SignPath can later require a signature on each file, or an SBOM.
+```yaml
+- uses: signpath/github-action-submit-signing-request@<commit> # v3.x
+  with:
+    api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+    organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+    project-slug: <slug of the project>
+    signing-policy-slug: release-signing
+    github-artifact-id: ${{ needs.build.outputs.msi-artifact-id }}
+    parameters: |
+      version: "<Version>+${{ github.sha }}"
+    output-artifact-directory: signed
+    wait-for-completion-timeout-in-seconds: 7200
+```
 
-**Ask them before you apply:**
+- A person approves each request in SignPath, and the action waits only 600 seconds by default. Give the job a longer
+	`timeout-minutes` than the wait.
+- `parameters` takes one `name: "value"` on each line, and the value must be a JSON string.
+- Run `Installer/Test-Signature.ps1` on the result, and upload the signed MSI for the next jobs. The install test must use it,
+	because SignPath makes the MSI again.
+- Then remove the unsigned warnings from `New-ReleaseNotes.ps1`, `CODE_SIGNING_POLICY.md`, `Docs/Installer.md` and the README, and
+	`--prerelease` and the title text from `release.yml`. Say on each release page that SignPath Foundation signs the files.
 
-1. The build downloads the package `TylerWarner.Inventor.Api.Interop`, which holds Autodesk files but is not shipped. The tool
-	needs Inventor, which is proprietary, to run. Is that accepted?
-2. How does a release that starts from a tag `v<version>` meet the branch rule of a signing policy?
-3. The server can answer the iLogic Security Alert ("Run the rule") and the iLogic Security Advisor ("OK", which trusts the rule
-	from then on), but only when the user sets `iLogicSecurityAlert` or `iLogicSecurityAdvisor` in `DialogSettings.json`. The
-	default of each is `Ask`. Also, `inventor_dialog_click` clicks a button of an Inventor dialog, and `inventor_eval_csharp`
-	runs code in Inventor, both by request of the user's AI client. Is that accepted, or must the installed server remove the two
-	settings? Describe these functions in the application. Do not wait for SignPath to find them.
+## What a change must not break
 
-## The SignPath application
+The terms of SignPath Foundation (<https://signpath.org/terms>) make these conditions. A break can end the signing.
 
-Apply at <https://signpath.org/apply> after the first unsigned release exists. The form asks for the reputation of the project,
-and SignPath can refuse with no appeal. **Compare these fields with the form first.** They were not checked against it.
+- **No proprietary file in the installer**, and an OSI license for each component. The build stops on an Autodesk file.
+- **Only our own files are signed**, with the same product name and version in each one. `Build-Installer.ps1` checks it, and
+	`InstallerPackageTests` compares the names with `.signpath`.
+- **GitHub-hosted runners only, and no `actions/cache`** in `release.yml`.
+- **A manual approval for each release.**
+- **The README has the "Code signing policy" and "Privacy" sections.** Each new connection to another system goes in the
+	privacy section. Do not replace the text with the fixed sentence of the terms, which says that nothing leaves the PC
+	unless the user asks: the model viewer gets a script from Autodesk, and the AI client can send results to its provider.
+- **An uninstaller, and a warning before a change of the system.**
+- **No feature that gets around a security measure of Windows or Inventor.**
+- Multi-factor authentication for each person with a role.
 
-| Field | Value |
-| --- | --- |
-| Project Name | `TylerWarner Inventor MCP Server`. Do not start it with "Autodesk", a trademark of Autodesk |
-| Repository URL, Homepage URL | `https://github.com/tylerwarner33/autodesk-inventor-mcp` |
-| Download URL | The `/releases` page of the repository |
-| Privacy Policy URL | The privacy section of the README (`#privacy`) |
-| Wikipedia URL | Empty |
-| Tagline | An MCP server that lets AI assistants read and change a live Autodesk Inventor session. |
-| Category | AI Tools |
-| Description | See below |
-| Reputation | Only facts: `CHANGELOG.md`, the CI on each pull request, the downloads, and links to public posts about the tool. Write a post first if there is none |
-| Maintainer Type | Individual maintainer(s) |
-| Build System | GitHub Actions |
-| Name, Email | The owner and a personal address |
-| Company Name | **Empty.** The project is personal and has no company sponsor |
-| Primary Discovery Channel | AI / LLM tools |
+## Sources
 
-Description:
-
-> TylerWarner Inventor MCP Server connects AI assistants, such as Claude, to Autodesk Inventor on the user's own PC
-> through the Model Context Protocol. An Inventor add-in runs the requests on Inventor's main thread, and the server
-> gives tools to read and change models, drawings, parameters and iLogic rules, and to look up the Inventor API. It runs
-> only on the local machine and needs no cloud service.
-
-**Keep our own privacy text in the README.** The SignPath terms offer a fixed sentence, which says that nothing goes to another
-system unless the user asks for it. That is not the full truth here: the model viewer gets its script from Autodesk after a click
-on Load, and the AI client can send tool results to its provider.
+<https://docs.signpath.io/trusted-build-systems/github>, <https://docs.signpath.io/projects>, <https://docs.signpath.io/users>,
+<https://docs.signpath.io/artifact-configuration> and <https://github.com/SignPath/github-action-submit-signing-request>.
