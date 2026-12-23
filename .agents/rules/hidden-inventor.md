@@ -52,6 +52,8 @@ What was tried:
 - **The close button and `WM_CLOSE` only hide the window.** The process stays, so only `Application.Quit()` closes it. A
 	timer in the snippet of `HiddenInventorCleanup` quits when the window hides. Without it, a process with no window
 	stayed that no server could close.
+- **A dialog that is open when the server ends blocks the check for unsaved changes.** The cleanup then shows the window
+	(`ShowAndLeaveSnippet`). Without it, the process stayed with no window after the user closed the dialog.
 - A server that ends just after a start waits for the quit, because Inventor still finishes its start (8 s on 2027).
 
 ## How a run with no person differs
