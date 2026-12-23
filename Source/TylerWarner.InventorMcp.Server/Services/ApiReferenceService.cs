@@ -82,10 +82,10 @@ internal sealed partial class ApiReferenceService
 	/// </returns>
 	public IReadOnlyList<ApiMember> Search(string query, string? kind, int maxResults, int? releaseYear)
 	{
-		List<ApiMember> members = EnsureIndex(ResolveReleaseYear(releaseYear));
-
-		if (string.IsNullOrWhiteSpace(query))
+		if (string.IsNullOrWhiteSpace(query) || ResolveReleaseYear(releaseYear) is not int year)
 			return [];
+
+		List<ApiMember> members = EnsureIndex(year);
 
 		string needle = query.Trim();
 
@@ -133,7 +133,10 @@ internal sealed partial class ApiReferenceService
 		int maxResults,
 		int? releaseYear)
 	{
-		List<ApiMember> members = EnsureIndex(ResolveReleaseYear(releaseYear));
+		if (ResolveReleaseYear(releaseYear) is not int year)
+			return ([], [], 0);
+
+		List<ApiMember> members = EnsureIndex(year);
 		string declaringType = typeName.StartsWith("Inventor.", StringComparison.Ordinal) ? typeName : "Inventor." + typeName;
 
 		List<ApiMember> nearMembers = [.. members
@@ -216,25 +219,24 @@ internal sealed partial class ApiReferenceService
 	/// 	Release the caller asked for, or null when no session has been reached.
 	/// </param>
 	/// <returns>
-	/// 	The release whose documentation will be read.
+	/// 	The release whose documentation will be read, or null when that release has none.
+	/// 	Another release never answers for it, because its members can be different.
 	/// </returns>
-	private int ResolveReleaseYear(int? releaseYear)
+	internal int? ResolveReleaseYear(int? releaseYear)
 	{
-		if (releaseYear is int requested && _findDocumentation(requested) is not null)
-			return requested;
+		if (releaseYear is int requested)
+			return _findDocumentation(requested) is null ? null : requested;
 
-		IReadOnlyList<int> available = AvailableReleases(_findDocumentation);
-
-		if (available.Count is 0)
-			return releaseYear ?? 0;
-
-		if (releaseYear is int missing)
-		{
-			LogReferenceFallback(missing, available[0]);
-		}
-
-		return available[0];
+		return InstalledReleases() is [int newest, ..] ? newest : null;
 	}
+
+	/// <summary>
+	/// 	Lists the releases that a lookup can answer for, newest first.
+	/// </summary>
+	/// <returns>
+	/// 	The release years, or an empty list.
+	/// </returns>
+	internal IReadOnlyList<int> InstalledReleases() => AvailableReleases(_findDocumentation);
 
 	private List<ApiMember> EnsureIndex(int releaseYear)
 	{

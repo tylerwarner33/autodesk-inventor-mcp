@@ -117,27 +117,21 @@ internal sealed partial class HiddenInventorJobs(ILogger<HiddenInventorJobs> log
 	}
 
 	/// <summary>
-	/// 	Turns the kill flag off in each job, so no Inventor ends when the server exits.
+	/// 	Turns the kill flag off for the given processes, so they stay when the server exits.
 	/// </summary>
 	/// <remarks>
 	/// 	The normal end of the server calls it after the cleanup.
-	/// 	An Inventor that the cleanup left open (ex. with unsaved changes) must stay open.
+	/// 	A process that ended, or that no job of this server holds, is skipped.
 	/// </remarks>
-	public void KeepAll()
+	/// <param name="processIds">
+	/// 	The ids of the Inventor processes that must stay.
+	/// </param>
+	public void Keep(IEnumerable<int> processIds)
 	{
-		lock (_gate)
+		foreach (int processId in processIds)
 		{
-			foreach (SafeJobHandle job in _jobs)
-			{
-				try
-				{
-					SetKillFlag(job, kill: false);
-				}
-				catch (Win32Exception exception)
-				{
-					LogChangeFailed(0, exception);
-				}
-			}
+			if (IsRunning(processId))
+				_ = SetEndWithServer(processId, endWithServer: false);
 		}
 	}
 
@@ -165,6 +159,21 @@ internal sealed partial class HiddenInventorJobs(ILogger<HiddenInventorJobs> log
 
 		if (SetInformationJobObject(job, JobObjectExtendedLimitInformation, ref information, (uint)Marshal.SizeOf<ExtendedLimitInformation>()) is false)
 			throw new Win32Exception(Marshal.GetLastPInvokeError());
+	}
+
+	private static bool IsRunning(int processId)
+	{
+		try
+		{
+			using Process process = Process.GetProcessById(processId);
+
+			return true;
+		}
+		catch (ArgumentException)
+		{
+			// No process has the id, so there is nothing to keep.
+			return false;
+		}
 	}
 
 	private static int SafeProcessId(Process process)

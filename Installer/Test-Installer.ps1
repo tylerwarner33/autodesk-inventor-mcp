@@ -10,6 +10,8 @@
 	The MSI to install.
 .PARAMETER UpgradeMsi
 	The same content with a higher version.
+.PARAMETER RebuiltMsi
+	A second build of UpgradeMsi with the same version.
 .PARAMETER LogFolder
 	The folder for the MSI logs.
 #>
@@ -20,6 +22,9 @@ param(
 
 	[Parameter(Mandatory)]
 	[string] $UpgradeMsi,
+
+	[Parameter(Mandatory)]
+	[string] $RebuiltMsi,
 
 	[Parameter(Mandatory)]
 	[string] $LogFolder
@@ -44,6 +49,7 @@ foreach ($path in $serverFolder, $bundle, $claude, $dataFolder, $developmentFold
 
 $Msi = (Resolve-Path $Msi).Path
 $UpgradeMsi = (Resolve-Path $UpgradeMsi).Path
+$RebuiltMsi = (Resolve-Path $RebuiltMsi).Path
 $LogFolder = (New-Item $LogFolder -ItemType Directory -Force).FullName
 $work = (New-Item (Join-Path ([IO.Path]::GetTempPath()) "inventor-mcp-$([Guid]::NewGuid())") -ItemType Directory).FullName
 
@@ -177,8 +183,11 @@ Assert ((Get-RegisteredCommand) -eq $server) 'the upgrade keeps the Claude Deskt
 $null = Invoke-Msi 'downgrade' '/i', "`"$Msi`"" 1603
 Assert ((Get-InstalledVersion) -eq $after) 'an older version does not replace a newer one'
 
+$null = Invoke-Msi 'rebuilt' '/i', "`"$RebuiltMsi`""
+Assert (@(Get-InstalledVersion).Count -eq 1) 'a second build of the same version replaces the first one'
+
 Write-Host 'Uninstall'
-$null = Invoke-Msi 'uninstall' '/x', "`"$UpgradeMsi`""
+$null = Invoke-Msi 'uninstall' '/x', "`"$RebuiltMsi`""
 Assert (-not (Test-Path $serverFolder)) 'the server folder is gone'
 Assert (-not (Test-Path $bundle)) 'the bundle folder is gone'
 Assert (-not (Get-InstalledVersion)) 'Windows lists no installed version'

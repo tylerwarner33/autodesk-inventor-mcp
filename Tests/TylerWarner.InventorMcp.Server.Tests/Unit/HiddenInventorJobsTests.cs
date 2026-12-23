@@ -105,7 +105,7 @@ public sealed class HiddenInventorJobsTests
 	}
 
 	[Fact]
-	public async Task KeepAllLetsEachProcessStay()
+	public async Task KeepLetsOnlyTheGivenProcessStay()
 	{
 		using Process first = StartWaitingProcess();
 		using Process second = StartWaitingProcess();
@@ -116,16 +116,52 @@ public sealed class HiddenInventorJobsTests
 			Assert.True(jobs.Add(first));
 			Assert.True(jobs.Add(second));
 
-			jobs.KeepAll();
+			jobs.Keep([first.Id, int.MaxValue]);
 			jobs.Dispose();
 
+			Assert.True(await ExitsWithinAsync(second, _exitWait));
 			Assert.False(await ExitsWithinAsync(first, _stayWait));
-			Assert.False(await ExitsWithinAsync(second, _stayWait));
 		}
 		finally
 		{
 			EndIfRunning(first);
 			EndIfRunning(second);
+		}
+	}
+
+	/// <summary>
+	/// 	A normal end of the server, with an Inventor that has no pipe yet.
+	/// 	The shield stands for an Inventor whose add-in answered before.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task NormalEndKeepsOnlyAnInventorThatTheAddInAnsweredFor(bool answered)
+	{
+		using Process process = StartWaitingProcess();
+
+		try
+		{
+			ReleaseSelection selection = new($"InventorMcp.Test.{Guid.NewGuid():N}", string.Empty);
+			StartedInventors started = new();
+			started.Add(process.Id);
+
+			if (answered)
+				started.MarkShielded(process.Id);
+
+			HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+			Assert.True(jobs.Add(process));
+
+			await using TestBridge bridge = new();
+			HiddenInventorCleanup cleanup = new(bridge.Client, selection, started, jobs, NullLogger<HiddenInventorCleanup>.Instance);
+			await cleanup.StopAsync(TestContext.Current.CancellationToken);
+			jobs.Dispose();
+
+			Assert.Equal(answered is false, await ExitsWithinAsync(process, answered ? _stayWait : _exitWait));
+		}
+		finally
+		{
+			EndIfRunning(process);
 		}
 	}
 

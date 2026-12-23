@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Text.Json;
 
 using TylerWarner.InventorMcp.Server.Services;
@@ -18,12 +20,19 @@ internal static class SetupCommand
 	private const string ClaudeDesktop = "claude-desktop";
 	private const string AllClients = "all";
 	private const string ForceOption = "--force";
+	private const string ShowResultOption = "--show-result";
+
+	/// <summary>
+	/// 	The time limit for a server that Claude Code started for its connection check.
+	/// </summary>
+	private static readonly TimeSpan _otherServerLimit = TimeSpan.FromSeconds(10);
 
 	private const string Usage = $"""
-		Usage: TylerWarner.InventorMcp.Server {RegisterVerb}|{UnregisterVerb} [{ClaudeCode}|{ClaudeDesktop}|{AllClients}] [{ForceOption}]
+		Usage: TylerWarner.InventorMcp.Server {RegisterVerb}|{UnregisterVerb} [{ClaudeCode}|{ClaudeDesktop}|{AllClients}] [{ForceOption}] [{ShowResultOption}]
 
 		Adds or removes the entry "{ServerIdentity.Name}" of this server in Claude Code and Claude Desktop.
 		An entry with the same name that starts another command stays, unless you give {ForceOption}.
+		{ShowResultOption} shows the result in a window, and can try again after a failure. The installer uses it.
 		""";
 
 	/// <summary>
@@ -54,6 +63,7 @@ internal static class SetupCommand
 		bool register = args[0] == RegisterVerb;
 		string client = AllClients;
 		bool force = false;
+		bool show = false;
 
 		foreach (string argument in args[1..])
 		{
@@ -61,6 +71,9 @@ internal static class SetupCommand
 			{
 				case ForceOption:
 					force = true;
+					break;
+				case ShowResultOption:
+					show = true;
 					break;
 				case ClaudeCode or ClaudeDesktop or AllClients:
 					client = argument;
@@ -76,6 +89,45 @@ internal static class SetupCommand
 		string executablePath = Environment.ProcessPath
 			?? throw new InvalidOperationException("Windows gives no path for this process.");
 
+		bool succeeded = RunWithResult(result => Change(register, client, force, executablePath, result), show ? ResultWindow.Show : null, output);
+
+		// The uninstall deletes the server file next, and 'claude mcp get' can have started the server.
+		if (register is false)
+			WaitForOtherServers(executablePath);
+
+		return succeeded ? 0 : 1;
+	}
+
+	/// <summary>
+	/// 	Runs a change, shows its result, and runs it again while the user asks for it.
+	/// </summary>
+	/// <param name="change">
+	/// 	Writes what it did, and returns false when a client failed.
+	/// </param>
+	/// <param name="showResult">
+	/// 	Shows the text, with true for a success, and returns true to try again. Null shows nothing.
+	/// </param>
+	/// <param name="output">
+	/// 	Gets the text of each run.
+	/// </param>
+	/// <returns>
+	/// 	The result of the last run.
+	/// </returns>
+	internal static bool RunWithResult(Func<TextWriter, bool> change, Func<string, bool, bool>? showResult, TextWriter output)
+	{
+		while (true)
+		{
+			using StringWriter result = new();
+			bool succeeded = change(result);
+			output.Write(result.ToString());
+
+			if (showResult?.Invoke(result.ToString(), succeeded) is not true)
+				return succeeded;
+		}
+	}
+
+	private static bool Change(bool register, string client, bool force, string executablePath, TextWriter output)
+	{
 		bool succeeded = true;
 
 		if (client is ClaudeCode or AllClients)
@@ -90,7 +142,37 @@ internal static class SetupCommand
 			succeeded &= Apply("Claude Desktop", desktop is null ? null : () => register ? desktop.Register(executablePath, force) : desktop.Unregister(executablePath, force), output);
 		}
 
-		return succeeded ? 0 : 1;
+		return succeeded;
+	}
+
+	/// <summary>
+	/// 	Waits until no other process runs from the server file, or until the time limit.
+	/// </summary>
+	private static void WaitForOtherServers(string executablePath)
+	{
+		Stopwatch stopwatch = Stopwatch.StartNew();
+
+		foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executablePath)))
+		{
+			using (process)
+			{
+				try
+				{
+					TimeSpan left = _otherServerLimit - stopwatch.Elapsed;
+
+					if (process.Id != Environment.ProcessId
+						&& left > TimeSpan.Zero
+						&& string.Equals(process.MainModule?.FileName, executablePath, StringComparison.OrdinalIgnoreCase))
+					{
+						_ = process.WaitForExit(left);
+					}
+				}
+				catch (Exception exception) when (exception is Win32Exception or InvalidOperationException)
+				{
+					// The process ended, or this account cannot read its path.
+				}
+			}
+		}
 	}
 
 	private static bool Apply(string clientName, Func<RegistrationOutcome>? change, TextWriter output)

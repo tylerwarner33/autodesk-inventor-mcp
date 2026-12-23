@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 
 using TylerWarner.InventorMcp.Server.Services;
 
@@ -18,6 +19,11 @@ namespace TylerWarner.InventorMcp.Server.Setup;
 internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode, string Output)> runClaude)
 {
 	private const string UserScope = "user";
+
+	/// <summary>
+	/// 	The start of the answer of <c>claude mcp get</c> when the entry does not exist.
+	/// </summary>
+	private const string NoEntryText = "No MCP server";
 
 	private static readonly TimeSpan _limit = TimeSpan.FromSeconds(60);
 
@@ -53,7 +59,8 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	{
 		RegistrationOutcome outcome = RegistrationOutcome.Added;
 
-		if (Existing() is string existing)
+		// An unknown failure of the read is not the end here: the add below then reports its own failure.
+		if (Existing(out _) is string existing)
 		{
 			if (Names(existing, executablePath))
 				return RegistrationOutcome.AlreadyRegistered;
@@ -87,8 +94,12 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// </exception>
 	public RegistrationOutcome Unregister(string executablePath, bool force)
 	{
-		if (Existing() is not string existing)
-			return RegistrationOutcome.NotRegistered;
+		if (Existing(out string? failure) is not string existing)
+		{
+			return failure is null
+				? RegistrationOutcome.NotRegistered
+				: throw new InvalidOperationException($"The entry could not be read, so it can still exist. Remove it with 'claude mcp remove --scope {UserScope} {ServerIdentity.Name}'. {failure}");
+		}
 
 		if (Names(existing, executablePath) is false && force is false)
 			return RegistrationOutcome.KeptOther;
@@ -99,11 +110,18 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	}
 
 	/// <summary>
-	/// 	The text that <c>claude mcp get</c> gives for the entry, or null when there is none.
+	/// 	The text that <c>claude mcp get</c> gives for the entry, or null when there is none or the command failed.
 	/// </summary>
-	private string? Existing()
+	/// <param name="failure">
+	/// 	What went wrong, or null when the command answered.
+	/// </param>
+	private string? Existing(out string? failure)
 	{
 		(int exitCode, string output) = runClaude(["mcp", "get", ServerIdentity.Name]);
+
+		failure = exitCode == 0 || output.Contains(NoEntryText, StringComparison.OrdinalIgnoreCase)
+			? null
+			: $"'claude mcp get' ended with code {exitCode}: {output.Trim()}";
 
 		return exitCode == 0 ? output : null;
 	}
@@ -164,6 +182,9 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 			RedirectStandardInput = true,
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
+			// Claude Code writes UTF-8. The default is the code page of the console, which breaks a user name with an accent.
+			StandardOutputEncoding = Encoding.UTF8,
+			StandardErrorEncoding = Encoding.UTF8,
 			WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
 		};
 

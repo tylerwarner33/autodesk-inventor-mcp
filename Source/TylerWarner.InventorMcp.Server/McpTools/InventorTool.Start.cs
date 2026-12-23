@@ -760,10 +760,11 @@ internal static partial class InventorTool
 		error = "addin-not-deployed",
 		message = "The MCP bridge add-in is not deployed for the release, so Inventor would start without the bridge. " +
 			"Nothing was started. Tell the user, and stop. The user decides if the add-in is deployed: do not build or deploy it unless the user asks. " +
-			"The commands below do it, with Inventor closed.",
+			"The user can run the installer (MSI) again and select the release, or build it from the source with the commands below. Both need Inventor closed.",
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,
+			installer = $"Run the MSI of the installed version again, choose Change, and select 'Add-in for Inventor {release.Year}'.",
 			developmentDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
 			bundleDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"
 		})

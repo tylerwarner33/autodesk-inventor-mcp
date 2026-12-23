@@ -13,7 +13,8 @@ It needs no .NET SDK, no Node.js, no copy of this repository and no administrato
 	[releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases), and run it.
 3. Select the add-in for each Inventor release that you use. All are selected at the start.
 4. On the last page, keep **Add the server to Claude Code and Claude Desktop** selected, or add the entry by hand (see
-	`Docs/Connecting-Clients.md`, "The installed server").
+	`Docs/Connecting-Clients.md`, "The installed server"). A window shows the result for each client. If Claude Desktop runs, quit
+	it from the tray, and select **Retry**.
 5. Start Inventor and a new session of the client.
 
 | What | Where |
@@ -54,6 +55,7 @@ msiexec /i TylerWarner.InventorMcp-<version>-x64.msi /qn /l*v install.log REGIST
 & "$env:LOCALAPPDATA\Programs\TylerWarner\InventorMcp\Server\TylerWarner.InventorMcp.Server.exe" register all
 ```
 
+- `--show-result` shows the result in a window, as the last page of the installer does.
 - `register` and `unregister` take `claude-code`, `claude-desktop` or `all`.
 - An entry with the same name that starts another command (ex. the development setup) stays. `--force` replaces it.
 - Claude Desktop must be closed, because it can write over its configuration file. The old file stays as

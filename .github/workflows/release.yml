@@ -73,10 +73,63 @@ jobs:
             artifacts/installer/staging/Server/THIRD-PARTY-NOTICES.txt
           if-no-files-found: error
 
+      - name: Build a newer version for the upgrade test
+        shell: pwsh
+        run: |
+          # Two builds: the second one has the same version, for the test of a rebuilt MSI.
+          foreach ($name in 'newer', 'rebuilt') {
+            ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
+            $folder = New-Item "artifacts/upgrade/$name" -ItemType Directory -Force
+            Move-Item artifacts/installer/*-99.0.0-*.msi $folder
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-test
+          path: artifacts/upgrade
+          retention-days: 7
+          if-no-files-found: error
+
+  # A separate job, because the unit tests make the data folder of the server, and the install test needs a clean PC.
+  # It installs the same MSI that the next job publishes.
+  test-installer:
+    name: Install, change, upgrade and uninstall
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: upgrade-test
+          path: artifacts/upgrade
+
+      - name: Test the installer
+        shell: pwsh
+        run: |
+          ./Installer/Test-Installer.ps1 -Msi artifacts/release/*.msi -UpgradeMsi artifacts/upgrade/newer/*.msi `
+            -RebuiltMsi artifacts/upgrade/rebuilt/*.msi -LogFolder artifacts/logs
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-logs
+          path: artifacts/logs
+          if-no-files-found: ignore
+
   # A separate job, so the build steps and the packages that they run never hold a token that can write.
   publish:
     name: Attest and draft the pre-release
-    needs: build
+    needs: [build, test-installer]
     runs-on: windows-latest
     timeout-minutes: 10
     # Add a required reviewer to this environment in the repository settings.

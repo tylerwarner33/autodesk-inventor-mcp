@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -76,6 +77,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	[InlineData("[]")]
 	[InlineData("""{ "mcpServers": [] }""")]
 	[InlineData("""{ /* a comment */ "mcpServers": {} }""")]
+	[InlineData("""{ "mcpServers": {}, "mcpServers": {} }""")]
 	public void InvalidDesktopFileIsRefused(string json) =>
 		Assert.ThrowsAny<JsonException>(() => ClaudeDesktopConfig.Register(json, ServerPath, force: true));
 
@@ -154,6 +156,47 @@ public sealed class ClientRegistrationTests : IDisposable
 	}
 
 	[Fact]
+	public void RemovalWithNoAnswerIsNotReportedAsNoEntry()
+	{
+		ClaudeCodeClient client = new(static _ => (-1, "No answer in 60 s."));
+
+		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => client.Unregister(ServerPath, force: false));
+		Assert.Contains("No answer in 60 s.", exception.Message, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void RemovalOfAnEntryThatDoesNotExistChangesNothing()
+	{
+		FakeClaude claude = new(existing: null);
+
+		Assert.Equal(RegistrationOutcome.NotRegistered, new ClaudeCodeClient(claude.Run).Unregister(ServerPath, force: false));
+		Assert.Empty(claude.Changes);
+	}
+
+	/// <summary>
+	/// 	The test sets the code page, because <c>dotnet test</c> gives its console UTF-8, which hides the defect.
+	/// </summary>
+	[Fact]
+	public void OutputOfClaudeIsReadAsUtf8()
+	{
+		const string AccentPath = @"C:\Users\José\server.exe";
+		File.WriteAllText(Path.Combine(_folder, "output.txt"), AccentPath);
+		string script = Path.Combine(_folder, "claude.cmd");
+		File.WriteAllText(script, "@type \"%~dp0output.txt\"\r\n");
+		uint codePage = GetConsoleOutputCP();
+		_ = SetConsoleOutputCP(437);
+
+		try
+		{
+			Assert.Equal(AccentPath, ClaudeCodeClient.Run(script, ["mcp"]).Output);
+		}
+		finally
+		{
+			_ = SetConsoleOutputCP(codePage);
+		}
+	}
+
+	[Fact]
 	public void ScriptGetsEachArgumentWhenThePathsHaveSpaces()
 	{
 		string folder = Directory.CreateDirectory(Path.Combine(_folder, "npm folder")).FullName;
@@ -176,6 +219,33 @@ public sealed class ClientRegistrationTests : IDisposable
 	}
 
 	[Fact]
+	public void AFailureIsShownAndTheUserCanTryAgain()
+	{
+		List<(string Text, bool Succeeded)> shown = [];
+		int runs = 0;
+		using StringWriter output = new();
+
+		bool succeeded = SetupCommand.RunWithResult(
+			result =>
+			{
+				runs++;
+				result.Write(runs == 1 ? "Claude Desktop runs." : "added.");
+
+				return runs > 1;
+			},
+			(text, isSuccess) =>
+			{
+				shown.Add((text, isSuccess));
+
+				return isSuccess is false;
+			},
+			output);
+
+		Assert.True(succeeded);
+		Assert.Equal([("Claude Desktop runs.", false), ("added.", true)], shown);
+	}
+
+	[Fact]
 	public void OnlyTheSetupVerbsAreSetupCommands()
 	{
 		Assert.True(SetupCommand.Matches(["register"]));
@@ -183,6 +253,12 @@ public sealed class ClientRegistrationTests : IDisposable
 		Assert.False(SetupCommand.Matches([]));
 		Assert.False(SetupCommand.Matches(["--register"]));
 	}
+
+	[DllImport("kernel32.dll")]
+	private static extern uint GetConsoleOutputCP();
+
+	[DllImport("kernel32.dll")]
+	private static extern bool SetConsoleOutputCP(uint codePage);
 
 	private static string? CommandOf(string? json, string name) =>
 		(string?)JsonNode.Parse(json!)!["mcpServers"]![name]?["command"];

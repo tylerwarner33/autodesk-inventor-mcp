@@ -161,7 +161,11 @@ On each VM, first record the runtimes that the Inventor installer brought, and c
 	stays.
 - [ ] Hidden start, unsaved change, then close stdin: Inventor shows its window and stays with the change.
 - [ ] The pages of the installer: the feature tree, and the checkbox on the last page.
-- [ ] Registration in Claude Code, and in Claude Desktop while it runs. A user name with a space.
+- [ ] Registration in Claude Code, and in Claude Desktop while it runs: the window names the problem, and Retry works. A user
+	name with a space, and one with an accent (ex. `José`), also for the uninstall.
+- [ ] Registration in a new Store install of Claude Desktop, before and after its first start. Record the folder of its
+	`claude_desktop_config.json`: the package can also use `%LOCALAPPDATA%\Claude-Data` or its own `LocalCache`.
+- [ ] Hidden start, then close stdin while Inventor still loads: no `Inventor.exe` stays.
 
 Also test one PC with endpoint security software, with the approval of its IT department, before a public release.
 

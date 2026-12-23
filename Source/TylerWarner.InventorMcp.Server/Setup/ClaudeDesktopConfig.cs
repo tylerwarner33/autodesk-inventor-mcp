@@ -54,6 +54,8 @@ internal static class ClaudeDesktopConfig
 	private const string ServersKey = "mcpServers";
 	private const string CommandKey = "command";
 
+	private static readonly JsonDocumentOptions _readOptions = new() { AllowDuplicateProperties = false };
+
 	// Keeps the characters of the other entries (ex. an apostrophe in a path) as they were.
 	private static readonly JsonSerializerOptions _writeOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -139,8 +141,8 @@ internal static class ClaudeDesktopConfig
 		if (string.IsNullOrWhiteSpace(json))
 			return [];
 
-		// Strict: a comment or a trailing comma throws, because the new text would lose it.
-		return JsonNode.Parse(json) as JsonObject ?? throw new JsonException("The file is not a JSON object.");
+		// Strict: a comment, a trailing comma or a second property with the same name throws, because the new text would lose it.
+		return JsonNode.Parse(json, documentOptions: _readOptions) as JsonObject ?? throw new JsonException("The file is not a JSON object.");
 	}
 
 	private static JsonObject? Servers(JsonObject root, bool create)

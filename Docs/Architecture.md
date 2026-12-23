@@ -475,8 +475,10 @@ no user can see.
 
 - `inventor_window` turns the flag off before the window shows, and on after it hides, because a person can work in an
 	Inventor with a window.
-- At a normal end, the flags go off after the cleanup. The cleanup can leave an Inventor open with unsaved changes, or
-	reach its time limit, and the job must not end that Inventor.
+- At a normal end, the flag goes off after the cleanup for each Inventor whose add-in answered. The cleanup can leave it
+	open with unsaved changes, or reach its time limit, and the job must not end that Inventor.
+- An Inventor that still loads at a normal end keeps its flag, so its job ends it. No tool call reached it, so it holds no work
+	of the session, and no later server could find it.
 - The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
 	it, so it must not end with this server.
 - A failed assignment is a warning in the log. The start continues.
@@ -494,6 +496,11 @@ One MSI for each user, with the server as one self-contained file and the add-in
 - **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee.
 - **`register` is a command of the server**, not a second program, which would add a second .NET runtime of 70 MB. Claude Code
 	owns its configuration, so the command calls `claude mcp`. Claude Desktop has no such command, so its file is edited.
+- **The last page shows the result of `register` in a window**, because Windows Installer discards the output of a page. Claude
+	Desktop often runs during a first install, and the entry then fails until the user quits it and selects Retry.
+- **`claude mcp get` starts the server** for its connection check, so `unregister` waits for that process before the uninstall
+	deletes the file.
+- **The same version is an upgrade**, because each build of the MSI has a new product code.
 - **The installer never closes a program.** It stops when Inventor or the server runs, and Restart Manager is off, because it
 	can end Inventor in an install with no pages.
 - **The checks have an exact place in the sequence.** The process check is before `InstallValidate`: its default place is after
@@ -503,7 +510,8 @@ One MSI for each user, with the server as one self-contained file and the add-in
 	approval. `.signpath/artifact-configurations/default.xml` says what to sign. Rejected: one request for the files and a
 	second one for the MSI, which needs 2 approvals and gives the same result.
 - **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
-- **The release has 2 jobs.** The build runs code of many packages, so it holds no token that can write.
+- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write. The install test needs a
+	runner with no data folder, and tests the MSI that the last job publishes.
 
 ### The server waits for Inventor, not the model
 
@@ -553,7 +561,8 @@ the files of the installed Inventor. `InventorInteropPackageVersion` in `Directo
 - **The server reads the documentation that Inventor installed.** Inventor puts `Autodesk.Inventor.Interop.xml` in
 	`Bin\Public Assemblies` and `Bin` of each release, and the registry gives the install folder. The server ships no
 	copy, so no package or installer of the server holds an Autodesk file. `inventor_api_lookup` covers only the
-	installed releases, and gives nothing on a PC with no Inventor. The installed file is the documentation of the
+	installed releases. For another release, or on a PC with no Inventor, it gives the error `documentation-not-found`: an
+	empty list means that the member does not exist, and an answer from another release can name a wrong member. The installed file is the documentation of the
 	installed update, so a snippet and the lookup agree.
 - **The tests get the documentation through `PackageDownload`**, one package for each release, copied to
 	`InventorApi\<year>.xml` beside the tests, because CI has no Inventor. `InventorApiDocumentationVersions` in

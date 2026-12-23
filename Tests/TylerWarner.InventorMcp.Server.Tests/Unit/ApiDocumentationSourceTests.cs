@@ -1,4 +1,10 @@
+using System.Text.Json;
+
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
@@ -70,6 +76,34 @@ public sealed class ApiDocumentationSourceTests : IDisposable
 		IReadOnlyList<int> available = ApiReferenceService.AvailableReleases(PackageApiDocumentation.Find);
 
 		Assert.Equal([2027, 2026, 2025], available);
+	}
+
+	[Theory]
+	[InlineData(2025)]
+	[InlineData(2019)]
+	public async Task AReleaseThatIsNotInstalledGivesAnErrorAndNoOtherRelease(int release)
+	{
+		await using TestBridge bridge = new();
+		ApiReferenceService service = new(NullLogger<ApiReferenceService>.Instance, static year => year is 2027 ? PackageApiDocumentation.Find(year) : null);
+
+		JsonElement result = JsonSerializer.SerializeToElement(InventorTool.ApiLookup(service, bridge.Client, "ExtrudeFeatures", inventorRelease: release));
+
+		Assert.Equal("documentation-not-found", result.GetProperty("error").GetString());
+		Assert.Equal(2027, result.GetProperty("installedReleases").EnumerateArray().Single().GetInt32());
+		Assert.Empty(service.FindNear("ExtrudeFeatures", "Item2", 5, release).NearMembers);
+		Assert.NotEmpty(Assert.IsAssignableFrom<IReadOnlyList<ApiMember>>(InventorTool.ApiLookup(service, bridge.Client, "ExtrudeFeatures", inventorRelease: 2027)));
+	}
+
+	[Fact]
+	public async Task ALookupWithNoInventorGivesAnError()
+	{
+		await using TestBridge bridge = new();
+		ApiReferenceService service = new(NullLogger<ApiReferenceService>.Instance, static _ => null);
+
+		JsonElement result = JsonSerializer.SerializeToElement(InventorTool.ApiLookup(service, bridge.Client, "ExtrudeFeatures"));
+
+		Assert.Equal("documentation-not-found", result.GetProperty("error").GetString());
+		Assert.Empty(result.GetProperty("installedReleases").EnumerateArray());
 	}
 
 	private static string WriteFile(string path)

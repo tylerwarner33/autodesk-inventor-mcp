@@ -24,8 +24,8 @@ updates:
       - dependency-name: Microsoft.Extensions.*
         update-types: ["version-update:semver-major"]
       # The add-in compiles against the first build of each release (<year>.0.0), so it loads in every update of that
-      # release. A newer version would raise that floor. See Directory.Build.props. The server's API documentation
-      # names its versions by hand in TylerWarner.InventorMcp.Server.csproj.
+      # release. A newer version would raise that floor. See Directory.Build.props. The API documentation
+      # of the tests names its versions by hand in TylerWarner.InventorMcp.Server.Tests.csproj.
       - dependency-name: TylerWarner.Inventor.Api.Interop
 
   # The npm packages of the panel and the model viewer (Source/TylerWarner.InventorMcp.UI). The server build embeds the pages.
