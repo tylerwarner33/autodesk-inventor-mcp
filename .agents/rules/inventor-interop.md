@@ -77,6 +77,21 @@ follow these facts.
 - During an edit in place, `Application.ActiveView.Document` is the top document, so a camera (ex.
 	`inventor_orientation`) reads the view of the assembly.
 
+### Transactions
+
+Measured in Inventor 2025.4. `LiveTransactionTests` repeats the main cases. The decision is in `Docs/Architecture.md`,
+"Parameter writes are one Undo step".
+
+- `Update` inside the transaction gives one Undo step. After `End`, it makes a second step.
+- A nested transaction joins the outer one, and the step has the outer name. `Abort` of the outer one also reverts an
+	inner one that ended. While the inner one is open, `Abort` gives no error, but `End` of the inner one then throws.
+- A rule joins the step when `RunRule` starts it, or when it names a changed parameter as a variable. A rule that saves
+	the document, or opens and closes other files, does not break the step.
+- The step goes to the document of `StartTransaction`, also when that document is not active or has no window.
+- `CurrentTransaction` is never null. With none open, its name is `Unidentified transaction`.
+- `AddRule` runs the rule once and adds its own steps, so a test must count the steps after it.
+- Not checked: a save inside a transaction in a Vault project, and a rule with an event trigger.
+
 ## A long snippet can terminate Inventor
 
 A snippet runs on Inventor's main thread, so no window message is processed until it returns.

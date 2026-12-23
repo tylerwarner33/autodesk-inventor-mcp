@@ -2,8 +2,9 @@
 
 Created: 2026-12-22.
 
-Status: **open.** Server only, no add-in rebuild. The evidence is in `Docs/Research/Tool-Settings-Checks.md`, "The
-write confirmation in Claude Desktop".
+Status: **open.** Server only, no add-in rebuild. Seen on 2026-12-22 in Claude Desktop 19.39161.7 chat, with the server
+4.1.0: with Inventor closed, the panel asked the same question as with Inventor open. How the panel works in Claude
+Desktop is in `.agents/rules/mcp-clients.md`.
 
 With `confirmWriteTools` `true`, a write call asks the user also when no Inventor runs. The user reads the arguments
 and clicks Allow Once, and only then the call fails with `inventor-not-running`. Nothing is harmed, but the question

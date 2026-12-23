@@ -6,7 +6,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// <remarks>
 /// 	A run with no person (ex. <c>claude -p</c>) and Esc both answer a question with cancel, and both declare elicitation.
 /// 	The variable is not documented, so a value that is not known means that a person can be there.
-/// 	See <c>Docs/Research/Hidden-Inventor.md</c>, "A run with no person".
+/// 	See <c>.agents/rules/hidden-inventor.md</c>, "How a run with no person differs".
 /// </remarks>
 /// <param name="entrypoint">
 /// 	The value of <see cref="EntrypointVariable"/>, or null when the client does not set it.

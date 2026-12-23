@@ -10,7 +10,7 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
 /// 	Read tools for the model: features, pattern elements, holes and styles. Canned snippets through the execution
-/// 	operation, so they need no add-in rebuild. See <c>Docs/Research/Usage-Findings-And-Knowledge-Delivery.md</c>, R1.6.
+/// 	operation, so they need no add-in rebuild.
 /// </remarks>
 internal static partial class InventorTool
 {

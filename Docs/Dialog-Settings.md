@@ -82,6 +82,6 @@ A dialog gets the button of an entry only when all of these match. Otherwise it 
 
 To add a dialog type, read a real example first, then add it to `Services/DialogPolicy.cs` and the settings file.
 See `Docs/Architecture.md`, "How the server finds, reads and clicks a dialog", and
-`Docs/Research/Blocking-Dialog-Detection.md`.
+`.agents/rules/dialogs.md`, which has each dialog that was read.
 
 </details>

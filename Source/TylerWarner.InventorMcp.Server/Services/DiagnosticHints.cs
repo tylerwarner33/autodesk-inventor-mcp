@@ -10,7 +10,6 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// <remarks>
 /// 	A wrong member name was the most common compile failure, and the model then sent a near copy of the snippet with
 /// 	a guess. So a hint names the members that exist. A nullable warning in a successful result is only noise.
-/// 	See <c>Docs/Research/Usage-Findings-And-Knowledge-Delivery.md</c>, "Failure classes".
 /// </remarks>
 internal static partial class DiagnosticHints
 {
@@ -126,7 +125,6 @@ internal static partial class DiagnosticHints
 	/// </summary>
 	/// <remarks>
 	/// 	Inventor 2026 gave up to eight in each result, success or failure. The script binds to the loaded interop anyway.
-	/// 	See <c>Docs/Research/OpenTelemetry-Findings.md</c>, "A live session on Inventor 2026".
 	/// </remarks>
 	/// <param name="result">
 	/// 	The result from the add-in.

@@ -1,7 +1,7 @@
 # Architecture
 
-Why this tool is built the way it is. For installing and using it, see `Setup-and-Usage-Guide.md`. The measurements
-and the change history behind each decision are in `Docs/Research/Architecture-Evidence.md`.
+Why this tool is built the way it is. For installing and using it, see `Setup-and-Usage-Guide.md`. The facts and
+measurements that a change needs are in the rule of each topic, in `.agents/rules/`.
 
 ## Shape
 
@@ -150,8 +150,8 @@ isolated context (see "The add-in runs in its own assembly load context").
 - **The handshake does not use the main thread**, so it answers while Inventor starts and under a dialog. An add-in
 	that does not complete it in 10 s gets `bridge-outdated`.
 
-The SDK behaviors that the add-in works around are in `Docs/Research/Mcp-Over-Pipe-Spike.md`, "SDK behavior to check
-again on each SDK update". `BridgeEndToEndTests` tests each with the real listener and client.
+The SDK behaviors that the add-in works around are in `.agents/rules/mcp-sdk.md`. `BridgeEndToEndTests` tests each with
+the real listener and client.
 
 ### stdio rather than HTTP to Claude
 
@@ -198,6 +198,10 @@ Each client is configured in its own user file, and the repository holds no clie
 `Docs/Connecting-Clients.md` has a "Using the server" setup against a team feed and a "Developing the server" setup
 against the local feed. A server change costs a reconnect in the client. The add-in still needs Inventor closed to
 build.
+
+Not selected: a launcher that runs build snapshots (NuGet's versioned cache already is one), a rename of locked files
+before the build, `dotnet watch` (each client would run its own on the same `obj` folder), and a proxy that restarts the
+server inside a session (clients do not reliably act on `tools/list_changed`).
 
 ### The modeling rules travel in the initialize response
 
@@ -307,6 +311,9 @@ Some tools are canned snippets that the server composes and sends through the sa
 `inventor_orientation`, `inventor_run_plugin`, `inventor_drawing_layout`). Their argument values reach the snippet only
 as C# literals from `CSharpLiteral`, never as pasted text, because the snippet compiles inside Inventor.
 
+Not built, because the audit logs show almost no use: a tool that reads the user's selection, and a helper that exports a
+PDF. Look at the selection again when a user wants to point at an object (ex. "this face").
+
 `ScriptCache` in the add-in compiles a snippet on the bridge thread, so the main thread does only the run, and keeps
 the 64 most recent compiled snippets by their text. A compiled script is an assembly that Inventor cannot unload, so
 without the cache each call of a tool added one. A compiled snippet that runs again keeps the values of its `static`
@@ -332,9 +339,8 @@ The API has no auto-balloon member, and Inventor's Auto Balloon command needs a 
 	the tool adds the balloon, reads `ItemNumber`, deletes a repeat, and packs the others again.
 - **It keeps arrowheads clear of other parts.** On a straight curve it tries 0.5, 0.3, 0.7, 0.15 and 0.85 of the
 	length, and takes the best point at least 0.1 in from other parts. Otherwise it names the part in `unclearArrowheads`.
-- **It stops after 6 s and aborts the transaction**, because it runs on the main thread. The result is `too-slow`.
-
-See `Research/Auto-Balloon.md`.
+- **It stops after 6 s and aborts the transaction**, because it runs on the main thread. The result is `too-slow`. The
+	curve scan of one large production assembly took about 5 s.
 
 ### Plugins under development load from a copy
 
@@ -401,7 +407,7 @@ Not selected: a mark in the pipe name, which changes the protocol.
 ### A hidden Inventor is a separate process of one session
 
 `inventor_start` with `hidden` starts `Inventor.exe /Automation`, which has no window and no Vault sign-in. The
-measurements are in `Docs/Research/Hidden-Inventor.md`.
+measurements are in `.agents/rules/hidden-inventor.md`.
 
 The user decides, not the server: both modes are right for different work, so neither is a fixed default.
 `hidden` from the model wins, because it carries what the user said. Else the setting `startMode` decides, with the
@@ -413,7 +419,7 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
 	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
 	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
-	unknown value, nothing starts, and the result tells the model what to do. The evidence is in the research file.
+	unknown value, nothing starts, and the result tells the model what to do. The evidence is in the same rule.
 - With no person and several releases, the release that ran last starts, or else the newest. The path that Inventor
 	records for it is never used, because any program of the user can change it.
 - The question comes after the checks of the release, so the user is not asked about a start that cannot happen.
@@ -465,7 +471,7 @@ The release is resolved before anything starts. The tool offers only installed r
 several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool
 throws `InputRequiredException`, the client retries with the answer, and the retry repeats each check. Read the
 client's capabilities from the request's server, because 2026-07-28 declares them per request. A client without
-elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see the evidence file).
+elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see `.agents/rules/mcp-clients.md`).
 
 After the start, the tool only connects to the pipe and sends no request, because a request can block on a dialog,
 and a canceled read would leave the stream out of step.
@@ -481,7 +487,7 @@ The wait is one `SemaphoreSlim.WaitAsync` next to a timer, not a wait in steps. 
 the queue at each step, which changes the order of the calls.
 
 Claude Code sends a token with each tool call, but progress does not extend its time limit. See
-`Docs/Research/Progress-In-Clients.md`.
+`.agents/rules/mcp-clients.md`, "Progress".
 
 ### The interop comes from a package
 
@@ -566,7 +572,7 @@ Keep the interop package for each release and keep the loader (see "The add-in r
 
 The server can export traces and metrics over OTLP: the time and failures of each tool, the main thread time of a
 snippet, the skill reads, the connections to each release, and the dialogs. The runbook is `Docs/Telemetry.md`, and the
-checks are in `Docs/Research/OpenTelemetry-Findings.md`.
+facts behind the setup are in `.agents/rules/telemetry.md`.
 
 1. **The OpenTelemetry .NET SDK, with the .NET APIs.** The code calls `ActivitySource` and `Meter`
 	(`Telemetry/ServerTelemetry.cs`). Only `Telemetry/TelemetryRegistration.cs` knows about OpenTelemetry.
@@ -633,14 +639,15 @@ Each class logs through `[LoggerMessage]` methods in its `<Type>.Log.cs` file. E
 `[McpServerTool]`, so the `Async` suffix does not change a tool name. A field or property that is not public starts
 with `_`.
 
-Not used: NuGet lock files, because the add-in's target framework changes with `AutodeskVersion`. `xunit.analyzers`
+Not used: `AnalysisMode` `All`, because most of its extra findings are rules that are wrong for this code (ex. CA2007).
+NuGet lock files, because the add-in's target framework changes with `AutodeskVersion`. `xunit.analyzers`
 is not added, because `xunit.v3` brings it.
 
 ### Parameter writes are one Undo step
 
 `inventor_set_parameters` and `inventor_set_parameter` run one composed snippet (`ComposeSetParametersSnippet`), which
 groups its writes in one transaction, `MCP: Set Parameters`. One Undo reverts the call, and a failure halfway does not
-leave the document half changed. The rules come from `Docs/Research/Write-Transactions-Checks.md`:
+leave the document half changed. The facts behind these rules are in `.agents/rules/inventor-interop.md`, "Transactions":
 
 - The step starts on the document that is written, not on the active document.
 - `document.Update()` and `runRuleAfter` are inside the step. A nested transaction joins the outer one.
@@ -771,14 +778,14 @@ until a person restarts the server.
 
 #### How the server finds, reads and clicks a dialog
 
-Live tests on Inventor 2025, 2026 and 2027 found each rule. See `Research/Blocking-Dialog-Detection.md`.
+Live tests on Inventor 2025, 2026 and 2027 found each rule. The dialogs that were read are in `.agents/rules/dialogs.md`.
 
 - **Find windows with Win32, and read them with UI Automation.** `EnumWindows` finds each visible top-level window of
 	the Inventor process, because UI Automation puts an owned window below the main frame. A disabled main frame
 	(`IsWindowEnabled`) is the block signal.
 - **Find a dialog with no owner by its thread.** It leaves the main frame enabled (ex. the Vault "Check In Error" from
 	`Execute2(true)`). A titled `#32770` window with no owner, on the thread of the main frame, is also a block. Keep the
-	test narrow, because the server sends no call while Inventor is blocked. See `Research/Vault-Check-In.md`, "Dialogs".
+	test narrow, because the server sends no call while Inventor is blocked. See `.agents/rules/vault.md`, "The dialogs".
 - **Walk the tree by hand**, and stop at each element of a different top-level window, so two dialogs do not mix.
 - **Read each Win32 child window from its own handle too.** UI Automation sometimes misses the DevExpress buttons of
 	the iLogic error, and returns no button of the migration dialog. With no button in a `#32770` dialog, each `Button`
@@ -868,7 +875,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	chat, so a panel asks `inventor_question_state` if its question is closed. The answer record is one fixed word under
 	the hash of the token. It changes only what the panel shows, and no call runs because of it. The state is on the
 	server and not in the storage of the page, because the host decides if a panel has storage. See
-	`Docs/Research/Tool-Settings-Checks.md`.
+	`.agents/rules/mcp-clients.md`.
 - The model viewer is a second MCP App page of the same project (`viewer.html`), with its own resource and a policy that
 	lets it load only the Autodesk Viewer from the Autodesk CDN. The page checks the script and the style sheet against
 	pinned SHA-384 hashes. The SVF translator of Inventor exports the model in a
@@ -878,7 +885,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	comes from the document name, so each model has one export, which the server start and each export delete after
 	one day. The export tool sends the earlier export again when no file in its list of model files changed and
 	Inventor has no unsaved changes in the model, also when no Inventor runs. See
-	`Docs/Tools.md`, "See a model in the viewer", and `Docs/Research/Model-Viewer-Checks.md`.
+	`Docs/Tools.md`, "See a model in the viewer", and `.agents/rules/model-viewer.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
 	limit counts the characters after JSON escaping, and the tools use the relaxed encoder

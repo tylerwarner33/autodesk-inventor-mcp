@@ -100,7 +100,7 @@ public sealed class BlockingDialogsTests
 		DialogSnapshot dialog = Assert.Single(_detector.Detect(fixture.ProcessId).Dialogs);
 
 		// A WinForms tab that is not selected has no window until it opens, so only the live test can check the
-		// second tab of the real DevExpress dialog. See Docs/Research/Blocking-Dialog-Detection.md.
+		// second tab of the real DevExpress dialog. See .agents/rules/dialogs.md.
 		Assert.Equal(["OK"], dialog.GetClickableButtons());
 		Assert.Contains(dialog.Buttons, button => button.IsWindowFrame && button.Name == "Line down");
 		Assert.Contains("Cannot find an external rule file", dialog.Text);
@@ -235,7 +235,7 @@ public sealed class BlockingDialogsTests
 	/// </summary>
 	/// <remarks>
 	/// 	The fixture has no dialog that hides its buttons from UI Automation, as Inventor's migration dialog does, so the
-	/// 	fallback is called directly. See Docs/Research/Blocking-Dialog-Detection.md, "The migration dialog".
+	/// 	fallback is called directly. See .agents/rules/dialogs.md, "What each one does".
 	/// </remarks>
 	[Fact]
 	public async Task Win32ReadFindsTheButtonsAndTheirIds()

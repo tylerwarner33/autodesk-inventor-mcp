@@ -4,7 +4,7 @@
 #
 # The walk goes through File.ReferencedFileDescriptors, not AllReferencedDocuments, because the documents miss a
 # suppressed component. The copies are plain file copies, so each keeps the internal identity that ReplaceReference
-# needs, and only files in the target folder are saved. See Docs/Tasks/Usage-Findings-Implementation-Plan.md, Phase 4.
+# needs, and only files in the target folder are saved.
 param([Parameter(Mandatory)] [string] $RequestFile)
 
 $ErrorActionPreference = 'Stop'

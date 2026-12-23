@@ -187,7 +187,7 @@ internal sealed partial class BridgeClient(
 	/// <remarks>
 	/// 	A client pipe stays connected after its host process ended, until a read or a write fails. Without the process
 	/// 	check, inventor_start took the pipe of an Inventor that had closed as the bridge of the new one, and the dialog
-	/// 	tools examined the old process. See <c>Docs/Research/Blocking-Dialog-Detection.md</c>, "The Vault "Log In" dialog".
+	/// 	tools examined the old process. See <c>.agents/rules/dialogs.md</c>, "Traps in the code".
 	/// </remarks>
 	private bool HasLiveConnection =>
 		_pipe is { IsConnected: true }

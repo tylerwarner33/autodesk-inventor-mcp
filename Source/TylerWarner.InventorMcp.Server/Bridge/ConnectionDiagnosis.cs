@@ -52,7 +52,7 @@ internal static class ConnectionDiagnosis
 	/// 	The time after the start of an Inventor in which a missing pipe means that the add-in is loading.
 	/// </summary>
 	/// <remarks>
-	/// 	The measured starts took 34 s to 92 s. See <c>Docs/Research/Usage-Findings-And-Knowledge-Delivery.md</c>.
+	/// 	Keep it above the longest start of Inventor, which was about 90 s.
 	/// </remarks>
 	public static readonly TimeSpan LoadingWindow = TimeSpan.FromSeconds(120);
 

@@ -34,7 +34,11 @@ example of a Design Automation plugin with its staging, payload set and call. Re
 - **One `inventor_run_plugin` call per case.** Short calls stay inside the client's wait, and each loads the newest
 	build.
 - **Hide documents unless the run is for watching.** Visible documents cost about twice the run time.
-- **Verify the content, not only the code.** A stale part produces a drawing with no error and a missing feature.
+- **Verify the content, not only the code.** A stale part produces a drawing with no error and a missing feature. A run
+	from an outdated copy of the content succeeded, and dropped each dimension whose work points were missing.
+- **Do not use `Documents.CloseAll(UnreferencedOnly: true)`.** It threw `E_FAIL` with an unsaved document open.
+
+The loop was checked on Inventor 2025.4 (.NET 8) with a Design Automation plugin. It has not run on 2027.
 
 ### A specific plugin
 

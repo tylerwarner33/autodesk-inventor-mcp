@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [4.1.1] - 2026-12-23
+
+### Changed
+- The research documents of finished work are now short rules for coding agents in `.agents/rules/` (ex. `dialogs.md`, `mcp-clients.md`), and `Docs/Architecture.md` points to them. The tools do not change.
+
+### Removed
+- 15 documents in `Docs/Research/`, and `Docs/Tasks/Live-Verification.md`. The checks that need a live Inventor or a person are in `.agents/rules/live-checks.md`.
+
 ## [4.1.0] - 2026-12-21
 
 ### Added

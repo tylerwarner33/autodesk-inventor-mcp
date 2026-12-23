@@ -43,8 +43,38 @@ See `Docs/Telemetry.md`, "What is sent".
 ## A library update
 
 `LibraryTelemetryTests` checks the span name, the source name and the tags of the MCP library. When it fails after an
-update of `ModelContextProtocol`, change `ServerTelemetry.LibrarySourceName` or the allowlist, and record what changed
-in `Docs/Research/OpenTelemetry-Findings.md`.
+update of `ModelContextProtocol`, change `ServerTelemetry.LibrarySourceName` or the allowlist, and correct the facts
+below.
+
+What the library does (2.3.0):
+
+- The source and the meter are `Experimental.ModelContextProtocol`. It makes one span for each request, and only when the
+	source has a listener. In the call tool filter, `Activity.Current` is that span, so never start a second one.
+- **The status text of a failed span is the text of the `isError` result.** So the allowlist processor clears it.
+- It adds its own `error.type` after the server set one, so a span can have two tags with one key. `SetTag(key, null)`
+	removes one.
+- The name of an unknown tool, prompt or method, which the client writes, goes into the span name and the tags. So the
+	server makes the span name again from known names, and does not export the library's meter.
+
+## Facts that the setup depends on
+
+- **Counts of short processes.** Each server process is its own series and lives for one session. A scrape has no start
+	time, so the first sample of a counter is already 1, and `increase()` did not count the first calls. So the Collector
+	pushes OTLP to Prometheus, which writes a 0 at the start time (`created-timestamp-zero-ingestion`). Each count in the
+	dashboard uses `[$__range] anchored`, because the plain `increase` extrapolates.
+- **Use `127.0.0.1` in the endpoint.** `http://localhost:4317` sent nothing, with the Collector on `127.0.0.1` only.
+- **The end of the server waits for the last export.** With the default timeout of the SDK (10 s) and no Collector, it
+	took 6 to 15 s. With 500 ms, it took less than 2 s.
+- **`UseOtlpExporter()` turns on the logs too**, and a log can name a client file. `AddOtlpExporter()` on the traces and on
+	the metrics does not, but it does not read the variables for one signal (ex. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`).
+- **Claude Code** passes an `OTEL_*` variable only from the `env` of the MCP entry, not from its own environment. It sends
+	no `traceparent` to a stdio server.
+- **"Root span not yet received" in Tempo** is the `subscriptions/listen` request, which stays open for the session.
+- The outcome measures the API call, not the model: a feature that cut nothing was `ok`. `inventor.health.sick_features`
+	covers a part of that.
+- Grafana errors about missing `plugins` and `alerting` folders, and `no jobs found` from Tempo, are harmless.
+- In Windows PowerShell 5.1, `ProcessStartInfo.UseShellExecute` is true by default. A script must set it to false.
+- The Aspire dashboard is not in the stack: it keeps data in memory only, and it ran with no access control.
 
 ## Check by hand
 

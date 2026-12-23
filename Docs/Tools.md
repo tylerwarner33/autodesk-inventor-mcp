@@ -88,7 +88,7 @@ background of the 3D view is the background color of the client.
 
 The viewer is version `7.133.0` (the v8 preview, `viewer3D-v8.min.js`), pinned in
 `Source/TylerWarner.InventorMcp.UI/src/aps.ts`. The panel gives the viewer its files through an internal function of the viewer, so
-change the version only after a check in the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
+change the version only after a check in the viewer. See `.agents/rules/model-viewer.md`.
 
 ## Executing code
 
@@ -272,7 +272,7 @@ A program that starts Inventor through COM (ex. a script with `Inventor.Applicat
 it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
 starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.
 
-A hidden start is not faster than a visible one (see `Docs/Research/Hidden-Inventor.md`). It keeps the window off your
+A hidden start is not faster than a visible one. It keeps the window off your
 screen, but a dialog still opens there.
 
 When you say how Inventor must start (ex. "start Inventor hidden"), Claude sets `hidden`, and that wins. Else the

@@ -24,7 +24,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 /// 	The test project compiles <c>BridgeServer.cs</c> and <c>OperationDispatcher.cs</c> of the add-in. They use no Inventor
 /// 	type, so the two ends of the pipe are tested together, which a fake listener does not do.
 /// 	Several tests also check a behavior of the MCP SDK that the bridge depends on, so an SDK update that changes it fails
-/// 	here. See <c>Docs/Research/Mcp-Over-Pipe-Spike.md</c>, "SDK behavior to check again on each SDK update".
+/// 	here. See <c>.agents/rules/mcp-sdk.md</c>, "Check again on each SDK update".
 /// </remarks>
 [Trait("Level", "Unit")]
 public sealed class BridgeEndToEndTests
