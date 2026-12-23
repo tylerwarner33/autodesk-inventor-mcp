@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.2] - 2026-12-23
+
+### Fixed
+- The links in the notes on a release page open the document of that version. A link to a file of the repository did not work there.
+
 ## [5.0.1] - 2026-12-23
 
 ### Changed
