@@ -88,6 +88,7 @@ internal static partial class InventorTool
 	public static async Task<object> WindowAsync(
 		BridgeClient bridge,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		[Description("True to show the window, false to hide it.")] bool visible,
 		CancellationToken cancellationToken = default) =>
 		await UnlessBlockedAsync(
@@ -106,6 +107,10 @@ internal static partial class InventorTool
 					};
 				}
 
+				// A window that the user can see holds work, so that Inventor no longer ends with the server.
+				if (visible && bridge.InventorProcessId is int shownId)
+					_ = jobs.SetEndWithServer(shownId, endWithServer: false);
+
 				JsonElement window = await RunJsonSnippetAsync(
 					bridge,
 					$$"""
@@ -113,6 +118,9 @@ internal static partial class InventorTool
 					return System.Text.Json.JsonSerializer.Serialize(new { visible = Application.Visible });
 					""",
 					cancellationToken).ConfigureAwait(false);
+
+				if (visible is false && bridge.InventorProcessId is int hiddenId)
+					_ = jobs.SetEndWithServer(hiddenId, endWithServer: true);
 
 				return (object)new { processId = bridge.InventorProcessId, window };
 			}),
@@ -143,7 +151,7 @@ internal static partial class InventorTool
 	/// <returns>
 	/// 	The result to return when another program got the process, else null.
 	/// </returns>
-	private static async Task<object?> ShieldHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
+	private static async Task<object?> ShieldHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, HiddenInventorJobs jobs, CancellationToken cancellationToken)
 	{
 		if (bridge.InventorProcessId is not int processId || IsHiddenStart(started, processId) is false || started.IsShielded(processId))
 			return null;
@@ -155,7 +163,7 @@ internal static partial class InventorTool
 			if (shielded.TryGetProperty("result", out JsonElement result) && result.GetInt32() == 0)
 				started.MarkShielded(processId);
 
-			return IsTaken(shielded) ? GiveUpTaken(selection, started, processId) : null;
+			return IsTaken(shielded) ? GiveUpTaken(selection, started, jobs, processId) : null;
 		}
 		catch (InventorBridgeException)
 		{
@@ -175,11 +183,14 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Forgets a hidden Inventor that another program got through COM.
 	/// </summary>
-	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, int processId)
+	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, HiddenInventorJobs jobs, int processId)
 	{
 		int? year = selection.Chosen;
 		started.Remove(processId);
 		selection.Choose(null);
+
+		// The other program works in it, so it must not end with this server.
+		_ = jobs.SetEndWithServer(processId, endWithServer: false);
 
 		return new
 		{

@@ -4,6 +4,8 @@ using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
 
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
@@ -28,7 +30,9 @@ public sealed class TakenInventorTests
 		StartedInventors started = new(static _ => DateTime.UnixEpoch);
 		started.Add(1234);
 
-		string result = JsonSerializer.Serialize(InventorTool.GiveUpTaken(selection, started, 1234));
+		using HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+
+		string result = JsonSerializer.Serialize(InventorTool.GiveUpTaken(selection, started, jobs, 1234));
 
 		Assert.Contains("inventor-taken", result, StringComparison.Ordinal);
 		Assert.Contains("version 2026 and hidden set to true", result, StringComparison.Ordinal);

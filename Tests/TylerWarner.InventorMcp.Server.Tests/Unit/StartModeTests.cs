@@ -11,7 +11,12 @@ public sealed class StartModeTests : IDisposable
 {
 	private readonly string _file = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", $"{Guid.NewGuid():N}.ToolSettings.json");
 
-	public void Dispose() => File.Delete(_file);
+	public void Dispose()
+	{
+		// File.Delete throws when the folder does not exist, which is so on a clean PC until another test makes it.
+		if (File.Exists(_file))
+			File.Delete(_file);
+	}
 
 	private static SafetySettings Create(string? local = null, string? variable = null) =>
 		SafetySettings.Create(

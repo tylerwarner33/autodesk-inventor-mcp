@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -14,26 +13,54 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	Searches Autodesk's own documentation for the Inventor interop assembly.
 /// </summary>
 /// <remarks>
-/// 	The source is Autodesk.Inventor.Interop.xml from the latest update of each release, copied beside the server.
-/// 	Without that copy, the source is the same file in the folder of each installed Inventor.
+/// 	The source is Autodesk.Inventor.Interop.xml in the folder of each installed Inventor.
+/// 	The server ships no copy of it, so the server package holds no Autodesk file.
 /// 	A snippet compiles against the running Inventor's interop, so it can use the members that an update added.
 /// 	It is roughly 12 MB, far more than fits in a model's context, so it is indexed once and queried on demand.
-/// 	One file ships per supported release, because a member added in a later release does not exist in an
+/// 	Each release has its own file, because a member added in a later release does not exist in an
 /// 	earlier one, and a confident answer about a member that is not there is the worst result this tool can give.
 /// 	Nothing here talks to Inventor, so lookups work with Inventor closed.
 /// </remarks>
-internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> logger)
+internal sealed partial class ApiReferenceService
 {
 	private const string InstalledDocumentationName = "Autodesk.Inventor.Interop.xml";
 
 	// Inventor installs the file in both folders. Public Assemblies is the folder that add-in developers reference.
 	private static readonly string[] _installedDocumentationFolders = [Path.Combine("Bin", "Public Assemblies"), "Bin"];
 
-	private static readonly string _bundledDirectory = Path.Combine(AppContext.BaseDirectory, "InventorApi");
-
-	private readonly ILogger<ApiReferenceService> _logger = logger;
+	private readonly ILogger<ApiReferenceService> _logger;
+	private readonly Func<int, string?> _findDocumentation;
 	// Lazy, because GetOrAdd can run its factory two times at the same time, and one index reads a 12 MB file.
 	private readonly ConcurrentDictionary<int, Lazy<List<ApiMember>>> _indexes = new();
+
+	/// <summary>
+	/// 	Reads the documentation that each installed Inventor has.
+	/// </summary>
+	/// <param name="logger">
+	/// 	The log of the server.
+	/// </param>
+	public ApiReferenceService(ILogger<ApiReferenceService> logger)
+		: this(logger, static year => FindDocumentation(year, InventorInstallations.RegisteredInstallLocation))
+	{
+	}
+
+	/// <summary>
+	/// 	Reads the documentation from another source.
+	/// </summary>
+	/// <remarks>
+	/// 	The tests use it, because CI has no Inventor installed.
+	/// </remarks>
+	/// <param name="logger">
+	/// 	The log of the server.
+	/// </param>
+	/// <param name="findDocumentation">
+	/// 	Returns the full path of the documentation file of a release, or null when the release has none.
+	/// </param>
+	internal ApiReferenceService(ILogger<ApiReferenceService> logger, Func<int, string?> findDocumentation)
+	{
+		_logger = logger;
+		_findDocumentation = findDocumentation;
+	}
 
 	/// <summary>
 	/// 	Finds documented API members matching a query.
@@ -48,17 +75,17 @@ internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> l
 	/// 	Cap on the number of members returned.
 	/// </param>
 	/// <param name="releaseYear">
-	/// 	Inventor release to answer for, ex. 2025. Null falls back to the newest documentation that shipped.
+	/// 	Inventor release to answer for, ex. 2025. Null falls back to the newest installed release.
 	/// </param>
 	/// <returns>
 	/// 	The matches, best first.
 	/// </returns>
 	public IReadOnlyList<ApiMember> Search(string query, string? kind, int maxResults, int? releaseYear)
 	{
-		List<ApiMember> members = EnsureIndex(ResolveReleaseYear(releaseYear));
-
-		if (string.IsNullOrWhiteSpace(query))
+		if (string.IsNullOrWhiteSpace(query) || ResolveReleaseYear(releaseYear) is not int year)
 			return [];
+
+		List<ApiMember> members = EnsureIndex(year);
 
 		string needle = query.Trim();
 
@@ -106,7 +133,10 @@ internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> l
 		int maxResults,
 		int? releaseYear)
 	{
-		List<ApiMember> members = EnsureIndex(ResolveReleaseYear(releaseYear));
+		if (ResolveReleaseYear(releaseYear) is not int year)
+			return ([], [], 0);
+
+		List<ApiMember> members = EnsureIndex(year);
 		string declaringType = typeName.StartsWith("Inventor.", StringComparison.Ordinal) ? typeName : "Inventor." + typeName;
 
 		List<ApiMember> nearMembers = [.. members
@@ -183,31 +213,30 @@ internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> l
 	}
 
 	/// <summary>
-	/// 	Picks the documentation to answer from: the connected release, or the newest that shipped.
+	/// 	Picks the documentation to answer from: the connected release, or the newest installed release.
 	/// </summary>
 	/// <param name="releaseYear">
 	/// 	Release the caller asked for, or null when no session has been reached.
 	/// </param>
 	/// <returns>
-	/// 	The release whose documentation will be read.
+	/// 	The release whose documentation will be read, or null when that release has none.
+	/// 	Another release never answers for it, because its members can be different.
 	/// </returns>
-	private int ResolveReleaseYear(int? releaseYear)
+	internal int? ResolveReleaseYear(int? releaseYear)
 	{
-		if (releaseYear is int requested && FindDocumentation(requested, _bundledDirectory, InventorInstallations.RegisteredInstallLocation) is not null)
-			return requested;
+		if (releaseYear is int requested)
+			return _findDocumentation(requested) is null ? null : requested;
 
-		IReadOnlyList<int> available = AvailableReleases(_bundledDirectory, InventorInstallations.RegisteredInstallLocation);
-
-		if (available.Count is 0)
-			return releaseYear ?? 0;
-
-		if (releaseYear is int missing)
-		{
-			LogReferenceFallback(missing, available[0]);
-		}
-
-		return available[0];
+		return InstalledReleases() is [int newest, ..] ? newest : null;
 	}
+
+	/// <summary>
+	/// 	Lists the releases that a lookup can answer for, newest first.
+	/// </summary>
+	/// <returns>
+	/// 	The release years, or an empty list.
+	/// </returns>
+	internal IReadOnlyList<int> InstalledReleases() => AvailableReleases(_findDocumentation);
 
 	private List<ApiMember> EnsureIndex(int releaseYear)
 	{
@@ -223,32 +252,23 @@ internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> l
 	}
 
 	/// <summary>
-	/// 	Finds the documentation file of one release: the copy beside the server, or the copy that Inventor installed.
+	/// 	Finds the documentation file that Inventor installed for one release.
 	/// </summary>
 	/// <remarks>
 	/// 	Inventor installs <c>Autodesk.Inventor.Interop.xml</c> beside its interop assembly.
-	/// 	A build without the copy (<c>-p:BundleInventorApiDocumentation=false</c>) reads that file.
 	/// 	See <c>Docs/Architecture.md</c>, "The interop comes from a package".
 	/// </remarks>
 	/// <param name="releaseYear">
 	/// 	Release year, ex. 2025.
 	/// </param>
-	/// <param name="bundledDirectory">
-	/// 	The folder that holds <c>&lt;year&gt;.xml</c> beside the server.
-	/// </param>
 	/// <param name="installLocation">
 	/// 	Returns the install folder of a release, or null when it is not installed.
 	/// </param>
 	/// <returns>
-	/// 	The full path of the file, or null when neither copy exists.
+	/// 	The full path of the file, or null when the release is not installed or has no file.
 	/// </returns>
-	internal static string? FindDocumentation(int releaseYear, string bundledDirectory, Func<int, string?> installLocation)
+	internal static string? FindDocumentation(int releaseYear, Func<int, string?> installLocation)
 	{
-		string bundled = Path.Combine(bundledDirectory, $"{releaseYear}.xml");
-
-		if (File.Exists(bundled))
-			return bundled;
-
 		if (installLocation(releaseYear) is not string folder)
 			return null;
 
@@ -266,36 +286,22 @@ internal sealed partial class ApiReferenceService(ILogger<ApiReferenceService> l
 	/// <summary>
 	/// 	Lists the supported releases that have a documentation file, newest first.
 	/// </summary>
-	/// <param name="bundledDirectory">
-	/// 	The folder that holds <c>&lt;year&gt;.xml</c> beside the server.
-	/// </param>
-	/// <param name="installLocation">
-	/// 	Returns the install folder of a release, or null when it is not installed.
+	/// <param name="findDocumentation">
+	/// 	Returns the full path of the documentation file of a release, or null when the release has none.
 	/// </param>
 	/// <returns>
 	/// 	The release years, or an empty list.
 	/// </returns>
-	internal static IReadOnlyList<int> AvailableReleases(string bundledDirectory, Func<int, string?> installLocation)
-	{
-		IEnumerable<int> bundled = Directory.Exists(bundledDirectory)
-			? Directory.EnumerateFiles(bundledDirectory, "*.xml")
-				.Select(static file => int.TryParse(Path.GetFileNameWithoutExtension(file), NumberStyles.None, CultureInfo.InvariantCulture, out int year) ? year : 0)
-				.Where(static year => year > 0)
-			: [];
-
-		IEnumerable<int> installed = InventorReleases.Years
-			.Where(year => FindDocumentation(year, bundledDirectory, installLocation) is not null);
-
-		return [.. bundled.Union(installed).OrderDescending()];
-	}
+	internal static IReadOnlyList<int> AvailableReleases(Func<int, string?> findDocumentation) =>
+		[.. InventorReleases.Years.Where(year => findDocumentation(year) is not null).OrderDescending()];
 
 	private List<ApiMember> BuildIndex(int releaseYear)
 	{
-		string? path = FindDocumentation(releaseYear, _bundledDirectory, InventorInstallations.RegisteredInstallLocation);
+		string? path = _findDocumentation(releaseYear);
 
 		if (path is null)
 		{
-			LogReferenceMissing(Path.Combine(_bundledDirectory, $"{releaseYear}.xml"));
+			LogReferenceMissing(releaseYear);
 			return [];
 		}
 

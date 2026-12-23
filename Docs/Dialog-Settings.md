@@ -14,8 +14,8 @@ a build. The value of each entry is the button to click, `"Wait"` to wait until 
 | `messageBox` | A Win32 message box with only `OK` | `"OK"` | `"Ask"` |
 | `dotNetDisposedObjectError` | "Microsoft .NET", "Cannot access a disposed object.", which can come after an iLogic error | `"Continue"` | `"Ask"` |
 | `migration` | "Data Format Has Changed", when a save migrates files to the running release | `"Ask"` | `"OK"` |
-| `iLogicSecurityAlert` | "Security Alert", "iLogic has disabled a potentially harmful rule." | `"Ask"` | `"Run the rule"`, `"Don't run the rule"` |
-| `iLogicSecurityAdvisor` | "iLogic Security Advisor", which comes after "Run the rule" | `"Ask"` | `"OK"` |
+| `iLogicSecurityAlert` | "Security Alert", "iLogic has disabled a potentially harmful rule." | `"Ask"` | None: only you decide if a flagged rule is safe |
+| `iLogicSecurityAdvisor` | "iLogic Security Advisor", which comes after "Run the rule" | `"Ask"` | None: only you trust a rule |
 | `vaultLogIn` | The Vault "Log In", which can hold Inventor while it starts | `"Ask"` | None: the server never signs in for you |
 | `vaultDownloadProgress` | The Vault "Download progress", ex. after a project switch | `"Wait"` (up to 10 min) | `"Ask"`. The server never clicks Cancel. |
 
@@ -24,12 +24,24 @@ a build. The value of each entry is the button to click, `"Wait"` to wait until 
 
 - `migration` `"OK"` saves the files in the format of the running release, which earlier releases cannot open. Keep
 	`"Ask"` when files go to an older Inventor (ex. a Design Automation engine).
-- `iLogicSecurityAlert` `"Run the rule"` runs a rule that iLogic flagged, ex. one that reads the registry or writes
-	files. Set it only if you trust each rule that your calls run. `"Don't run the rule"` disables the rule until you
-	enable it in Tools > Options > iLogic Configuration.
-- `iLogicSecurityAdvisor` `"OK"` trusts that one rule on this machine from now on. The server clicks it only when
-	"Assume that this external rule is safe" is selected. You can remove a trusted rule in Tools > Options > iLogic
-	Configuration > Security.
+
+</details>
+
+<details>
+<summary><b>The iLogic security dialogs are always for you</b></summary>
+
+iLogic shows the Security Alert for a rule that can be unsafe, ex. one that reads the registry or writes files. The server never
+answers it, and no setting changes that. The call stops with `blocked-by-dialog`, and Inventor waits until you answer.
+
+- `inventor_dialog_click` refuses each button that runs or trusts a rule, also after you tell Claude to click it. Click it
+	yourself in Inventor. A hidden Inventor shows the dialog on the screen too.
+- For a file that was never saved, the dialog offers no way to run the rule. Close it with "OK", or with the X of the window in
+	Inventor 2027. Then save the file and run the rule again to get the question.
+- "Don't run the rule" disables the rule until you enable it in Tools > Options > iLogic Configuration.
+- "OK" in the Security Advisor trusts the rule on this PC from now on. You can remove a trusted rule in Tools > Options >
+	iLogic Configuration > Security.
+- An entry of an earlier version (ex. `"iLogicSecurityAlert": "Run the rule"`) has no effect, and is in
+	`dialogSettingsProblems`. Remove it.
 
 </details>
 
@@ -37,7 +49,7 @@ a build. The value of each entry is the button to click, `"Wait"` to wait until 
 <summary><b>Your own settings, with no build</b></summary>
 
 Put a `DialogSettings.json` in `%LOCALAPPDATA%\TylerWarner\InventorMcp\`, ex.
-`{ "iLogicSecurityAlert": "Run the rule", "iLogicSecurityAdvisor": "OK" }`. Each entry in it replaces the default of
+`{ "migration": "OK", "messageBox": "Ask" }`. Each entry in it replaces the default of
 the same name, and the other entries keep their defaults. The server reads the file only at start, so restart the
 server in the client after a change. A file that the server cannot read makes every dialog `"Ask"`, and
 `inventor_dialogs` lists the problems in `dialogSettingsProblems`.
@@ -60,7 +72,7 @@ the server log, and:
 - **A button in the settings:** clicks it. The call continues, and the result lists the click in `blockingDialogs`.
 - **`"Wait"`:** waits until the dialog closes, for up to 10 minutes. The result lists it in `blockingDialogs`.
 - **`"Ask"`, an unknown dialog, or an unknown button:** leaves it open. The call stops with `blocked-by-dialog`, the
-	text and the buttons. `inventor_dialog_click` clicks the button that you choose.
+	text and the buttons. `inventor_dialog_click` clicks the button that you choose, but it never runs or trusts an iLogic rule.
 
 The server answers only a dialog that blocks one of its own calls, never one from your own action.
 
@@ -78,7 +90,6 @@ A dialog gets the button of an entry only when all of these match. Otherwise it 
 - The buttons. The iLogic error, the compile error and the message box have only `OK`. For the other types, each
 	required button is there, and each other visible button is on the allowed list (ex. `Help`, `Details`,
 	`Show details`). A button that a later release adds (ex. `Quit`) keeps the dialog open.
-- For the Security Advisor, "Assume that this external rule is safe" is selected.
 
 To add a dialog type, read a real example first, then add it to `Services/DialogPolicy.cs` and the settings file.
 See `Docs/Architecture.md`, "How the server finds, reads and clicks a dialog", and

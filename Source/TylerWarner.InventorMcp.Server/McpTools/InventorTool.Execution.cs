@@ -380,17 +380,38 @@ internal static partial class InventorTool
 		is called.
 
 		Query by type name, member name, or 'Type.Member', ex. 'ExtrudeFeatures', 'AddByDistanceExtent', or
-		'HoleFeatures.AddDrilledByThroughAllExtent'. Reads a local file, so it works with Inventor closed.
+		'HoleFeatures.AddDrilledByThroughAllExtent'. Reads the documentation that Inventor installs, so it works with
+		Inventor closed.
 
 		Answers for the connected Inventor release once inventor_session has been called, and for the newest
-		release shipped before that. Pass inventorRelease to ask about a different one.
+		installed release before that. Pass inventorRelease to ask about a different installed one. A release that is not
+		installed gives the error documentation-not-found, never an answer from another release.
 		""")]
-	public static IReadOnlyList<ApiMember> ApiLookup(
+	public static object ApiLookup(
 		ApiReferenceService apiReference,
 		BridgeClient bridge,
 		[Description("Type name, member name, or 'Type.Member'.")] string query,
 		[Description("Restrict to one of: type, method, property, event, field. Omit for all kinds.")] string? kind = null,
 		[Description("Maximum members to return. Default 20.")] int maxResults = 20,
-		[Description("Inventor release to answer for, ex. 2025. Omit to follow the connected session.")] int? inventorRelease = null) =>
-		apiReference.Search(query, kind, maxResults <= 0 ? 20 : maxResults, inventorRelease ?? bridge.EffectiveReleaseYear);
+		[Description("Inventor release to answer for, ex. 2025. Omit to follow the connected session.")] int? inventorRelease = null)
+	{
+		int? release = inventorRelease ?? bridge.EffectiveReleaseYear;
+
+		// An empty list means that no member matches, so a release with no documentation needs its own answer.
+		if (apiReference.ResolveReleaseYear(release) is null)
+		{
+			IReadOnlyList<int> installedReleases = apiReference.InstalledReleases();
+
+			return new
+			{
+				error = "documentation-not-found",
+				message = (release is int year ? $"This PC has no API documentation of Inventor {year}, because that release is not installed, or has no documentation file. " : "This PC has no API documentation, because no supported Inventor with a documentation file is installed. ")
+					+ "Nothing was searched, so this does not mean that the member does not exist. "
+					+ (installedReleases.Count > 0 ? "Pass one of installedReleases in inventorRelease to search it, and tell the user that its members can be different." : "Tell the user."),
+				installedReleases
+			};
+		}
+
+		return apiReference.Search(query, kind, maxResults <= 0 ? 20 : maxResults, release);
+	}
 }

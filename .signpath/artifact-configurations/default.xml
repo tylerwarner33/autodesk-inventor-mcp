@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	What SignPath signs: our files inside the MSI, and then the MSI, in one signing request.
+	SignPath does not read this file. Copy each change to the artifact configuration of the project in SignPath.
+	version: the full product version of our files, which is <Version>+<commit> (ex. 5.0.0+ and 40 characters).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+	<parameters>
+		<parameter name="version" required="true" />
+	</parameters>
+	<!-- actions/upload-artifact puts the MSI in a ZIP. -->
+	<zip-file>
+		<msi-file path="TylerWarner.InventorMcp-*.msi" subject="TylerWarner Inventor MCP Server" author="Tyler Warner">
+			<!-- Third-party files are not in the set, so SignPath leaves them as they are. -->
+			<pe-file-set product-name="TylerWarner Inventor MCP Server" product-version="${version}" company-name="Tyler Warner">
+				<include path="**/TylerWarner.InventorMcp.Server.exe" />
+				<include path="**/TylerWarner.InventorMcp.*.dll" max-matches="unbounded" />
+				<for-each>
+					<authenticode-sign />
+				</for-each>
+			</pe-file-set>
+			<authenticode-sign />
+		</msi-file>
+	</zip-file>
+</artifact-configuration>

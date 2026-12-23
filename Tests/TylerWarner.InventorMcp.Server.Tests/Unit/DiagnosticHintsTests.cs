@@ -1,17 +1,15 @@
 using TylerWarner.InventorMcp.Contracts.Models;
 using TylerWarner.InventorMcp.Server.Services;
 
-using Microsoft.Extensions.Logging.Abstractions;
-
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
-/// 	The hints use the real API documentation that ships with the server.
+/// 	The hints use the real API documentation, from the interop packages.
 /// </summary>
 [Trait("Level", "Unit")]
 public sealed class DiagnosticHintsTests
 {
-	private static readonly ApiReferenceService _apiReference = new(NullLogger<ApiReferenceService>.Instance);
+	private static readonly ApiReferenceService _apiReference = PackageApiDocumentation.CreateService();
 
 	[Fact]
 	public void NullableWarningIsRemovedFromASuccess()

@@ -89,6 +89,7 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		InventorInstallations installations,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		SafetySettings settings,
 		ClientSession session,
 		RequestContext<CallToolRequestParams> context,
@@ -102,7 +103,7 @@ internal static partial class InventorTool
 		int? requested = version ?? selection.Chosen;
 
 		// A new instance skips this check, because one more process of a release that runs is what the user asked for.
-		if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, requested, hidden, cancellationToken).ConfigureAwait(false) is object runs)
+		if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, jobs, requested, hidden, cancellationToken).ConfigureAwait(false) is object runs)
 			return runs;
 
 		IReadOnlyList<InventorRelease> installed = installations.FindInstalled();
@@ -224,7 +225,7 @@ internal static partial class InventorTool
 			saved = choice.Saved;
 
 			// An Inventor can start while the question is open.
-			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, release.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedMeanwhile)
+			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, jobs, release.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedMeanwhile)
 				return startedMeanwhile;
 		}
 
@@ -239,7 +240,7 @@ internal static partial class InventorTool
 		try
 		{
 			if (startHidden && newInstance is false
-				&& await ReportOwnHiddenAsync(bridge, selection, installations, started, release.Year, onlyProcess: null, cancellationToken).ConfigureAwait(false) is object startedByOtherCall)
+				&& await ReportOwnHiddenAsync(bridge, selection, installations, started, jobs, release.Year, onlyProcess: null, cancellationToken).ConfigureAwait(false) is object startedByOtherCall)
 			{
 				return startedByOtherCall;
 			}
@@ -274,7 +275,12 @@ internal static partial class InventorTool
 		}
 
 		if (startHidden)
+		{
 			_ = InventorLauncher.DisablePowerThrottling(process);
+
+			// No user can see a hidden Inventor, so it ends with the server, also when the server is ended by force.
+			_ = jobs.Add(process);
+		}
 
 		// The session uses the release that it started, so the wait and every later call reach its pipe only.
 		// A new instance locks the session to its process at once, so the wait never takes the pipe of an Inventor that
@@ -286,7 +292,7 @@ internal static partial class InventorTool
 
 		using (process)
 		{
-			return await WaitForBridgeAsync(bridge, selection, started, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved, releaseNote), progress, cancellationToken).ConfigureAwait(false);
+			return await WaitForBridgeAsync(bridge, selection, started, jobs, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved, releaseNote), progress, cancellationToken).ConfigureAwait(false);
 		}
 	}
 
@@ -350,17 +356,18 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		InventorInstallations installations,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		int? requested,
 		bool? hidden,
 		CancellationToken cancellationToken)
 	{
 		if (hidden is true)
-			return await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false);
+			return await ReportOwnHiddenAsync(bridge, selection, installations, started, jobs, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false);
 
 		// The hidden Inventor that this session uses now comes before an Inventor that the user opened.
 		if (hidden is null
 			&& selection.ChosenProcessId is int current
-			&& await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, current, cancellationToken).ConfigureAwait(false) is object own)
+			&& await ReportOwnHiddenAsync(bridge, selection, installations, started, jobs, requested, current, cancellationToken).ConfigureAwait(false) is object own)
 		{
 			return own;
 		}
@@ -369,7 +376,7 @@ internal static partial class InventorTool
 			return bridgeRuns;
 
 		return hidden is null
-			? await ReportOwnHiddenAsync(bridge, selection, installations, started, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false)
+			? await ReportOwnHiddenAsync(bridge, selection, installations, started, jobs, requested, onlyProcess: null, cancellationToken).ConfigureAwait(false)
 			: null;
 	}
 
@@ -388,6 +395,7 @@ internal static partial class InventorTool
 		ReleaseSelection selection,
 		InventorInstallations installations,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		int? requested,
 		int? onlyProcess,
 		CancellationToken cancellationToken)
@@ -401,7 +409,7 @@ internal static partial class InventorTool
 				object own = await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
 
 				// The start that returned still-starting did not reach the shield.
-				return await ShieldHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false) ?? own;
+				return await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) ?? own;
 			}
 			catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
 			{
@@ -522,6 +530,7 @@ internal static partial class InventorTool
 		BridgeClient bridge,
 		ReleaseSelection selection,
 		StartedInventors started,
+		HiddenInventorJobs jobs,
 		InventorRelease release,
 		Process process,
 		HashSet<int>? existing,
@@ -572,7 +581,7 @@ internal static partial class InventorTool
 
 				bool hidden = AutomationProcess.IsAutomation(processId);
 
-				if (hidden && await ShieldHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false) is { } taken)
+				if (hidden && await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) is { } taken)
 					return taken;
 
 				return new
@@ -751,10 +760,11 @@ internal static partial class InventorTool
 		error = "addin-not-deployed",
 		message = "The MCP bridge add-in is not deployed for the release, so Inventor would start without the bridge. " +
 			"Nothing was started. Tell the user, and stop. The user decides if the add-in is deployed: do not build or deploy it unless the user asks. " +
-			"The commands below do it, with Inventor closed.",
+			"The user can run the installer (MSI) again and select the release, or build it from the source with the commands below. Both need Inventor closed.",
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,
+			installer = $"Run the MSI of the installed version again, choose Change, and select 'Add-in for Inventor {release.Year}'.",
 			developmentDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
 			bundleDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"
 		})

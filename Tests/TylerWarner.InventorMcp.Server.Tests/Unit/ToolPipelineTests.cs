@@ -1918,7 +1918,7 @@ public sealed class ToolPipelineTests
 
 			HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 			_ = builder.Logging.ClearProviders();
-			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => TestDialogSettings.TrustsRules);
+			_ = builder.Services.AddInventorServices(new SkillCatalog(), static () => DialogSettings.Defaults);
 			_ = builder.Services.AddSingleton(confirmations);
 			_ = builder.Services.AddSingleton(installations ?? FakeInstallations());
 			_ = builder.Services.AddSingleton(started ?? new StartedInventors());
@@ -1990,7 +1990,9 @@ public sealed class ToolPipelineTests
 			if (Directory.Exists(ConfirmationFolder))
 				Directory.Delete(ConfirmationFolder, recursive: true);
 
-			File.Delete(SettingsFile);
+			// File.Delete throws when the folder does not exist, which is so on a clean PC until another test makes it.
+			if (File.Exists(SettingsFile))
+				File.Delete(SettingsFile);
 		}
 	}
 

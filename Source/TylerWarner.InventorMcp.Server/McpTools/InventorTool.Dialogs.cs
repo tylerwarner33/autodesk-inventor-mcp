@@ -39,7 +39,7 @@ internal static partial class InventorTool
 	}
 
 	[McpServerTool(Name = "inventor_dialog_click", Title = "Click a dialog button", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
-	[Description("Clicks one visible, enabled button of a dialog that blocks Inventor. A click is a user decision: never click a button of a dialog that asks a question (ex. Save changes?) until the user chose that button. Give the handle and the title from inventor_dialogs. Returns the new dialog state, because a rule can show a second dialog after the first.")]
+	[Description("Clicks one visible, enabled button of a dialog that blocks Inventor. A click is a user decision: never click a button of a dialog that asks a question (ex. Save changes?) until the user chose that button. It refuses to run or trust a rule in an iLogic security dialog: only the user can, in Inventor. Give the handle and the title from inventor_dialogs. Returns the new dialog state, because a rule can show a second dialog after the first.")]
 	public static async Task<object> DialogClickAsync(
 		BridgeClient bridge,
 		IBlockingDialogs dialogs,
@@ -64,6 +64,16 @@ internal static partial class InventorTool
 		// The handle can belong to a new window now, so the title must match what the model saw.
 		if (dialog.Title != title)
 			return new { status = nameof(ClickStatus.Refused), message = $"The dialog is now '{dialog.Title}', not '{title}'. Read it again with inventor_dialogs." };
+
+		if (DialogPolicy.CanClick(dialog, button) is false)
+		{
+			return new
+			{
+				status = nameof(ClickStatus.Refused),
+				message = $"'{button}' in '{dialog.Title}' can run or trust an iLogic rule that iLogic flagged, so only the user can click it. " +
+					"Tell the user what the dialog says, and ask them to answer it in Inventor."
+			};
+		}
 
 		ClickOutcome outcome = await Task.Run(() => dialogs.TryClick(state.ProcessId, dialog, button), cancellationToken).ConfigureAwait(false);
 
@@ -130,7 +140,8 @@ internal static partial class InventorTool
 		hiddenOrDisabledButtons = dialog.Buttons.Where(button => button.IsClickable is false && button.IsWindowFrame is false).Select(button => button.Name),
 		options = dialog.Options.Count > 0 ? dialog.Options.Select(option => new { name = option.Name, kind = option.Kind, selected = option.IsSelected }) : null,
 		readError = dialog.ReadError,
-		serverWouldClick = DialogPolicy.ButtonToClick(dialog, settings)
+		serverWouldClick = DialogPolicy.ButtonToClick(dialog, settings),
+		onlyTheUserCanClick = DialogPolicy.UserOnlyButtons(dialog) is { Count: > 0 } userOnly ? userOnly : null
 	};
 
 	/// <summary>

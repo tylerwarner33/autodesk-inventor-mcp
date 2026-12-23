@@ -2,7 +2,7 @@
 name: Live Checks
 description: The checks that need a live Inventor, a real MCP client or a person, and what each one must show
 triggers:
-  - Before a release
+  - Before a release, or after a change of the installer
   - After an update of an MCP client (ex. Claude Code, Claude Desktop, Visual Studio Code), or a new Inventor release or update
   - Adding a test of the Live level, or changing the dialog watch, the connection diagnosis or a tool hint
 globs:
@@ -43,6 +43,37 @@ globs:
 - **The "top face" prompt**, in Visual Studio Code. Ask for a hole in the top face. **Expect:** a `HoleFeature` on +Y,
 	not an extrude cut.
 
+## The installer on a clean PC
+
+`Installer/Test-Installer.ps1` covers the install, change, upgrade and uninstall on a CI runner, which has no Inventor, no
+Claude Code and no desktop. A person does the rest, before the first release and after a change of the installer. Use a Windows 11
+VM with a snapshot for each row, with no .NET, no Visual Studio and no Node.js, and a standard user.
+
+| VM | What it proves |
+| --- | --- |
+| Windows only, no Inventor | The server starts, lists its tools, and `inventor_start` gives a clear error |
+| Inventor 2025.4 | .NET 8 only: the server and the `net8.0` add-in work together |
+| Inventor 2026.4 or 2025.5 | The loader selects the `net10.0` add-in |
+| Inventor 2027 | The add-in with no loader |
+
+First, record the .NET runtimes that the Inventor setup brought, and check that
+`Bin\Public Assemblies\Autodesk.Inventor.Interop.xml` exists. Only PCs with developer tools have shown that file. Then:
+
+- **Install.** **Expect:** no administrator prompt. Record what SmartScreen and Microsoft Defender show. Look at the feature
+	tree, and at the checkbox on the last page.
+- **The add-in.** **Expect:** Inventor loads it one time, and `addin.log` says that the bridge started.
+- **The clients.** **Expect:** `claude mcp list` shows the server as connected, and Claude Desktop shows it as running.
+- **The tools.** Call `inventor_session`, `inventor_eval_csharp`, `inventor_api_lookup` and `inventor_test_copy`, and open a panel.
+- **Registration while Claude Desktop runs.** **Expect:** the window names the problem, and Retry works after you quit it.
+- **A user name with a space, and one with an accent** (ex. `José`). **Expect:** the registration and the uninstall both work.
+- **A new Store install of Claude Desktop**, before and after its first start. Record the folder of its
+	`claude_desktop_config.json`: the package can also use `%LOCALAPPDATA%\Claude-Data` or its own `LocalCache`.
+- **Hidden start**, then close stdin, end only the server by force, end the client by force, and close stdin while Inventor
+	still loads. **Expect:** no `Inventor.exe` stays.
+- **Hidden start with an unsaved change**, then close stdin. **Expect:** Inventor shows its window and keeps the change.
+
+Before a public release, also test one PC with endpoint security software, with the approval of its IT department.
+
 ## A write call with Inventor closed
 
 The unit tests and a script over stdio cover both kinds of client. After a change of the gate, ask Claude Desktop chat and
@@ -64,11 +95,9 @@ documents:
 - **`inventor-busy`.** Open a modal dialog (ex. Parameters) or start a large rebuild, then call a tool.
 	**Expect:** `inventor-busy` or `blocked-by-dialog`. A hang or an unhandled `COMException` is a defect. If Inventor
 	rejects calls, add a retry in `BridgeClient`, which needs no add-in build.
-- **iLogic Security Alert, default settings.** Run a new rule that reads the registry. **Expect:**
-	`blocked-by-dialog` with the text and the buttons, and no click.
-- **iLogic Security Alert, set to be answered.** The same, with test dialog settings. **Expect:** the call succeeds,
-	and `blockingDialogs` lists the click. The answer to the Security Advisor makes iLogic trust the rule from then on, so a
-	test must remove that trust, or stop before the Advisor.
+- **iLogic Security Alert.** Run a new rule that reads the registry, in a saved file. It needs `AddReference "Microsoft.Win32.Registry"`. **Expect:** `blocked-by-dialog` with the text and the
+	buttons, and no click. Then call `inventor_dialog_click` with "Run the rule". **Expect:** `Refused`, and the dialog stays open.
+	With "Don't run the rule". **Expect:** the dialog closes.
 - **`inventor_auto_balloon`.** A view of several hundred parts against the 6 s limit, a drawing that is not open, and
 	`unclearArrowheads`, which must name only balloons that stay.
 
@@ -78,7 +107,7 @@ Do one of these when its topic changes, and record the answer in the file on the
 
 | Question | Record in |
 | --- | --- |
-| The texts of the Security Alert and the Security Advisor for a rule inside a document. The Advisor can differ from that of an external rule, and then it stays open | `.agents/rules/dialogs.md` |
+| The text of the Security Advisor for a rule inside a document | `.agents/rules/dialogs.md` |
 | If a trusted rule keeps its trust after an edit that adds system code (ex. a new `Imports`) | `.agents/rules/dialogs.md` |
 | A dialog of another process (ex. Vault). **Expect:** `blocked-by-dialog` with "its main window is disabled, but it has no dialog", after two checks | `.agents/rules/dialogs.md` |
 | With Inventor as administrator and the client not, if `inventor_dialogs` can read a dialog and `inventor_dialog_click` can click it. The connection works | `.agents/rules/dialogs.md` |

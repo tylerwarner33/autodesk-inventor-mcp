@@ -178,7 +178,8 @@ which runs the highest version from its own cache folder, the same pattern as `n
 	not `VersionSuffix`, because `Directory.Build.props` sets `Version`.
 - Incremental through a stamp file, not `GeneratePackageOnBuild`, which packs on each build.
 - The newest five versions stay in the feed and the cache. A cache folder is renamed (to `_deleting-...`, which does
-	not parse as a version) before it is deleted, because a running server reads its `InventorApi` XML on demand.
+	not parse as a version) before it is deleted, because Windows refuses to delete a file that a running server loaded,
+	and a delete file by file would leave a broken version.
 	Windows refuses the rename while a server runs from the folder, so that folder waits for a later build.
 - `dotnet`, not `dnx`, because `dnx` is a `.cmd` file, and some clients start one only through `cmd /c`.
 - `--yes` because the client owns stdin, and `DOTNET_NOLOGO=1` because the first run banner on stdout corrupts the
@@ -187,12 +188,11 @@ which runs the highest version from its own cache folder, the same pattern as `n
 	because the id is not reserved on nuget.org.
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
-- The `InventorApi` XML is `Pack="false"`, or it goes into the package three times.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server
-starts Inventor as its child process").
+starts Inventor as its child process"). An installed server has no such job (see "The installer").
 
 Each client is configured in its own user file, and the repository holds no client configuration.
 `Docs/Connecting-Clients.md` has a "Using the server" setup against a team feed and a "Developing the server" setup
@@ -368,6 +368,8 @@ gets the variables of the MCP client.
 
 - When the server ends normally, the SDK removes the kill flag. A normal Inventor stays open, and
 	`HiddenInventorCleanup` closes a hidden one.
+- An installed server runs with no `dotnet tool exec`, so it has no job. An Inventor with a window then stays when the
+	server is killed. A hidden one has its own job (see "A hidden Inventor ends with the server").
 - When Claude Code crashes or `dotnet tool exec` is killed, Windows ends Inventor at once, with or without a window, and
 	unsaved changes are lost. For a hidden Inventor that is better than a process that no user can see. The tool
 	description tells it to the model.
@@ -463,7 +465,60 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. The
 	close button of such an Inventor only hides the window, so a timer stays in Inventor and quits it when the window
 	hides. Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
-	that kills the server skips this, and the job of `dotnet tool exec` then ends the process.
+	that kills the server skips this, and the job of the process then ends it.
+
+### A hidden Inventor ends with the server
+
+`HiddenInventorJobs` puts each hidden Inventor in its own job object with `KILL_ON_JOB_CLOSE`. Only the server holds the
+handle, so Windows ends the Inventor when the server ends by force. Without it, an installed server leaves a process that
+no user can see.
+
+- `inventor_window` turns the flag off before the window shows, and on after it hides, because a person can work in an
+	Inventor with a window.
+- At a normal end, the flag goes off after the cleanup for each Inventor whose add-in answered. The cleanup can leave it
+	open with unsaved changes, or reach its time limit, and the job must not end that Inventor.
+- An Inventor that still loads at a normal end keeps its flag, so its job ends it. No tool call reached it, so it holds no work
+	of the session, and no later server could find it.
+- The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
+	it, so it must not end with this server.
+- A failed assignment is a warning in the log. The start continues.
+- The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
+	or `dotnet tool exec` already has the server in a job.
+
+### The installer
+
+One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
+`Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
+
+- **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
+	2026.4 update and 2027 bring .NET 10, and that setup ignores a failed runtime install. We must then release each .NET
+	security fix: the .NET SDK of the build selects the runtime version in the file.
+	Rejected: a .NET runtime in the installer (it needs administrator rights), and trimming or Native AOT (the MCP SDK and the
+	JSON contract use reflection).
+- **`dotnet tool exec` stays the developer setup only**, because it needs the .NET SDK and a package feed.
+- **For one user**, so it needs no administrator. `InventorInstallations.IsAddInDeployed` reads only the folders of the user.
+	An install for all users needs a change there. `SECURITY.md` says why an IT department can want one.
+- **No check for a new version on the internet.** The user gets a new MSI by hand.
+- **No `.mcpb` bundle for Claude Desktop.** It cannot install the add-in, so it does not replace the MSI.
+- **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee when the release makes revenue.
+- **`register` is a command of the server**, not a second program, which would add a second .NET runtime of 70 MB. Claude Code
+	owns its configuration, so the command calls `claude mcp`. Claude Desktop has no such command, so its file is edited.
+- **The last page shows the result of `register` in a window**, because Windows Installer discards the output of a page. Claude
+	Desktop often runs during a first install, and the entry then fails until the user quits it and selects Retry.
+- **`claude mcp get` starts the server** for its connection check, so `unregister` waits for that process before the uninstall
+	deletes the file.
+- **The same version is an upgrade**, because each build of the MSI has a new product code.
+- **The installer never closes a program.** It stops when Inventor or the server runs, and Restart Manager is off, because it
+	can end Inventor in an install with no pages.
+- **The checks have an exact place in the sequence.** The process check is before `InstallValidate`: its default place is after
+	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
+- **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
+- **SignPath will sign the finished MSI in one request**, our files in it included ("deep signing"), so a release needs one
+	approval. `.signpath/artifact-configurations/default.xml` says what to sign. Rejected: one request for the files and a
+	second one for the MSI, which needs 2 approvals and gives the same result.
+- **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
+- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write. The install test needs a
+	runner with no data folder, and tests the MSI that the last job publishes.
 
 ### The server waits for Inventor, not the model
 
@@ -501,7 +556,8 @@ Claude Code sends a token with each tool call, but progress does not extend its 
 
 `Autodesk.Inventor.Interop.dll` and its documentation come from the NuGet package
 [`TylerWarner.Inventor.Api.Interop`](https://www.nuget.org/packages/TylerWarner.Inventor.Api.Interop), so the
-repository builds with no Inventor installed. `InventorInteropPackageVersion` in `Directory.Build.props` selects it.
+repository builds and tests with no Inventor installed. Neither file ships: at run time, the add-in and the server use
+the files of the installed Inventor. `InventorInteropPackageVersion` in `Directory.Build.props` selects it.
 
 - **Always the first build of the release (`<year>.0.0`).** The add-in binds to the interop that Inventor loaded, and
 	.NET refuses a loaded assembly with a lower version than the compiled one. The build also fails if the code uses a
@@ -509,17 +565,17 @@ repository builds with no Inventor installed. `InventorInteropPackageVersion` in
 - **Compile time only.** The package holds only a `ref/` assembly, and `AddInLoadContext` defers the interop to
 	Inventor's copy. The types are not embedded, because embedded types cannot carry the event interfaces of the
 	activity feed.
-- **The server gets the documentation through `PackageDownload`**, one package for each release, copied to
-	`InventorApi\<year>.xml`.
-- **The documentation is the latest update.** An update adds members, and a snippet compiles against the running
-	Inventor, so `inventor_api_lookup` must find them. `InventorApiDocumentationVersions` in `TylerWarner.InventorMcp.Server.csproj`
-	names the packages. Raise a version by hand when a newer update is published. The build fails when a supported
-	release has no package. On an earlier update, a missing member fails to compile with a HINT of near members.
-- **Without the copy, the server reads the file that Inventor installed.** Inventor puts
-	`Autodesk.Inventor.Interop.xml` in `Bin\Public Assemblies` and `Bin` of each release.
-	`-p:BundleInventorApiDocumentation=false` leaves the copy out, so an installer ships no Autodesk file. The installed
-	files of 2025.5, 2026.4 and 2027.2 are the same bytes as the packages (see `Docs/Research/Install-Without-Sdk.md`).
-	The copy beside the server comes first when both exist.
+- **The server reads the documentation that Inventor installed.** Inventor puts `Autodesk.Inventor.Interop.xml` in
+	`Bin\Public Assemblies` and `Bin` of each release, and the registry gives the install folder. The server ships no
+	copy, so no package or installer of the server holds an Autodesk file. `inventor_api_lookup` covers only the
+	installed releases. For another release, or on a PC with no Inventor, it gives the error `documentation-not-found`: an
+	empty list means that the member does not exist, and an answer from another release can name a wrong member. The installed file is the documentation of the
+	installed update, so a snippet and the lookup agree.
+- **The tests get the documentation through `PackageDownload`**, one package for each release, copied to
+	`InventorApi\<year>.xml` beside the tests, because CI has no Inventor. `InventorApiDocumentationVersions` in
+	`TylerWarner.InventorMcp.Server.Tests.csproj` names the packages of the latest updates. Raise a version by hand when
+	a newer update is published. The build fails when a supported release has no package. The installed files of
+	2025.5, 2026.4 and 2027.2 are the same bytes as these packages.
 
 `inventor_api_lookup` uses the file of the connected release, because the 2027 file names members that 2025 does not
 have.
@@ -781,6 +837,9 @@ until a person restarts the server.
 - It also checks before it sends a call, because the modal loop of an open dialog still runs the add-in's work, and a
 	new call would run nested in it. A `"Wait"` dialog holds the request here until it closes.
 - `inventor_dialogs` and `inventor_dialog_click` use the same service with no bridge call.
+- **The iLogic security dialogs have no setting and no click that allows a rule** (`DialogPolicy.CanClick`). They ask a person if a
+	flagged rule is safe, so an answer of the server or of a model would remove that check. They are rare, so the wait is
+	acceptable. Rejected: a setting that is off by default, because it still ships a way around the check.
 - The UI Automation COM interop (`Interop.UIAutomationClient`) replaces `System.Windows.Automation`, so the server needs
 	no .NET Desktop Runtime.
 

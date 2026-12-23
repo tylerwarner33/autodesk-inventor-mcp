@@ -4,6 +4,7 @@ using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Setup;
 using TylerWarner.InventorMcp.Server.Telemetry;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -11,6 +12,14 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 using Serilog;
+
+// The installer registers the server in the Claude apps with these commands. They start no MCP server.
+if (SetupCommand.Matches(args))
+{
+	Environment.ExitCode = SetupCommand.Run(args, Console.Out);
+
+	return;
+}
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 

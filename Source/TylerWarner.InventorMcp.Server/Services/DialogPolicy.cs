@@ -42,11 +42,13 @@ internal static partial class DialogPolicy
 
 	/// <summary>
 	/// 	The iLogic Security Alert for a rule that iLogic detects to be potentially unsafe.
+	/// 	Only a person allows the rule, so no setting answers it. See <see cref="CanClick"/>.
 	/// </summary>
 	public const string SecurityAlertType = "iLogicSecurityAlert";
 
 	/// <summary>
 	/// 	The iLogic Security Advisor, which comes after "Run the rule" in the Security Alert.
+	/// 	Only a person trusts the rule, so no setting answers it. See <see cref="CanClick"/>.
 	/// </summary>
 	public const string SecurityAdvisorType = "iLogicSecurityAdvisor";
 
@@ -99,18 +101,19 @@ internal static partial class DialogPolicy
 	private const string SecurityAlertTitle = "Security Alert";
 	private const string SecurityAlertMessage = "iLogic has disabled a potentially harmful rule.";
 	private const string SecurityAdvisorTitle = "iLogic Security Advisor";
-	private const string TrustThisRuleOption = "Assume that this external rule is safe";
 	private const string VaultLogInTitle = "Log In";
 	private const string VaultLogInField = "Vault:";
 	private const string VaultDownloadProgressTitle = "Download progress";
 	private const string CancelButton = "Cancel";
 
-	private static readonly string[] _securityAlertDetailsButtons = ["Show details", "Hide details"];
-
 	/// <summary>
-	/// 	The Advisor's buttons apart from OK. The unnamed one is the help icon.
+	/// 	The buttons of the iLogic security dialogs that neither run nor trust a rule.
 	/// </summary>
-	private static readonly string[] _securityAdvisorOtherButtons = ["Security Options", "<< Back", ""];
+	private static readonly Dictionary<string, string[]> _securityButtons = new(StringComparer.Ordinal)
+	{
+		[SecurityAlertType] = [DontRunRuleButton, "Show details", "Hide details"],
+		[SecurityAdvisorType] = ["<< Back"]
+	};
 
 	/// <summary>
 	/// 	The buttons that <c>DialogSettings.json</c> may name for each dialog type, apart from "Ask".
@@ -122,8 +125,9 @@ internal static partial class DialogPolicy
 		[MessageBoxType] = [OkButton],
 		[DotNetErrorType] = [ContinueButton],
 		[MigrationType] = [OkButton],
-		[SecurityAlertType] = [RunRuleButton, DontRunRuleButton],
-		[SecurityAdvisorType] = [OkButton],
+		// No button: iLogic asks a person if a flagged rule is safe, so the server never answers.
+		[SecurityAlertType] = [],
+		[SecurityAdvisorType] = [],
 		// No button: the server never signs in for the user.
 		[VaultLogInType] = [],
 		// Not a button: the server waits, and never clicks Cancel, which stops the download.
@@ -204,13 +208,44 @@ internal static partial class DialogPolicy
 			MigrationType => HasOnly(buttons, [OkButton, MigrationCancelButton], [MigrationHelpButton]),
 			DotNetErrorType => dialog.Text.Contains(DisposedObjectMessage, StringComparison.Ordinal)
 				&& HasOnly(buttons, [ContinueButton], [DotNetErrorDetailsButton]),
-			SecurityAlertType => HasOnly(buttons, [RunRuleButton, DontRunRuleButton], _securityAlertDetailsButtons),
-			SecurityAdvisorType => HasOnly(buttons, [OkButton], _securityAdvisorOtherButtons) && TrustsOnlyThisRule(dialog.Options),
 			_ => buttons is [OkButton]
 		};
 
 		return asRead ? button : null;
 	}
+
+	/// <summary>
+	/// 	True when <c>inventor_dialog_click</c> may click the button after the user chose it.
+	/// </summary>
+	/// <remarks>
+	/// 	False for each button of the iLogic security dialogs that can run or trust a rule, so only a person at the dialog
+	/// 	can do that. The list has the permitted buttons, so a button that a later release adds is refused.
+	/// 	"Run the rule" is refused on every dialog, because a dialog whose text could not be read has a different type.
+	/// </remarks>
+	/// <param name="dialog">
+	/// 	The dialog.
+	/// </param>
+	/// <param name="button">
+	/// 	The button text.
+	/// </param>
+	public static bool CanClick(DialogSnapshot dialog, string button) =>
+		button != RunRuleButton
+		&& (Classify(dialog) is not string type
+			|| _securityButtons.TryGetValue(type, out string[]? permitted) is false
+			|| permitted.Contains(button)
+			|| (type == SecurityAlertType && button == OkButton && OnlySaysThatTheRuleIsDisabled(dialog)));
+
+	/// <summary>
+	/// 	True for the alert of a file that was never saved, which offers no way to run the rule, so OK only closes it.
+	/// </summary>
+	private static bool OnlySaysThatTheRuleIsDisabled(DialogSnapshot dialog) =>
+		dialog.ReadError is null && dialog.Buttons.Any(button => button.Name == RunRuleButton) is false;
+
+	/// <summary>
+	/// 	The visible buttons of the dialog that <see cref="CanClick"/> leaves to a person.
+	/// </summary>
+	public static IReadOnlyList<string> UserOnlyButtons(DialogSnapshot dialog) =>
+		[.. dialog.GetClickableButtons().Where(button => button.Length > 0 && CanClick(dialog, button) is false)];
 
 	/// <summary>
 	/// 	True when the server clicks a button of the dialog.
@@ -249,10 +284,6 @@ internal static partial class DialogPolicy
 	public static string ClickConsequence(string? type, string button) => (type, button) switch
 	{
 		(MigrationType, _) => ", so the files were saved in this release's format",
-		(SecurityAlertType, RunRuleButton) => ", so iLogic runs the rule",
-		(SecurityAlertType, DontRunRuleButton) =>
-			", so iLogic disabled the rule until a person enables it in Tools > Options > iLogic Configuration",
-		(SecurityAdvisorType, _) => ", so iLogic trusts this rule on this machine from now on",
 		_ => string.Empty
 	};
 
@@ -262,16 +293,6 @@ internal static partial class DialogPolicy
 	private static bool HasOnly(IReadOnlyList<string> buttons, string[] required, string[] allowed) =>
 		required.All(buttons.Contains)
 		&& buttons.All(button => required.Contains(button) || allowed.Contains(button));
-
-	/// <summary>
-	/// 	True when the selected option of the Advisor trusts only the one rule.
-	/// </summary>
-	/// <remarks>
-	/// 	The other option trusts every external rule in the folder, so OK must not confirm it.
-	/// 	With no option read, the scope is not known, so the dialog stays open.
-	/// </remarks>
-	private static bool TrustsOnlyThisRule(IReadOnlyList<DialogOption> options) =>
-		options.Where(option => option.IsSelected).Select(option => option.Name).SequenceEqual([TrustThisRuleOption], StringComparer.Ordinal);
 
 	[GeneratedRegex(@"^Error on line \d+ in rule: ", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
 	private static partial Regex ILogicErrorTitle();

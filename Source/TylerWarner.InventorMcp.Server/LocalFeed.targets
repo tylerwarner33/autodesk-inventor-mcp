@@ -50,7 +50,7 @@
 
 		A cache folder is renamed first and deleted only when the rename succeeds. Windows refuses the rename while a
 		server runs from the folder, so a folder in use is kept for a later build. Never delete it file by file:
-		a running server reads its InventorApi XML only when a lookup comes in.
+		Windows refuses to delete a file that a running server loaded, so a delete file by file leaves a broken version.
 		The new name must not parse as a version, or NuGet would list it.
 	-->
 	<UsingTask TaskName="PruneLocalFeed"

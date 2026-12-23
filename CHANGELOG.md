@@ -6,6 +6,27 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.0] - 2026-12-23
+
+### Breaking
+- The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+### Added
+- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- `TylerWarner.InventorMcp.Server.exe register` and `unregister` add and remove the server in Claude Code and Claude Desktop. An entry that starts another command stays, unless you give `--force`. The last page of the installer shows the result, and can try again (ex. after you quit Claude Desktop). ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- A [code signing policy](CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+### Changed
+- A hidden Inventor ends when the server is ended by force, also when the server runs without `dotnet tool exec`. After `inventor_window` shows it, it stays. One that still loads when the server ends no longer stays with no window. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- Each file of the server and the add-in has the product name `TylerWarner Inventor MCP Server`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- `inventor_api_lookup` reads the API documentation of each installed Inventor release (`Autodesk.Inventor.Interop.xml` in its `Bin\Public Assemblies` folder). It answers for the installed update of each release. For a release that is not installed, it returns the error `documentation-not-found`, and never an answer from another release. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+### Removed
+- The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. The build property `BundleInventorApiDocumentation` of 4.1.0 is gone. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+### Security
+- `inventor_dialog_click` refuses each button that runs or trusts an iLogic rule in these two dialogs, so only a person at Inventor can allow a rule that iLogic flagged. `inventor_dialogs` lists these buttons in `onlyTheUserCanClick`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
 ## [4.2.0] - 2026-12-23
 
 ### Added

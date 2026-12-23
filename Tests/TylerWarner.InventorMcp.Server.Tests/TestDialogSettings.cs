@@ -10,15 +10,6 @@ internal static class TestDialogSettings
 	private static readonly Lazy<string> _defaultText = new(ReadDefaultText);
 
 	/// <summary>
-	/// 	The settings of a user who lets the server run a flagged iLogic rule and trust it.
-	/// </summary>
-	/// <remarks>
-	/// 	The embedded defaults leave both security dialogs open, so the tests of those clicks opt in.
-	/// </remarks>
-	public static DialogSettings TrustsRules { get; } =
-		WithUserFile("""{ "iLogicSecurityAlert": "Run the rule", "iLogicSecurityAdvisor": "OK" }""");
-
-	/// <summary>
 	/// 	The embedded defaults with a user file.
 	/// </summary>
 	/// <param name="userText">

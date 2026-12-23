@@ -40,17 +40,13 @@
 	"migration": "Ask",
 
 	// "Security Alert": "iLogic has disabled a potentially harmful rule."
-	// "Run the rule" runs the rule, and the "iLogicSecurityAdvisor" entry then sets whether iLogic trusts it from now on.
-	// "Don't run the rule" disables the rule until a person enables it in Tools > Options > iLogic Configuration.
-	// "Ask" by default, because "Run the rule" runs code that iLogic flagged, from any file that a call opens.
-	// Values: "Run the rule", "Don't run the rule", "Ask".
+	// iLogic asks a person if a rule that it flagged is safe, so the server never answers it.
+	// Values: "Ask".
 	"iLogicSecurityAlert": "Ask",
 
 	// "iLogic Security Advisor", which comes after "Run the rule".
-	// "OK" trusts the one rule on this machine. The server clicks it only when the selected option is
-	// "Assume that this external rule is safe", and never when the option for all rules in the folder is selected.
-	// "Ask" by default, because "OK" trusts the rule from now on.
-	// Values: "OK", "Ask".
+	// "OK" trusts the rule on this machine from now on, so the server never answers it.
+	// Values: "Ask".
 	"iLogicSecurityAdvisor": "Ask",
 
 	// The Vault "Log In" dialog, which can hold Inventor while it starts, before the MCP bridge add-in loads.

@@ -38,7 +38,6 @@
 		<AssemblyName>TylerWarner.InventorMcp.AddIn</AssemblyName>
 		<AssemblyTitle>TylerWarner Inventor MCP Bridge</AssemblyTitle>
 		<Description>Exposes the running Inventor session to the TylerWarner Inventor MCP server over a named pipe.</Description>
-		<Product>TylerWarner Inventor MCP Bridge</Product>
 
 		<EnableComHosting>false</EnableComHosting>
 		<!-- Inventor discovers the add-in through the .addin manifest, so the class only has to be COM visible. -->

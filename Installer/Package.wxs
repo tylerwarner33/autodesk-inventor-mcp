@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+	The per-user installer of the server and the add-in. Build it with Installer/Build-Installer.ps1.
+	The decisions are in Docs/Architecture.md, "The installer".
+	A new Inventor release needs a manifest search, a folder, a feature, a component group and its part of 2 conditions.
+	InstallerPackageTests fails when a supported release is missing.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+	<Package Name="TylerWarner Inventor MCP Server"
+	         Manufacturer="Tyler Warner"
+	         Version="$(var.ProductVersion)"
+	         UpgradeCode="0317E19A-348C-450F-8B2E-C0B896445839"
+	         Scope="perUser"
+	         Compressed="yes">
+
+		<!-- The same version too: each build has a new product code, so without it 2 builds of one version are 2 products. -->
+		<MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+		<MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+		<Property Id="ARPURLINFOABOUT" Value="https://github.com/tylerwarner33/autodesk-inventor-mcp" />
+
+		<!-- Windows must never end Inventor to replace a file. The checks below stop the install instead. -->
+		<Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
+		<!-- 1 registers the server in the Claude apps during an install with no pages (ex. msiexec /qn). -->
+		<Property Id="REGISTERCLAUDE" Secure="yes" />
+
+		<!--
+			A development manifest, or a bundle that this MSI did not install, would load the add-in a second time.
+			In Package, not in a Fragment: a property in a condition does not link a fragment.
+		-->
+		<Property Id="DEVMANIFEST2025" Secure="yes">
+			<DirectorySearch Id="DevFolder2025" Path="[AppDataFolder]Autodesk\Inventor 2025\Addins" Depth="0">
+				<FileSearch Id="DevFile2025" Name="TylerWarner.InventorMcp.AddIn.addin" />
+			</DirectorySearch>
+		</Property>
+		<Property Id="DEVMANIFEST2026" Secure="yes">
+			<DirectorySearch Id="DevFolder2026" Path="[AppDataFolder]Autodesk\Inventor 2026\Addins" Depth="0">
+				<FileSearch Id="DevFile2026" Name="TylerWarner.InventorMcp.AddIn.addin" />
+			</DirectorySearch>
+		</Property>
+		<Property Id="DEVMANIFEST2027" Secure="yes">
+			<DirectorySearch Id="DevFolder2027" Path="[AppDataFolder]Autodesk\Inventor 2027\Addins" Depth="0">
+				<FileSearch Id="DevFile2027" Name="TylerWarner.InventorMcp.AddIn.addin" />
+			</DirectorySearch>
+		</Property>
+		<Property Id="OTHERBUNDLE" Secure="yes">
+			<DirectorySearch Id="BundleFolderSearch" Path="[AppDataFolder]Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn" Depth="0" />
+		</Property>
+
+		<StandardDirectory Id="LocalAppDataFolder">
+			<Directory Id="ProgramsFolder" Name="Programs">
+				<Directory Id="VendorFolder" Name="TylerWarner">
+					<Directory Id="INSTALLFOLDER" Name="InventorMcp">
+						<Directory Id="SERVERFOLDER" Name="Server" />
+					</Directory>
+				</Directory>
+			</Directory>
+		</StandardDirectory>
+		<StandardDirectory Id="AppDataFolder">
+			<Directory Id="AutodeskFolder" Name="Autodesk">
+				<Directory Id="PluginsFolder" Name="ApplicationPlugins">
+					<Directory Id="BUNDLEFOLDER" Name="TylerWarner.InventorMcp.AddIn">
+						<Directory Id="ContentsFolder" Name="Contents">
+							<Directory Id="CONTENTS2025" Name="2025" />
+							<Directory Id="CONTENTS2026" Name="2026" />
+							<Directory Id="CONTENTS2027" Name="2027" />
+						</Directory>
+					</Directory>
+				</Directory>
+			</Directory>
+		</StandardDirectory>
+
+		<Feature Id="Product" Title="MCP server" Description="The server that an AI client starts." Display="expand" AllowAbsent="no" AllowAdvertise="no">
+			<ComponentGroupRef Id="ServerFiles" />
+
+			<Feature Id="AddIn2025" Title="Add-in for Inventor 2025" AllowAdvertise="no">
+				<ComponentGroupRef Id="AddInFiles2025" />
+			</Feature>
+			<Feature Id="AddIn2026" Title="Add-in for Inventor 2026" AllowAdvertise="no">
+				<ComponentGroupRef Id="AddInFiles2026" />
+			</Feature>
+			<Feature Id="AddIn2027" Title="Add-in for Inventor 2027" AllowAdvertise="no">
+				<ComponentGroupRef Id="AddInFiles2027" />
+			</Feature>
+		</Feature>
+
+		<!-- Each sets its property when the program runs. With no close message, the installer never closes a program. -->
+		<util:CloseApplication Id="FindInventor" Target="Inventor.exe" Property="INVENTORRUNS" CloseMessage="no" RebootPrompt="no" />
+		<util:CloseApplication Id="FindServer" Target="TylerWarner.InventorMcp.Server.exe" Property="SERVERRUNS" CloseMessage="no" RebootPrompt="no" />
+
+		<CustomAction Id="StopForInventor" Error="Autodesk Inventor is running. Save your work, close Inventor, and try again." />
+		<CustomAction Id="StopForServer" Error="The Inventor MCP server is running. Close the AI clients that use it (quit Claude Desktop from the tray), and try again." />
+		<CustomAction Id="StopForDevelopmentManifest" Error="A development copy of the add-in is deployed for a release that you selected. Remove TylerWarner.InventorMcp.AddIn.addin from the Addins folder of that release in %APPDATA%\Autodesk, and try again." />
+		<CustomAction Id="StopForOtherBundle" Error="A copy of the add-in that this installer did not install exists. Remove the folder %APPDATA%\Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn, and try again." />
+		<CustomAction Id="StopForNoRelease" Error="Select the add-in for at least one Inventor release." />
+
+		<!-- The output of the server goes to the MSI log. A failed registration does not fail the install. -->
+		<SetProperty Id="WixQuietExec64CmdLine" Value="&quot;[SERVERFOLDER]TylerWarner.InventorMcp.Server.exe&quot; register all" After="InstallFinalize" Sequence="execute" Condition="REGISTERCLAUDE = 1 AND NOT REMOVE" />
+		<CustomAction Id="RegisterClients" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="immediate" Return="ignore" />
+		<SetProperty Id="UnregisterClients" Value="&quot;[SERVERFOLDER]TylerWarner.InventorMcp.Server.exe&quot; unregister all" Before="UnregisterClients" Sequence="execute" />
+		<CustomAction Id="UnregisterClients" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64" Execute="deferred" Impersonate="yes" Return="ignore" />
+
+		<InstallExecuteSequence>
+			<!--
+				All before InstallValidate. The default place of the process check is after RemoveExistingProducts, which is
+				too late in an upgrade. The checks of the selected features come after MigrateFeatureStates, because an
+				upgrade gets the selection of the old version there.
+				UPGRADINGPRODUCTCODE: the removal of the old version in an upgrade makes no checks of its own.
+			-->
+			<Custom Action="override Wix4CloseApplications_X64" After="CostFinalize" Condition="NOT UPGRADINGPRODUCTCODE" />
+			<Custom Action="StopForInventor" After="Wix4CloseApplications_X64" Condition="INVENTORRUNS AND NOT UPGRADINGPRODUCTCODE" />
+			<Custom Action="StopForServer" After="StopForInventor" Condition="SERVERRUNS AND NOT UPGRADINGPRODUCTCODE" />
+			<Custom Action="StopForDevelopmentManifest" After="MigrateFeatureStates" Condition="(DEVMANIFEST2025 AND &amp;AddIn2025 = 3) OR (DEVMANIFEST2026 AND &amp;AddIn2026 = 3) OR (DEVMANIFEST2027 AND &amp;AddIn2027 = 3)" />
+			<Custom Action="StopForOtherBundle" After="StopForDevelopmentManifest" Condition="OTHERBUNDLE AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+			<Custom Action="StopForNoRelease" After="StopForOtherBundle" Condition="NOT Installed AND NOT (&amp;AddIn2025 = 3 OR &amp;AddIn2026 = 3 OR &amp;AddIn2027 = 3)" />
+
+			<Custom Action="UnregisterClients" Before="RemoveFiles" Condition="REMOVE = &quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+			<Custom Action="RegisterClients" After="SetWixQuietExec64CmdLine" Condition="REGISTERCLAUDE = 1 AND NOT REMOVE" />
+		</InstallExecuteSequence>
+
+		<WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+		<Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Add the server to Claude Code and Claude Desktop" />
+		<Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+		<ui:WixUI Id="WixUI_FeatureTree" />
+		<UI>
+			<!-- The page discards the output, so the server shows the result (ex. Claude Desktop runs) in a window. -->
+			<Publish Dialog="ExitDialog" Control="Finish" Property="WixQuietExec64CmdLine" Value="&quot;[SERVERFOLDER]TylerWarner.InventorMcp.Server.exe&quot; register all --show-result" Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+			<Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="RegisterClients" Order="2" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+		</UI>
+	</Package>
+
+	<Fragment>
+		<ComponentGroup Id="ServerFiles" Directory="SERVERFOLDER">
+			<Files Include="$(var.Staging)\Server\**" />
+		</ComponentGroup>
+		<ComponentGroup Id="AddInFiles2025">
+			<Files Directory="BUNDLEFOLDER" Include="$(var.Staging)\Bundle\TylerWarner.InventorMcp.AddIn.2025.addin" />
+			<Files Directory="CONTENTS2025" Include="$(var.Staging)\Bundle\Contents\2025\**" />
+		</ComponentGroup>
+		<ComponentGroup Id="AddInFiles2026">
+			<Files Directory="BUNDLEFOLDER" Include="$(var.Staging)\Bundle\TylerWarner.InventorMcp.AddIn.2026.addin" />
+			<Files Directory="CONTENTS2026" Include="$(var.Staging)\Bundle\Contents\2026\**" />
+		</ComponentGroup>
+		<ComponentGroup Id="AddInFiles2027">
+			<Files Directory="BUNDLEFOLDER" Include="$(var.Staging)\Bundle\TylerWarner.InventorMcp.AddIn.2027.addin" />
+			<Files Directory="CONTENTS2027" Include="$(var.Staging)\Bundle\Contents\2027\**" />
+		</ComponentGroup>
+	</Fragment>
+</Wix>

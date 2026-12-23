@@ -5,7 +5,12 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>4.2.0</Version>
+		<Version>5.0.0</Version>
+
+		<!-- The same on each file, because the code signing service compares them. See CODE_SIGNING_POLICY.md. -->
+		<Product>TylerWarner Inventor MCP Server</Product>
+		<Company>Tyler Warner</Company>
+		<Copyright>Copyright (c) 2026 Tyler Warner</Copyright>
 
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>

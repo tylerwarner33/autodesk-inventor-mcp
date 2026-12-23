@@ -5,6 +5,9 @@ How to install the TylerWarner Inventor MCP server and use it from Claude.
 The server lets Claude see and drive a running Inventor session, 2025 through 2027: read documents, parameters,
 iProperties and feature health, watch an automation loop as it runs, and change or create geometry.
 
+This guide builds the server from the source. To install it with no .NET SDK, see `Docs/Installer.md`, then continue
+at "Inventor must be running".
+
 ## Requirements
 
 - Autodesk Inventor 2025, 2026 or 2027, to run. It is not needed to build.

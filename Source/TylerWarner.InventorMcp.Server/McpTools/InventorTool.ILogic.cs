@@ -149,9 +149,8 @@ internal static partial class InventorTool
 		result has the backup path and a diff of the change.
 
 		If iLogic detects the changed rule to be potentially unsafe (ex. it reads the registry), its next run shows an
-		iLogic Security Alert. The server answers it as the user's dialog settings say, and lists the click in
-		blockingDialogs. If the call returns blocked-by-dialog, never answer it for the user: 'Don't run the rule'
-		disables the rule.
+		iLogic Security Alert, and the call returns blocked-by-dialog. Only the user can run or trust the rule, in
+		Inventor. Do not click 'Don't run the rule' unless the user chose it, because it disables the rule.
 
 		Read the 'ilogic-rule-edit' skill (inventor_skill) before the first change: it has the steps before and after.
 		""")]
