@@ -91,7 +91,7 @@ internal static class InventorLauncher
 	/// </summary>
 	/// <remarks>
 	/// 	Windows can slow a program that has no window, and a hidden Inventor then loads many times slower.
-	/// 	See <c>Docs/Research/Hidden-Inventor.md</c>.
+	/// 	See <c>.agents/rules/hidden-inventor.md</c>.
 	/// </remarks>
 	/// <param name="process">
 	/// 	The process that <see cref="Start"/> returned.

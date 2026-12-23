@@ -33,7 +33,8 @@ agents that work on this repository.
 - **[Installer](Docs/Installer.md)** - install with an MSI, with no .NET SDK (unsigned, for testing)
 - **[Connecting Clients](Docs/Connecting-Clients.md)** - the entry for Claude Code, Claude Desktop, Visual Studio and Visual Studio Code
 - **[Starting Inventor and Releases](Docs/Inventor-Releases.md)** - start Inventor from Claude, and use Inventor 2025, 2026 and 2027 together
-- **[Tools and Code Execution](Docs/Tools.md)** - every tool, the safeguards on code execution, and how to limit what a model can do
+- **[Tools and Code Execution](Docs/Tools.md)** - every tool, and the safeguards on code execution
+- **[Tool Settings](Docs/Tool-Settings.md)** - limit what a model can do, when the server asks you before a write, and how Inventor starts
 - **[Dialog Settings](Docs/Dialog-Settings.md)** - how the server answers each Inventor dialog that blocks a call
 - **[Plugin Development Loop](Docs/Plugin-Development-Loop.md)** - run and iterate on a plugin in a live session
 - **[Telemetry](Docs/Telemetry.md)** - optional traces and metrics, off by default

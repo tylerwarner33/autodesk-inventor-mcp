@@ -9,6 +9,14 @@
 
 List<Document> __documentsOpenedHere = new();
 
+// A part or an assembly with model states is open as one factory and a member for each state in use.
+bool __IsModelStateFactory(Document document) => document switch
+{
+	PartDocument part => part.ComponentDefinition.IsModelStateFactory,
+	AssemblyDocument assembly => assembly.ComponentDefinition.IsModelStateFactory,
+	_ => false
+};
+
 // Returns the open document that a name means, or null when none is open.
 // The name is a full document name (the path with the model state, ex. C:\Parts\Bracket.ipt<State2>), a path, or a
 // display name. The rules are the same as for the documentName of a tool: an open model state has a factory and a
@@ -19,12 +27,6 @@ Document? FindOpenDocument(string name)
 	// COM gives null, not an empty string, for the path and the full document name of a document that was never saved.
 	bool Same(string? value) => !string.IsNullOrEmpty(value) && string.Equals(value, name, StringComparison.OrdinalIgnoreCase);
 	string FullName(Document document) => document.FullDocumentName ?? "";
-	bool IsFactory(Document document) => document switch
-	{
-		PartDocument part => part.ComponentDefinition.IsModelStateFactory,
-		AssemblyDocument assembly => assembly.ComponentDefinition.IsModelStateFactory,
-		_ => false
-	};
 
 	// A document that was never saved has no full document name, so it is a group of its own.
 	List<List<Document>> matches = new();
@@ -45,7 +47,7 @@ Document? FindOpenDocument(string name)
 	if (matches.Count > 1)
 		throw new ArgumentException($"'{name}' matches {matches.Count} open documents. Use one of these full document names: {string.Join("; ", matches.Select(group => FullName(group[0]).Length > 0 ? FullName(group[0]) : group[0].DisplayName))}.");
 
-	return matches.Count == 0 ? null : matches[0].FirstOrDefault(IsFactory) ?? matches[0][0];
+	return matches.Count == 0 ? null : matches[0].FirstOrDefault(__IsModelStateFactory) ?? matches[0][0];
 }
 
 // Returns the open document that a name means (see FindOpenDocument), or opens the file and remembers that this
@@ -79,6 +81,70 @@ void CloseDocumentsOpenedHere()
 			__documentsOpenedHere.Remove(document);
 		}
 	}
+}
+
+// Saves a document that has a path, and throws before it writes any file when the save could do harm: a file would change
+// to this release, a file cannot be written, or a referenced document has unsaved changes that the save would leave out.
+// It examines files, not documents. With model states, the member that an assembly references gives Dirty and
+// IsModifiable as false while the factory of the same file has the changes, and Save2 on a member fails with E_FAIL.
+// See .agents/rules/inventor-interop.md, "Saving".
+void SaveDocument(object document, bool allowReleaseChange = false, bool includeReferenced = false)
+{
+	Document target = (Document)document;
+	if (string.IsNullOrEmpty(target.FullFileName))
+		throw new InvalidOperationException($"'{target.DisplayName}' was never saved, so it has no path. Nothing was saved. Ask the user for a path, then call SaveAs with it.");
+
+	List<Document> open = Application.Documents.Cast<Document>().ToList();
+	List<Document> OpenFrom(string path) => open.Where(candidate => string.Equals(candidate.FullFileName, path, StringComparison.OrdinalIgnoreCase)).ToList();
+	bool HasChanges(string path) => OpenFrom(path).Any(candidate => candidate.Dirty);
+	string List(IEnumerable<string> items) => string.Join("; ", items);
+
+	List<Document> references = target.AllReferencedDocuments.Cast<Document>().ToList();
+	List<string> withoutPath = references.Where(reference => string.IsNullOrEmpty(reference.FullFileName)).Select(reference => reference.DisplayName).Distinct().ToList();
+	if (withoutPath.Count > 0)
+		throw new InvalidOperationException($"'{target.DisplayName}' references documents that were never saved: {List(withoutPath)}. Nothing was saved. Ask the user for their paths, and save them first with SaveAs.");
+
+	List<string> changedReferences = references.Select(reference => reference.FullFileName)
+		.Distinct(StringComparer.OrdinalIgnoreCase)
+		.Where(path => !string.Equals(path, target.FullFileName, StringComparison.OrdinalIgnoreCase) && HasChanges(path))
+		.ToList();
+
+	if (changedReferences.Count > 0 && !includeReferenced)
+		throw new InvalidOperationException($"Referenced documents have unsaved changes: {List(changedReferences)}. Nothing was saved. Save each one first with SaveDocument, or pass includeReferenced: true to save them too.");
+
+	// Inventor writes only a file with changes.
+	List<string> written = new(changedReferences);
+	if (HasChanges(target.FullFileName))
+		written.Add(target.FullFileName);
+
+	if (written.Count == 0)
+	{
+		Log($"SaveDocument: '{target.FullFileName}' has no unsaved changes, so nothing was saved.");
+		return;
+	}
+
+	// IsModifiable stays true for a file with the read-only attribute (ex. one that is checked in to Vault).
+	List<string> locked = written.Where(path => !OpenFrom(path).Any(candidate => candidate.IsModifiable)
+		|| (System.IO.File.Exists(path) && System.IO.File.GetAttributes(path).HasFlag(System.IO.FileAttributes.ReadOnly))).ToList();
+	if (locked.Count > 0)
+		throw new InvalidOperationException($"These files cannot be written, because they are read-only, in a library path, or not checked out from Vault: {List(locked)}. Nothing was saved. Tell the user.");
+
+	SoftwareVersion running = Application.SoftwareVersion;
+	bool IsOlder(SoftwareVersion saved) => saved.Major < running.Major || (saved.Major == running.Major && saved.Minor < running.Minor);
+	List<string> older = written
+		.Select(path => (Path: path, Saved: OpenFrom(path)[0].SoftwareVersionSaved))
+		.Where(file => IsOlder(file.Saved))
+		.Select(file => $"{file.Path} (saved in {file.Saved.DisplayVersion})")
+		.ToList();
+	if (older.Count > 0 && !allowReleaseChange)
+		throw new InvalidOperationException($"The save would change these files to Inventor {running.DisplayVersion}, and an older release or update could then fail to open them: {List(older)}. Nothing was saved. Ask the user. Pass allowReleaseChange: true only after the user agrees.");
+
+	(OpenFrom(target.FullFileName).FirstOrDefault(__IsModelStateFactory) ?? target).Save2(includeReferenced);
+
+	List<string> notSaved = written.Where(HasChanges).ToList();
+	Log($"SaveDocument: saved {List(written.Except(notSaved))}");
+	if (notSaved.Count > 0)
+		Log($"WARNING: these files still have unsaved changes after the save: {List(notSaved)}. Check them before you report the work as done.");
 }
 
 // ---- iLogic --------------------------------------------------------------------------------------------------------

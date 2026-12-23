@@ -4,8 +4,7 @@ namespace TylerWarner.InventorMcp.AddIn.Bridge;
 /// 	Lets a log line through once per time window for each key, and counts the repeats in between.
 /// </summary>
 /// <remarks>
-/// 	A failure that repeats in a loop once wrote 466,356 lines of "All pipe instances are busy" to <c>addin.log</c> in
-/// 	4 minutes. See <c>Docs/Research/Usage-Findings-And-Knowledge-Delivery.md</c>, "Other log facts".
+/// 	A failure that repeats in a loop (ex. "All pipe instances are busy") can otherwise fill <c>addin.log</c> in minutes.
 /// 	No Inventor types, so the test project compiles this file too.
 /// </remarks>
 /// <param name="timeProvider">

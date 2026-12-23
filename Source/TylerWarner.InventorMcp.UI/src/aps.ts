@@ -1,7 +1,7 @@
 // The Autodesk Viewer v8, loaded from the Autodesk CDN, with the model files from the server in place of HTTP.
 // The viewer reads a model URL with a protocol of its own (here inventor://) through a MessagePort that the page owns,
 // so each file comes from a tool call. See Docs/Tools.md, "See a model in the viewer", and
-// Docs/Research/Model-Viewer-Checks.md, which also gives the reasons for the two workarounds below.
+// .agents/rules/model-viewer.md, which also gives the reasons for the two workarounds below.
 
 /**
  * The pinned viewer. The v8 preview is "viewer3D-v8.min.js" under the v7 path, and this version reports

@@ -218,5 +218,4 @@ The tool only reads. It closes a drawing it opened without a save, and leaves an
 - Interactive dialogs.
 - For a Design Automation plugin, the engine itself. Test with a real work item before a release.
 
-These need one manual pass with the plugin installed. `Docs/Research/Plugin-Loop-Checks.md` has the live checks of
-the loop.
+These need one manual pass with the plugin installed.

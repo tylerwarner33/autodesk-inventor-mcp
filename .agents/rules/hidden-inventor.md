@@ -1,0 +1,71 @@
+---
+name: Hidden Inventor
+description: What an Inventor with no window does - the start switch, COM activation, power throttling, dialogs and close - and how claude -p differs from a person
+triggers:
+  - Editing InventorLauncher.cs, AutomationProcess.cs, ComActivation.cs, HiddenInventorCleanup.cs or InventorTool.Window.cs
+  - Changing how inventor_start or inventor_stop starts, shows, hides or closes Inventor
+  - Editing ClientSession.cs or the start question (startMode)
+globs:
+  - "Source/TylerWarner.InventorMcp.AddIn/ComActivation.cs"
+  - "Source/TylerWarner.InventorMcp.Server/Services/*Inventor*.cs"
+---
+
+The decision is in `Docs/Architecture.md`, "A hidden Inventor is a separate process of one session". These are the
+facts behind it, measured on 2025.4, 2026.4 and 2027.2.
+
+## Start
+
+- **Only `/Automation` hides Inventor.** It ignores `SW_HIDE` in the startup info. With `/Automation`, no window and no
+	Vault sign-in opens, the add-ins load, and the process stays with no COM client. `-Embedding` adds nothing.
+- **A hidden start is not faster.** The bridge answers after 8 to 9 s on 2025 and 2026, and 23 to 24 s on 2027.
+- **Windows can slow a process with no window.** With Explorer as the parent, the start took up to 117 s until power
+	throttling was off. The server now starts Inventor as its child, and still turns it off.
+- **The first new document is slow:** 5 to 7 s on 2025 and 2026, and 17 to 20 s on 2027. The next one takes about 1 s. So
+	a slow first call is not always a hang.
+- **An elevated Inventor gets no `INVENTORMCP_HIDDEN_START`**, because Windows starts it and not the server. The add-in
+	then does not watch for another program.
+- **A start changes the COM default.** Each start writes its release to `LocalServer32` of the user, and to
+	`Software\Autodesk\Inventor\Current Version`. So those name the release that ran last, hidden or not.
+
+## COM can give the process to another program
+
+A program that asks COM for `Inventor.Application` while the hidden Inventor loads gets it, also before an add-in loads.
+What was tried:
+
+| Method | Result |
+| --- | --- |
+| Suspend COM with a snippet after the start | Too late: the other program got it, and its `Quit()` closed it |
+| Suspend when the add-in loads | Too late for a request that already waits. On 2027 it made that request fail with `0x80080005` |
+| Refuse the calls with the message filter | The other program got a broken object |
+| **Watch while Inventor loads, then suspend** (used) | The other program works until its own `Quit()`, and the server returns `inventor-taken` |
+
+- A program that gets the process, but makes its first call after the watch ends, is not seen.
+- COM also starts an Inventor for a request that got the hidden one. No program uses it, and it stays. That is COM, not
+	this server.
+- With a hidden 2026 and 2025 as the COM default, a COM request of another program got no answer. The cause is not known.
+
+## Dialogs, show, hide and close
+
+- A dialog opens on the user's screen. A message box disables the hidden main window. A WinForms dialog (ex. an iLogic
+	error) leaves it enabled.
+- After `Application.Visible` true and then false, two or three small helper windows of Inventor stay.
+- **The close button and `WM_CLOSE` only hide the window.** The process stays, so only `Application.Quit()` closes it. A
+	timer in the snippet of `HiddenInventorCleanup` quits when the window hides. Without it, a process with no window
+	stayed that no server could close.
+- A server that ends just after a start waits for the quit, because Inventor still finishes its start (8 s on 2027).
+
+## How a run with no person differs
+
+`claude -p` and Esc both answer a question with `cancel`. The client name, version, protocol and capabilities are the same.
+Measured with Claude Code 2.1.355:
+
+| Session | `CLAUDE_CODE_ENTRYPOINT` | Time to the answer |
+| --- | --- | --- |
+| `claude -p`, also with stream JSON input or nested | `sdk-cli` | 2 to 3 ms |
+| Interactive, Esc | `cli` | 1.7 s |
+| Interactive, opened by a `claude -p` run, Esc | `sdk-cli` | 1.3 to 1.7 s |
+
+- So the server needs both signals: the variable and a time under 500 ms (`ClientSession`).
+- `CLAUDE_CODE_SESSION_ATTENDED` describes the session that opened this one, so it is wrong in a nested run. No other
+	variable helps, and no page of the documentation describes these two.
+- Check this again when a new Claude Code changes how `claude -p` answers.

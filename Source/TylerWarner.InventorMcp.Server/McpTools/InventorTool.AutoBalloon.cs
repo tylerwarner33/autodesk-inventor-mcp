@@ -24,8 +24,8 @@ internal static partial class InventorTool
 	/// 	so one Undo removes them, and a failure or a scan over its time limit aborts it with no change.
 	///
 	/// 	The side and the attach point come from the part's outline in the view, and the balloons of one side are
-	/// 	packed over the parts they name. The rules come from two production implementations. See
-	/// 	<c>Docs/Research/Auto-Balloon.md</c>.
+	/// 	packed over the parts they name. See <c>Docs/Architecture.md</c>, "Auto balloon is a composed snippet with its own
+	/// 	placement rules".
 	/// </remarks>
 	private const string AutoBalloonSnippet = """
 		#nullable enable

@@ -10,7 +10,7 @@ using ModelContextProtocol.Server;
 namespace TylerWarner.InventorMcp.Server.McpTools;
 
 /// <remarks>
-/// 	The Vault tool only reads. No tool checks a file in or out: see <c>Docs/Research/Vault-Check-In.md</c>.
+/// 	The Vault tool only reads. No tool checks a file in or out: see <c>.agents/rules/vault.md</c>.
 /// </remarks>
 internal static partial class InventorTool
 {

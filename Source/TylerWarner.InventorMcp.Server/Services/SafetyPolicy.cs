@@ -9,7 +9,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// </summary>
 /// <remarks>
 /// 	A policy value can only make the settings stricter. A standard user cannot write the key in <c>HKLM</c>, so a user
-/// 	cannot remove that lock. A user can delete a value in <c>HKCU</c> until Group Policy writes it again. See <c>Docs/Tools.md</c>, "Limit what a model can do".
+/// 	cannot remove that lock. A user can delete a value in <c>HKCU</c> until Group Policy writes it again.
+/// 	See <c>Docs/Tool-Settings.md</c>, "Where the settings come from".
 /// </remarks>
 /// <param name="LocksReadOnly">
 /// 	True when a policy value selects <c>read-only</c>.

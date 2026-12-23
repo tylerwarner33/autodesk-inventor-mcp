@@ -24,7 +24,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	settings file (see <see cref="AlwaysAllowList"/>). Only the token holder can write a grant that this process accepts.
 /// 	An answer record tells a panel that shows again (see <see cref="StateOf"/>) what the user answered. It only changes
 /// 	what the panel shows: no call runs because of it.
-/// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
+/// 	See <c>Docs/Tool-Settings.md</c>, "How the client asks you".
 /// </remarks>
 /// <param name="folder">
 /// 	The folder of the pending calls.

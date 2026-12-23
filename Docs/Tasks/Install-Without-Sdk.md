@@ -78,7 +78,7 @@ The order in `release.yml`:
 2. Upload the finished MSI alone with `actions/upload-artifact` (v4 or later), and send the artifact id to
 	`signpath/github-action-submit-signing-request`. SignPath signs our files in the MSI and then the MSI, in one request, as
 	`.signpath/artifact-configurations/default.xml` says.
-	- Give the parameter `version` as `<Version>+<commit>` (ex. `4.2.0+${{ github.sha }}`).
+	- Give the parameter `version` as `<Version>+<commit>` (ex. `4.3.0+${{ github.sha }}`).
 	- A person approves the request in SignPath. The action waits only 600 seconds, so set
 		`wait-for-completion-timeout-in-seconds` (ex. 7200), and a longer `timeout-minutes` for the job.
 3. Check the signed MSI and the files in it with `Installer/Test-Signature.ps1`. Then run `Installer/Test-Installer.ps1` with

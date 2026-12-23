@@ -6,7 +6,7 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [4.2.0] - 2026-12-21
+## [4.3.0] - 2026-12-23
 
 ### Added
 - An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
@@ -20,6 +20,19 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Removed
 - The server package no longer holds a copy of Autodesk's API documentation. It ships no Autodesk file. The build property `BundleInventorApiDocumentation` of 4.1.0 is gone. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+
+## [4.2.0] - 2026-12-23
+
+### Added
+- The snippet helper `SaveDocument` of `inventor_eval_csharp` saves a document only when the save is safe. It refuses, and saves nothing, when the save would change a file to a newer Inventor release or update (ex. 2025.2 to 2025.4), when a file is read-only, when the document was never saved, or when a referenced document has unsaved changes. Claude asks you before it changes the release of a file.
+- `Docs/Tool-Settings.md` explains each tool setting: the tools that a model gets, when the server asks you, Always Allow, and how Inventor starts. The text was in `Docs/Tools.md`.
+
+### Changed
+- A write tool no longer asks you when the server cannot reach Inventor (ex. Inventor is closed). It returns the error at once. `inventor_dialog_click`, `inventor_test_copy` and `inventor_stop` still ask, because they can work with no connection.
+- The research documents of finished work are now short rules for coding agents in `.agents/rules/` (ex. `dialogs.md`, `mcp-clients.md`), and `Docs/Architecture.md` points to them.
+
+### Removed
+- 15 documents in `Docs/Research/`, and the finished documents in `Docs/Tasks/`. The checks that need a live Inventor or a person are in `.agents/rules/live-checks.md`.
 
 ## [4.1.0] - 2026-12-21
 

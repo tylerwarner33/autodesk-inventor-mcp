@@ -43,7 +43,8 @@ Checked on 2026-12-21, on the same developer PC, with Inventor 2025, 2026 and 20
 
 ## The MSI
 
-Measured on 2026-12-21 with version 4.2.0, on a developer PC. The MSI was built and unpacked there, not installed.
+Measured on 2026-12-21 with a build of this change, on a developer PC (its number was 4.2.0 before it became
+4.3.0). The MSI was built and unpacked there, not installed.
 
 - The MSI is 39 MB: a server of 81 MB in one file, and the add-in for 3 releases. It holds no Autodesk file.
 - The builds for 2025 and 2026 ship 6 `System.*` packages that the build for 2027 does not, so the notices read the
@@ -143,7 +144,7 @@ The repository state is of the branch `feat/install-without-sdk` on the same day
 	data sent to a system that the user did not specify. The terms accept one fixed sentence in place of a privacy
 	policy link.
 - Reputation: the terms give no number. SignPath can refuse a project, with no appeal.
-- Before version 4.2.0 the repository had no GitHub release, no code signing policy or privacy section in the README, and no
+- Before version 4.3.0 the repository had no GitHub release, no code signing policy or privacy section in the README, and no
 	`<Product>` in `Directory.Build.props`. The license is MIT.
 - The application form at <https://signpath.org/apply> is made by a script, and a fetch of the page showed only its
 	heading. The field list in the task was not checked against the form.

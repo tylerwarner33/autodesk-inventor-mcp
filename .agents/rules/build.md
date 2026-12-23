@@ -43,7 +43,7 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 - The `_meta` keys and the tool names in `src/panel.ts` must match `McpTools/ConfirmationPanel.cs`, and those in
 	`src/viewer.ts` must match `McpTools/ModelViewer.cs`.
 - The viewer version is pinned in `src/aps.ts`. Before you change it, load a model in the new version: the page uses an
-	internal function of the viewer. See `Docs/Research/Model-Viewer-Checks.md`.
+	internal function of the viewer. See `.agents/rules/model-viewer.md`.
 
 ## The installer
 
@@ -114,6 +114,9 @@ dotnet test TylerWarner.InventorMcp.slnx --filter-not-trait Level=Desktop
 
 The live level, in PowerShell: `$env:INVENTORMCP_LIVE_TESTS = '1'; dotnet test TylerWarner.InventorMcp.slnx --filter-trait Level=Live`.
 In `cmd`, quote the assignment: `set "INVENTORMCP_LIVE_TESTS=1" && dotnet test ...`.
+Start them after Inventor is fully loaded: just after a start, a test dialog can close by itself. A test that starts
+Inventor as a child keeps `dotnet test` open after it ends, because Inventor holds the output handle.
+The checks that no test covers are in `.agents/rules/live-checks.md`.
 
 `Tests/TylerWarner.InventorMcp.TestDialogs` is the fixture of the desktop level. `TylerWarner.InventorMcp.TestDialogs.exe <mode>
 [--close-after <ms>]` shows one modal dialog over a main window, and writes `READY <main> <dialog>` when it is

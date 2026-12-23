@@ -14,7 +14,7 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 /// <remarks>
 /// 	The panel loads the viewer from the Autodesk CDN, and each model file through an app-only tool call, so the model
 /// 	files never leave the computer and the server opens no port. See <c>Docs/Tools.md</c>, "See a model in the viewer",
-/// 	and <c>Docs/Research/Model-Viewer-Checks.md</c>.
+/// 	and <c>.agents/rules/model-viewer.md</c>.
 /// </remarks>
 [McpServerResourceType]
 internal static class ModelViewer

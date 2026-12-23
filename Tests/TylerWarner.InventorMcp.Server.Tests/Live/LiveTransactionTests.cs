@@ -13,7 +13,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Live;
 /// </summary>
 /// <remarks>
 /// 	Needs Inventor with the add-in loaded. Each test creates a new part, never saves it, and closes it.
-/// 	The checks of the transaction rules are in <c>Docs/Research/Write-Transactions-Checks.md</c>.
+/// 	The facts about transactions are in <c>.agents/rules/inventor-interop.md</c>, "Transactions".
 /// </remarks>
 [Trait("Level", "Live")]
 [Collection(DesktopCollection.Name)]
@@ -192,7 +192,7 @@ public sealed class LiveTransactionTests
 	public async Task ARuleThatAParameterChangeStartsJoinsTheStep()
 	{
 		// A rule that names a parameter as a variable, not through Parameter("..."), runs by itself when that parameter
-		// changes, inside the step. See Docs/Research/Write-Transactions-Checks.md.
+		// changes, inside the step. See .agents/rules/inventor-interop.md, "Transactions".
 		LiveInventor.Require();
 		await using BridgeClient client = LiveInventor.CreateClient();
 		string document = await CreatePartAsync(client, 2);
@@ -229,7 +229,7 @@ public sealed class LiveTransactionTests
 	[Fact]
 	public async Task ARuleThatSavesInsideTheStepKeepsTheUndoStep()
 	{
-		// If this test fails, run runRuleAfter after the step. See Docs/Research/Write-Transactions-Checks.md.
+		// If this test fails, run runRuleAfter after the step. See .agents/rules/inventor-interop.md, "Transactions".
 		// The part is saved to the temporary folder. In a Vault project, the save can show a dialog: read it with
 		// inventor_dialogs.
 		LiveInventor.Require();

@@ -25,7 +25,8 @@ which runs inside `Inventor.exe` and calls the COM API on Inventor's main thread
 - **Verify against the model, not the return value.** Check `inventor_health` after any write.
 - **Keep evidence out of code comments.** A remark says what a change to the code needs, plus a pointer.
 	Dates, measurements and what was tried go in `Docs/` or `.agents/rules/`, never in `Docs/Tasks/`, which is deleted.
-	Evidence that a task comes from goes in `Docs/Research/`, and the task points to it.
+	`Docs/Research/` holds the evidence of open work only. When the work is done, move each fact that a later change
+	needs to a rule or a guide, and delete the research file.
 - **Each pull request adds the next version.** One new section on top of `CHANGELOG.md`, and the same version as
 	`<Version>` in `Directory.Build.props`. The `Changelog` workflow checks it. Open `.agents/rules/changelog.md` for
 	the format and the version rule.
@@ -62,4 +63,11 @@ the request or the files about to change. If several match, open all of them.
 - **`.agents/rules/changelog.md`** - Open before you create or update a pull request, or when editing `CHANGELOG.md` or the `<Version>` in `Directory.Build.props`.
 - **`.agents/rules/build.md`** - Open before running `dotnet build`, deploying the add-in or bundle, reading logs, or driving the server by hand. Also for an analyzer or style error in the build, the CI workflow, a file lock during a build, the local tool feed, or a client configuration entry for the server.
 - **`.agents/rules/telemetry.md`** - Open when editing `Source/TylerWarner.InventorMcp.Server/Telemetry/` or `Tools/Telemetry/`, when adding a span tag, a metric tag or an instrument anywhere in the server, or when updating the `ModelContextProtocol` or `OpenTelemetry` packages.
+- **`.agents/rules/dialogs.md`** - Open when editing `DialogPolicy.cs`, `BlockingDialogs.cs` or `DialogSettings.json`, when adding a dialog type, or when the server answers a dialog wrongly. The real dialogs that were read, and what each button does.
+- **`.agents/rules/hidden-inventor.md`** - Open when changing how the server starts, shows, hides or closes Inventor, COM activation in the add-in, or how `claude -p` is told apart from a person.
+- **`.agents/rules/live-checks.md`** - Open before a release, after an update of an MCP client or of Inventor, or when adding a `Live` test. The checks that need a live Inventor, a real client or a person, and the open questions.
+- **`.agents/rules/mcp-clients.md`** - Open when changing a question to the user, a panel, a tool hint, a result limit, progress, or the server instructions. What each MCP client really does.
+- **`.agents/rules/mcp-sdk.md`** - Open when updating a `ModelContextProtocol` package, or editing the bridge or the call tool filter. The SDK behaviors that the code works around.
+- **`.agents/rules/model-viewer.md`** - Open when editing the viewer panel or the SVF export, or changing the pinned version of the Autodesk Viewer.
+- **`.agents/rules/vault.md`** - Open when editing the Vault tool, or before adding a tool that checks files in or out. Why no such tool exists.
 - **`.agents/rules/plugin-loop.md`** - Open before running or iterating on a plugin inside a live Inventor session (ex. a Design Automation plugin), loading a build output from a snippet, validating drawings against a payload set, or building an `inventor_run_plugin` tool.

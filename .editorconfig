@@ -385,7 +385,7 @@ dotnet_diagnostic.MCPEXP005.severity = none
 
 # The bridge operations are custom MCP methods, and McpServerRequestHandler is experimental in the C# SDK.
 # Only these files make the handlers, so a change of the API changes them alone.
-# See Docs/Research/Mcp-Over-Pipe-Spike.md, "SDK behavior to check again on each SDK update".
+# See .agents/rules/mcp-sdk.md, "Check again on each SDK update".
 [{Source/TylerWarner.InventorMcp.AddIn/Bridge/OperationDispatcher.cs,Source/TylerWarner.InventorMcp.AddIn/Bridge/BridgeServer.cs}]
 dotnet_diagnostic.MCPEXP002.severity = none
 

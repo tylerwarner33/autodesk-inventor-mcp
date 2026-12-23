@@ -15,7 +15,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	or in the process of the panel with a grant (see <see cref="PendingConfirmations.HasGrant"/>). Another change of the
 /// 	file applies after the next start, when a person restarts the client. Each check still reads the file again, so a
 /// 	name that the user removes asks again at once.
-/// 	See <c>Docs/Tools.md</c>, "Limit what a model can do".
+/// 	See <c>Docs/Tool-Settings.md</c>, "Always Allow".
 /// </remarks>
 /// <param name="filePath">
 /// 	The user's own settings file, <see cref="SafetySettings.LocalFilePath"/>. Only a test passes another path.

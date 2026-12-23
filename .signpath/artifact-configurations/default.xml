@@ -2,7 +2,7 @@
 <!--
 	What SignPath signs: our files inside the MSI, and then the MSI, in one signing request.
 	SignPath does not read this file. Copy each change to the artifact configuration of the project in SignPath.
-	version: the full product version of our files, which is <Version>+<commit> (ex. 4.2.0+ and 40 characters).
+	version: the full product version of our files, which is <Version>+<commit> (ex. 4.3.0+ and 40 characters).
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
 	<parameters>

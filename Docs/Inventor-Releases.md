@@ -19,7 +19,7 @@ If Inventor is already open, make sure the TylerWarner Inventor MCP Bridge add-i
 
 - One release: it starts with no question.
 - More than one: Claude Code shows a form to pick the release. Other clients get `version-required`, and Claude asks you. `claude -p`
-	starts the release that ran last, or else the newest one (see "A run with no person" in `Docs/Tools.md`).
+	starts the release that ran last, or else the newest one (see "A run with no person" in `Docs/Tool-Settings.md`).
 - The release already runs: nothing starts. A different release that runs does not stop the start.
 - `newInstance` starts one more process of a release that runs. Claude sets it only when you ask for one more Inventor.
 - After a start, the session uses the release, or the new process, that it started.
