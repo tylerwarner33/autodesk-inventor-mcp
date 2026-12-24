@@ -366,6 +366,46 @@ internal sealed partial class BridgeClient(
 	}
 
 	/// <summary>
+	/// 	Sends one operation while a dialog blocks Inventor, and does not examine or click the dialog.
+	/// </summary>
+	/// <remarks>
+	/// 	The operation runs nested in the modal loop of the dialog, so it must not change a document. Use it only when the
+	/// 	server ends. Each other call must report the dialog (<see cref="InvokeAsync{TResult}"/>).
+	/// 	The call that opened the dialog can still hold the queue of its connection in the add-in, so this uses a new
+	/// 	connection.
+	/// </remarks>
+	/// <typeparam name="TResult">
+	/// 	Type the operation returns.
+	/// </typeparam>
+	/// <param name="operation">
+	/// 	A name from <see cref="BridgeOperations"/>.
+	/// </param>
+	/// <param name="payload">
+	/// 	Operation arguments, or null.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the call.
+	/// </param>
+	/// <returns>
+	/// 	The deserialized result.
+	/// </returns>
+	public async Task<TResult> InvokeDuringDialogAsync<TResult>(string operation, object? payload, CancellationToken cancellationToken)
+	{
+		await WaitForGateAsync(operation, cancellationToken).ConfigureAwait(false);
+
+		try
+		{
+			await CloseAsync().ConfigureAwait(false);
+
+			return await SendAsync<TResult>(operation, payload, watchesDialogs: false, retrying: false, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			ReleaseGate();
+		}
+	}
+
+	/// <summary>
 	/// 	Waits for <see cref="_gate"/>, and tells the client what the call waits for.
 	/// </summary>
 	/// <remarks>
@@ -442,7 +482,7 @@ internal sealed partial class BridgeClient(
 			Contracts.Models.ExecutionResult restored = await SendAsync<Contracts.Models.ExecutionResult>(
 				BridgeOperations.EvalCSharp,
 				new ExecuteRequest(ScriptPrelude.Apply(RestoreILogicRulesSnippet), AllowUnsavedChanges: true, ClientName: ClientName),
-				usesMainThread: true,
+				watchesDialogs: true,
 				retrying: false,
 				cancellationToken).ConfigureAwait(false);
 
@@ -582,7 +622,7 @@ internal sealed partial class BridgeClient(
 			: null;
 	}
 
-	private async Task<TResult> SendAsync<TResult>(string operation, object? payload, bool usesMainThread, bool retrying, CancellationToken cancellationToken)
+	private async Task<TResult> SendAsync<TResult>(string operation, object? payload, bool watchesDialogs, bool retrying, CancellationToken cancellationToken)
 	{
 		McpClient client = await EnsureConnectedAsync(retrying, cancellationToken).ConfigureAwait(false);
 
@@ -598,7 +638,7 @@ internal sealed partial class BridgeClient(
 		// opened the dialog (ex. inside a waiting iLogic rule). So the dialog is handled first, and nothing is sent while
 		// one needs a person. An operation without the main thread runs nothing in that loop.
 		// A progress dialog closes by itself, so the request waits until it closes.
-		if (usesMainThread)
+		if (watchesDialogs)
 		{
 			while (await HandleDialogsAsync(watch, cancellationToken).ConfigureAwait(false))
 				await Task.Delay(DialogCheckInterval, _timeProvider, cancellationToken).ConfigureAwait(false);
@@ -610,7 +650,7 @@ internal sealed partial class BridgeClient(
 
 		try
 		{
-			JsonRpcResponse response = usesMainThread
+			JsonRpcResponse response = watchesDialogs
 				? await WaitForResponseAsync(send, watch, cancellationToken).ConfigureAwait(false)
 				: await send.ConfigureAwait(false);
 

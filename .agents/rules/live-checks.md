@@ -71,6 +71,8 @@ First, record the .NET runtimes that the Inventor setup brought, and check that
 - **Hidden start**, then close stdin, end only the server by force, end the client by force, and close stdin while Inventor
 	still loads. **Expect:** no `Inventor.exe` stays.
 - **Hidden start with an unsaved change**, then close stdin. **Expect:** Inventor shows its window and keeps the change.
+- **Hidden start with a dialog open** (ex. the iLogic Security Alert), then close stdin. **Expect:** Inventor shows its
+	window. After the user closes the dialog and the window, and saves or discards the changes, the process ends.
 
 Before a public release, also test one PC with endpoint security software, with the approval of its IT department.
 
@@ -114,3 +116,4 @@ Do one of these when its topic changes, and record the answer in the file on the
 | If the add-in loads in the oldest update of each release. **Expect:** no `FileLoadException` for `Autodesk.Inventor.Interop` in `addin-startup.log` | `.agents/rules/addin-isolation.md` |
 | `dev.watch` of Visual Studio Code: what the client shows when the server restarts during a tool call | `.agents/rules/mcp-clients.md` |
 | If Copilot in Visual Studio Code reads `AGENTS.md` | `Docs/Development.md` |
+| Why a new hidden Inventor 2027 sometimes hangs in its first `Documents.Add`. The main thread waits with no CPU use and no dialog, `dotnet-stack` gets no answer, and the next start works. Read a native stack when it occurs again | `.agents/rules/hidden-inventor.md` |
