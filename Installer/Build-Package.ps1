@@ -70,7 +70,7 @@ finally {
 }
 
 $root = 'tools/net10.0/any'
-$expected = @('README.md', 'icon.png', 'THIRD-PARTY-NOTICES.txt', "$root/TylerWarner.InventorMcp.Server.dll")
+$expected = @('README.md', 'images/PackageIcon.png', 'THIRD-PARTY-NOTICES.txt', "$root/TylerWarner.InventorMcp.Server.dll")
 $expected += @(foreach ($release in $releases) { "$root/AddIn/TylerWarner.InventorMcp.AddIn.$release.addin" })
 $expected += @(foreach ($file in Get-ChildItem $bundle -Recurse -File) { "$root/AddIn/" + [IO.Path]::GetRelativePath($bundle, $file.FullName).Replace('\', '/') })
 $missing = @($expected | Where-Object { $entries -cnotcontains $_ })

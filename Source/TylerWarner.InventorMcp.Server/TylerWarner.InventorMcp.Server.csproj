@@ -13,6 +13,7 @@
 		<ToolCommandName>tylerwarner-inventor-mcp</ToolCommandName>
 		<PackageId>TylerWarner.InventorMcp.Server</PackageId>
 		<PackageType>McpServer</PackageType>
+		<Authors>TylerWarner</Authors>
 		<Description>MCP server and add-in that let an AI client (ex. Claude) read and change a live Autodesk Inventor session, 2025 through 2027. Not an Autodesk product.</Description>
 		<PackageTags>mcp;autodesk;inventor;autodesk-inventor;cad;claude;ai</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -21,7 +22,7 @@
 		<RepositoryType>git</RepositoryType>
 		<PackageReleaseNotes>https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md</PackageReleaseNotes>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<PackageIcon>icon.png</PackageIcon>
+		<PackageIcon>images/PackageIcon.png</PackageIcon>
 
 		<!-- The installed server starts with no SDK, so a later .NET must also start it when .NET 10 is gone. -->
 		<RollForward>Major</RollForward>
@@ -29,7 +30,7 @@
 
 	<ItemGroup>
 		<None Include="PackageReadme.md" Pack="true" PackagePath="README.md" />
-		<None Include="Assets\tw-logo-256.png" Pack="true" PackagePath="icon.png" />
+		<None Include="$(RepoRootDir).nuget\PackageIcon.png" Pack="true" PackagePath="images/" Visible="false" />
 	</ItemGroup>
 
 	<!--
