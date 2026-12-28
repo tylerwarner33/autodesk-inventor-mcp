@@ -9,7 +9,7 @@ You need Windows, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet
 You need no administrator rights. Close Inventor, quit Claude Desktop from the tray, then run this in PowerShell:
 
 ```
-dotnet tool exec TylerWarner.InventorMcp.Server --yes -- install
+dotnet tool exec TylerWarner.InventorMcp.Server install
 ```
 
 It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude

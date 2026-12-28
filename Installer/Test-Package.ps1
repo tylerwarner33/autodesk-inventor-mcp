@@ -54,7 +54,7 @@ $upgradeFeed = New-Feed 'second' $UpgradePackage
 
 # Runs the command that a user types, with a local feed in place of nuget.org.
 function Invoke-Package([string] $Feed, [string[]] $Arguments, [int] $ExpectedCode = 0) {
-	$text = (dotnet tool exec TylerWarner.InventorMcp.Server --yes --source $Feed -- @Arguments 2>&1 | Out-String)
+	$text = (dotnet tool exec TylerWarner.InventorMcp.Server --source $Feed @Arguments 2>&1 | Out-String)
 	Write-Host ($text.Trim() -replace '(?m)^', '    ')
 
 	if ($LASTEXITCODE -ne $ExpectedCode) {

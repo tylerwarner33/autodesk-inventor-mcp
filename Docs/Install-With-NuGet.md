@@ -17,21 +17,18 @@ You need:
 2. Run this in PowerShell or Windows Terminal:
 
 	```powershell
-	dotnet tool exec TylerWarner.InventorMcp.Server --yes -- install
+	dotnet tool exec TylerWarner.InventorMcp.Server install
 	```
+
+	If .NET asks to download the package, answer `y`.
 
 3. Start Inventor, and start a new session of the client.
 
 The command shows what it did for the add-in, the server and each client. If one client failed (ex. Claude Desktop runs), correct
 the problem and run the same command again.
 
-The parts of the command:
-
-- `dotnet tool exec <package>` gets the package from nuget.org and runs it one time.
-- `--yes` answers the question of .NET if it can download the package.
-- `--` ends the options of .NET. The words after it are for this package.
-
-`dotnet tool install` is another command, of .NET itself. It does not install the add-in.
+`dotnet tool exec` gets the package from nuget.org and runs it. `dotnet tool install` is another command, of .NET itself, and does not
+install the add-in.
 
 | What | Where |
 | --- | --- |
@@ -57,7 +54,7 @@ The parts of the command:
 	if you do not need them.
 
 	```powershell
-	dotnet tool exec TylerWarner.InventorMcp.Server --yes -- uninstall
+	dotnet tool exec TylerWarner.InventorMcp.Server uninstall
 	```
 
 ## When the install stops

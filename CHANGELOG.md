@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.1.0] - 2026-12-28
 
 ### Added
-- Install with one command from nuget.org: `dotnet tool exec TylerWarner.InventorMcp.Server --yes -- install`. It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude Desktop. `uninstall` removes all of it. It needs the .NET 10 SDK. See `Docs/Install-With-NuGet.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- Install with one command from nuget.org: `dotnet tool exec TylerWarner.InventorMcp.Server install`. It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude Desktop. `uninstall` removes all of it. It needs the .NET 10 SDK. See `Docs/Install-With-NuGet.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 
 ### Changed
 - A release is now a package on nuget.org. The MSI gets no release, but you can build it from the source. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))

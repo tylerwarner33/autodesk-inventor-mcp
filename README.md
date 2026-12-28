@@ -51,7 +51,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) an
 quit Claude Desktop from the tray, and run this in PowerShell:
 
 ```powershell
-dotnet tool exec TylerWarner.InventorMcp.Server --yes -- install
+dotnet tool exec TylerWarner.InventorMcp.Server install
 ```
 
 It installs the server and the add-in, and adds the server to Claude Code and Claude Desktop. Start Inventor and a new Claude
