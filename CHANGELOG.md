@@ -9,10 +9,10 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.8] - 2026-12-28
 
 ### Changed
-- How to check a download is in `SECURITY.md`.
+- How to check a download is in `SECURITY.md`. ([PR #84](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/84))
 
 ### Removed
-- The code signing policy page, and the setup for the SignPath signing service, which is not used.
+- The code signing policy page, and the setup for the SignPath signing service, which is not used. ([PR #84](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/84))
 
 ## [5.0.7] - 2026-12-28
 
