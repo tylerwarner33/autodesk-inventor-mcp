@@ -27,6 +27,9 @@ if (-not $section.Success) {
 
 $site = 'https://github.com/tylerwarner33/autodesk-inventor-mcp'
 
+# A relative link works in CHANGELOG.md, but not on a release page.
+$changes = $section.Groups[1].Value.Trim() -replace '\]\((?![a-z][a-z0-9+.-]*:|#|/)(?:\./)?([^)\s]+)\)', "]($site/blob/v$version/`$1)"
+
 Set-Content $OutputPath -Encoding utf8 @"
 An MCP server that lets AI assistants read and change a live Autodesk Inventor session (2025, 2026 or 2027).
 The installer needs no .NET SDK and no administrator rights. See the [guide]($site/blob/v$version/Docs/Installer.md).
@@ -44,5 +47,5 @@ gh attestation verify TylerWarner.InventorMcp-$version.msi --repo tylerwarner33/
 
 ## Changes in $version
 
-$($section.Groups[1].Value.Trim())
+$changes
 "@

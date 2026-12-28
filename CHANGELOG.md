@@ -6,10 +6,20 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [5.0.1] - 2026-12-23
+## [5.0.3] - 2026-12-28
 
 ### Changed
 - Update the workflow action `actions/create-github-app-token` from 3.4.0 to 3.5.0. ([PR #76](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/76))
+
+## [5.0.2] - 2026-12-23
+
+### Fixed
+- The links in the notes on a release page open the document of that version. A link to a file of the repository did not work there.
+
+## [5.0.1] - 2026-12-23
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.359 to 3.0.362. ([PR #77](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/77))
 
 ## [5.0.0] - 2026-12-23
 

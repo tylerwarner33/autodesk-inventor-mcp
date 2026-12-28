@@ -25,6 +25,9 @@ normal release: a new program that starts `Inventor.exe`, opens a named pipe and
 4. The job makes a **draft**, which only people with write access can see. Check it on the Releases page, then select Publish.
 	GitHub then makes the tag `v<version>` on the commit of the branch.
 
+If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
+placeholder (`untagged-...`), and publishing then makes the wrong tag.
+
 Each version has its own branch and its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
 cannot tell a branch and a tag with the same name apart. If a run fails for a reason outside the code, delete the draft, if
 there is one, then delete the branch and push it again. If the code must change, make a new version.
