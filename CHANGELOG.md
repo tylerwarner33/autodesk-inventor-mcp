@@ -9,10 +9,10 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.7] - 2026-12-28
 
 ### Changed
-- The release guide says that release branches cannot be deleted, and what to do when a release run fails.
+- The release guide says that release branches cannot be deleted, and what to do when a release run fails. ([PR #82](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/82))
 
 ### Fixed
-- The `.sha256` file of a release works with `sha256sum -c`. Its Windows line ending made that check fail, although the checksum was correct.
+- The `.sha256` file of a release works with `sha256sum -c`. Its Windows line ending made that check fail, although the checksum was correct. ([PR #82](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/82))
 
 ## [5.0.6] - 2026-12-28
 
