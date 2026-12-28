@@ -29,13 +29,18 @@ If you change a draft through the API, send `tag_name` in the same request. With
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
 
 Each version has its own branch and its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
-cannot tell a branch and a tag with the same name apart. If a run fails for a reason outside the code, delete the draft, if
-there is one, then delete the branch and push it again. If the code must change, make a new version.
+cannot tell a branch and a tag with the same name apart.
+
+If a run fails for a reason outside the code, delete the draft, if there is one, and select **Re-run failed jobs**. If the code
+must change, or SignPath signs the release (its policy refuses a run that was started again), make a new version. Keep the
+branch of each release: the attestation names it, and SignPath checks its name.
 
 GitHub settings that this needs:
 
 - Environment `release`: a required reviewer, and only the branches `releases/v*`.
-- Ruleset for the branches `releases/v*`: no update and no force push, so the branch stays on the commit that was built.
+- Ruleset for the branches `releases/v*`: no update, no force push and no delete, so the branch stays on the commit that was
+	built. It has no bypass, also not for an admin. To delete a branch on purpose, turn off the ruleset first, and turn it on
+	again after.
 - Ruleset for the tags `v*`: no update, no force push and no delete, so a published version always has the same source.
 
 ## Two kinds of proof
