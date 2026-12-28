@@ -176,7 +176,7 @@ It starts the stack, checks the Grafana data sources and the dashboard, runs the
 `inventor_skill` call each, finds the calls in Prometheus and Tempo, and stops the stack (`-KeepRunning` leaves it
 running). Each check writes `PASS` or `FAIL`, and the exit code is 0 only when all pass.
 
-`.github/workflows/telemetry-stack.yml` runs the same script on a Linux runner, only for a change that can break the
+`.github/workflows/TelemetryStack.yml` runs the same script on a Linux runner, only for a change that can break the
 stack. Do not make it a required check: a pull request that it skips never gets a result.
 
 ## Delete the data

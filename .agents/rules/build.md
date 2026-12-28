@@ -51,7 +51,7 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 `Docs/Architecture.md`, "The installer", has the decisions.
 
 - Do not run `Installer/Test-Installer.ps1` on a developer machine. It uses the real add-in folder and the real Claude Desktop
-	file, and stops when they exist. The `Installer` job of `build.yml` runs it on a clean runner.
+	file, and stops when they exist. The `Installer` job of `Build.yml` runs it on a clean runner.
 - `-p:InventorBundleDir=<folder>` redirects the bundle. Without it, `DeployBundle` replaces the bundle that you use.
 - A new Inventor release needs its parts in `Installer/Package.wxs`. `InstallerPackageTests` names what is missing.
 - The MSI has no release. The package does.
@@ -63,9 +63,9 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 
 - The package of a Debug build has no add-in, and its `install` says so.
 - Do not run `Installer/Test-Package.ps1` on a developer machine. It writes registry keys and uses the real add-in folder, and stops
-	when they exist. The `Package` job of `build.yml` runs it on a clean runner.
+	when they exist. The `Package` job of `Build.yml` runs it on a clean runner.
 - A check before a change must be in `Setup/PackageSetup.cs` and in `Installer/Package.wxs`.
-- `.github/workflows/release.yml` runs on a branch `releases/v<version>`, and publishes the package after an approval. See
+- `.github/workflows/Release.yml` runs on a branch `releases/v<version>`, and publishes the package after an approval. See
 	`.agents/rules/release-signing.md`.
 
 ## Analyzer and style errors
@@ -95,11 +95,11 @@ The decisions and the measurements are in `Docs/Architecture.md`, "The build enf
 
 ## Continuous integration
 
-`.github/workflows/build.yml` runs on each push to `master` and each pull request, on a hosted Windows runner with no
+`.github/workflows/Build.yml` runs on each push to `master` and each pull request, on a hosted Windows runner with no
 Inventor. It installs Node.js for the panel, builds the solution in Release, runs the `Unit` tests, and builds the add-in for each supported release.
 The runner has no interactive desktop, so the `Desktop` tests run only on a developer machine.
 
-`.github/workflows/telemetry-stack.yml` runs `Tools/Telemetry/docker/Test-TelemetryStack.ps1` with Docker on a Linux
+`.github/workflows/TelemetryStack.yml` runs `Tools/Telemetry/docker/Test-TelemetryStack.ps1` with Docker on a Linux
 runner, only when a file that can break the telemetry stack changes. See `Docs/Telemetry.md`, "Test the stack".
 
 ## Tests

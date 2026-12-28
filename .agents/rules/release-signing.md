@@ -3,10 +3,10 @@ name: Release and Code Signing
 description: How a release is made, what proves where it came from, and what a change must not break
 triggers:
   - Making or publishing a release, or pushing a release branch
-  - Editing release.yml or the release notes script
+  - Editing Release.yml or the release notes script
   - Adding code signing
 globs:
-  - ".github/workflows/release.yml"
+  - ".github/workflows/Release.yml"
   - "Installer/New-ReleaseNotes.ps1"
   - "Installer/Build-Package.ps1"
   - "Installer/Test-Package.ps1"
@@ -60,12 +60,12 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 | Publisher | GitHub Actions |
 | Repository owner | `tylerwarner33` |
 | Repository | `autodesk-inventor-mcp` |
-| Workflow file | `release.yml` |
+| Workflow file | `Release.yml` |
 | Environment | `release` |
 
 ## What proves where a release came from
 
-The GitHub artifact attestation in `release.yml` names the workflow, the commit and the run that built the file. It needs no account
+The GitHub artifact attestation in `Release.yml` names the workflow, the commit and the run that built the file. It needs no account
 and no secret. A person checks it with `gh attestation verify`. It is valid for the file of the GitHub release only: nuget.org adds its own
 signature, which changes the file.
 
@@ -77,7 +77,7 @@ in it.
 
 - **No proprietary file in the package or the MSI.** Each build script stops on an Autodesk file.
 - **The same product name and version in each of our files.** `Build-Installer.ps1` checks it, so no file of an earlier build gets in.
-- **GitHub-hosted runners only, and no `actions/cache`** in `release.yml`. Another workflow can write to a cache.
+- **GitHub-hosted runners only, and no `actions/cache`** in `Release.yml`. Another workflow can write to a cache.
 - **A manual approval for each release**, after each test.
 - **The package holds the add-in.** `Build-Package.ps1` compares it with the staging folder.
 - **The README has the "Privacy" section.** Each new connection to another system goes in it.

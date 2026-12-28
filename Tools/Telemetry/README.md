@@ -16,7 +16,7 @@ See `Docs/Telemetry.md` for how to install, start and read them. Use one setup:
 | `powershell/otel-collector.yaml`, `powershell/tempo.yaml` | Step A configs, with `127.0.0.1` addresses |
 | `docker/compose.yaml` | Step B: the four services, their ports, health checks and volumes |
 | `docker/otel-collector.yaml`, `docker/tempo.yaml` | Step B configs, with `0.0.0.0` and the service names |
-| `docker/Test-TelemetryStack.ps1` | Tests Step B end to end. The workflow `telemetry-stack.yml` runs it. |
+| `docker/Test-TelemetryStack.ps1` | Tests Step B end to end. The workflow `TelemetryStack.yml` runs it. |
 | `prometheus.yaml` | Shared by both steps. It has no address of another program. |
 | `grafana/provisioning/` | Shared: the data sources and the dashboard folder |
 | `grafana/dashboards/inventor-mcp.json` | Shared: the dashboard |

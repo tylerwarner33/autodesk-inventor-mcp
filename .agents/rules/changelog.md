@@ -80,7 +80,7 @@ To run the check locally, in PowerShell 7, after `git fetch`:
 ## Dependabot pull requests
 
 Each Dependabot pull request also adds a version, because it changes the packages that the server and the add-in ship.
-The `Dependabot changelog` workflow (`.github/workflows/dependabot-changelog.yml`) does it, so you do not edit the
+The `Dependabot changelog` workflow (`.github/workflows/DependabotChangelog.yml`) does it, so you do not edit the
 branch:
 
 1. It reads the updated packages with `dependabot/fetch-metadata`.
