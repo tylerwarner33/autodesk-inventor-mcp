@@ -516,12 +516,17 @@ One MSI for each user, with the server as one self-contained file and the add-in
 - **The checks have an exact place in the sequence.** The process check is before `InstallValidate`: its default place is after
 	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
 - **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
-- **SignPath will sign the finished MSI in one request**, our files in it included ("deep signing"), so a release needs one
-	approval. `.signpath/artifact-configurations/default.xml` says what to sign. Rejected: one request for the files and a
-	second one for the MSI, which needs 2 approvals and gives the same result.
-- **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
-- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write. The install test needs a
-	runner with no data folder, and tests the MSI that the last job publishes.
+- **Azure Artifact Signing signs the releases**, with the name of the maintainer as the publisher. It has a fixed monthly price, and no
+	key that can leak: Microsoft holds the key, and GitHub signs in with a token for each run. Rejected: a certificate file or a
+	hardware token of a certificate authority (a GitHub runner cannot use a token, and a file can leak), and a free service for open
+	source projects (it needs a project that many people know, and shows the name of the service as the publisher).
+- **Our files are signed before the MSI is built, and then the MSI**, because Windows and endpoint security also check the installed
+	files. The third-party files stay as their publisher made them.
+- **Stage and Package are separate**, so the signing fits between them, and the upgrade test gets a second MSI with no second build
+	of the files.
+- **The release has 4 jobs.** The build runs code of many packages, so it cannot sign and holds no token that can write. Only the
+	signing job has the environment that Azure trusts, after the approval of a person. The install test needs a runner with no data
+	folder, and tests the signed MSI that the last job publishes.
 
 ### The server waits for Inventor, not the model
 

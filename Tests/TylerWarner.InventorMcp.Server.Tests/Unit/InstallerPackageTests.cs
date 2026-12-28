@@ -41,20 +41,13 @@ public sealed class InstallerPackageTests
 	}
 
 	[Fact]
-	public void TheSignPathConfigurationHasTheNamesOfTheBuild()
+	public void TheMsiHasTheProductAndTheCompanyOfOurFiles()
 	{
-		string root = TelemetryTagsTests.RepositoryRoot();
-		XNamespace signPath = "http://signpath.io/artifact-configuration/v1";
-		XDocument configuration = XDocument.Load(Path.Combine(root, ".signpath", "artifact-configurations", "default.xml"));
-		XDocument properties = XDocument.Load(Path.Combine(root, "Directory.Build.props"));
+		XDocument properties = XDocument.Load(Path.Combine(TelemetryTagsTests.RepositoryRoot(), "Directory.Build.props"));
 		XElement package = _package.Descendants(_wix + "Package").Single();
-		XElement msi = configuration.Descendants(signPath + "msi-file").Single();
-		XElement files = configuration.Descendants(signPath + "pe-file-set").Single();
 
-		Assert.Equal((string?)package.Attribute("Name"), (string?)msi.Attribute("subject"));
-		Assert.Equal((string?)package.Attribute("Manufacturer"), (string?)msi.Attribute("author"));
-		Assert.Equal(properties.Descendants("Product").Single().Value, (string?)files.Attribute("product-name"));
-		Assert.Equal(properties.Descendants("Company").Single().Value, (string?)files.Attribute("company-name"));
+		Assert.Equal(properties.Descendants("Product").Single().Value, (string?)package.Attribute("Name"));
+		Assert.Equal(properties.Descendants("Company").Single().Value, (string?)package.Attribute("Manufacturer"));
 	}
 
 	private static IEnumerable<string> Expected(string prefix) =>

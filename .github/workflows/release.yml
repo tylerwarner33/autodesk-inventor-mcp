@@ -1,8 +1,7 @@
-# Builds the installer from a release branch (ex. releases/v5.0.0), and makes a draft pre-release. A person publishes it, and
-# GitHub then makes the tag (ex. v5.0.0) on the same commit. A tag starts no build, or each release would build two times.
-# The MSI is UNSIGNED until the code signing service accepts the project. See .agents/rules/release-signing.md.
-# The signing is one request for the finished MSI, after the build and before the attestation, because a signature changes
-# the bytes.
+# Builds and signs the installer from a release branch (ex. releases/v5.0.0), and makes a draft release. A person publishes it,
+# and GitHub then makes the tag (ex. v5.0.0) on the same commit. A tag starts no build, or each release would build two times.
+# Azure Artifact Signing signs our files, and then the MSI that holds them. The attestation comes after the signing, because a
+# signature changes the bytes. See .agents/rules/release-signing.md.
 name: Release
 
 on:
@@ -21,7 +20,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # No cache in this job: the code signing service needs a build with no file of an earlier build.
+  # No cache in this workflow: another workflow can write to a cache, and its files would then be in a signed release.
   build:
     name: Build and test
     runs-on: windows-latest
@@ -67,27 +66,22 @@ jobs:
           dotnet build TylerWarner.InventorMcp.slnx -c Release
           dotnet test TylerWarner.InventorMcp.slnx -c Release --no-build --filter-trait Level=Unit
 
-      - name: Build the installer
+      - name: Build the files of the installer
         shell: pwsh
-        run: ./Installer/Build-Installer.ps1
-
-      - name: Write the release notes
-        shell: pwsh
-        run: ./Installer/New-ReleaseNotes.ps1 -OutputPath artifacts/installer/release-notes.md
+        run: ./Installer/Build-Installer.ps1 -Stage Stage
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release
-          path: |
-            artifacts/installer/*.msi
-            artifacts/installer/release-notes.md
-            artifacts/installer/staging/Server/THIRD-PARTY-NOTICES.txt
+          name: unsigned-files
+          path: artifacts/installer/staging
+          retention-days: 7
           if-no-files-found: error
 
       - name: Build a newer version for the upgrade test
         shell: pwsh
         run: |
-          # Two builds: the second one has the same version, for the test of a rebuilt MSI.
+          # Two builds: the second one has the same version, for the test of a rebuilt MSI. They are not signed, because only
+          # the test uses them.
           foreach ($name in 'newer', 'rebuilt') {
             ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
             $folder = New-Item "artifacts/upgrade/$name" -ItemType Directory -Force
@@ -101,11 +95,127 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The only job that can sign. The environment holds the approval of a person, and Azure trusts only this environment.
+  # It runs no code of the build: it gets the finished files, signs them, and makes the MSI.
+  sign:
+    name: Sign the files and the MSI
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check the settings
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT: ${{ vars.SIGNING_ACCOUNT }}
+          SIGNING_PROFILE: ${{ vars.SIGNING_PROFILE }}
+          SIGNING_PUBLISHER: ${{ vars.SIGNING_PUBLISHER }}
+        run: |
+          $names = 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'SIGNING_ENDPOINT', 'SIGNING_ACCOUNT', 'SIGNING_PROFILE', 'SIGNING_PUBLISHER'
+          $missing = @($names | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+          if ($missing) {
+            throw "The environment 'release' has no value for: $($missing -join ', '). See .agents/rules/release-signing.md."
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-files
+          path: artifacts/installer/staging
+
+      - name: Find our files
+        id: files
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem artifacts/installer/staging -Recurse -File -Include 'TylerWarner.*.exe', 'TylerWarner.*.dll')
+          if (-not $files) {
+            throw 'The build has no file of this repository.'
+          }
+          $files.FullName
+          Add-Content $env:GITHUB_OUTPUT "list<<END`n$($files.FullName -join "`n")`nEND"
+
+      - name: Sign in to Azure
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          # The identity has a role on the certificate profile only, so it sees no subscription.
+          allow-no-subscriptions: true
+
+      - name: Sign our files
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ steps.files.outputs.list }}
+          cache-dependencies: false
+          # Only the sign-in of the step before. The runner is an Azure machine, so it can have an identity of its own.
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+
+      - name: Build the MSI
+        id: msi
+        shell: pwsh
+        run: |
+          ./Installer/Build-Installer.ps1 -Stage Package
+          ./Installer/New-ReleaseNotes.ps1 -OutputPath artifacts/installer/release-notes.md
+          $msi = @(Get-Item artifacts/installer/*.msi)
+          if ($msi.Count -ne 1) {
+            throw "Expected 1 MSI, and found $($msi.Count)."
+          }
+          Add-Content $env:GITHUB_OUTPUT "path=$($msi.FullName)"
+
+      - name: Sign the MSI
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ steps.msi.outputs.path }}
+          # The name that Windows shows for an MSI when it asks for permission. Without it, that is a random file name.
+          description: TylerWarner Inventor MCP Server
+          description-url: https://github.com/tylerwarner33/autodesk-inventor-mcp
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+
+      - name: Check each signature
+        shell: pwsh
+        env:
+          MSI: ${{ steps.msi.outputs.path }}
+          SIGNING_PUBLISHER: ${{ vars.SIGNING_PUBLISHER }}
+        run: ./Installer/Test-Signature.ps1 -Msi $env:MSI -Publisher $env:SIGNING_PUBLISHER
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            artifacts/installer/*.msi
+            artifacts/installer/release-notes.md
+            artifacts/installer/staging/Server/THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
+
   # A separate job, because the unit tests make the data folder of the server, and the install test needs a clean PC.
-  # It installs the same MSI that the next job publishes.
+  # It installs the same signed MSI that the next job publishes.
   test-installer:
     name: Install, change, upgrade and uninstall
-    needs: build
+    needs: sign
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -139,12 +249,10 @@ jobs:
 
   # A separate job, so the build steps and the packages that they run never hold a token that can write.
   publish:
-    name: Attest and draft the pre-release
+    name: Attest and draft the release
     needs: [build, test-installer]
     runs-on: windows-latest
     timeout-minutes: 10
-    # Add a required reviewer to this environment in the repository settings.
-    environment: release
     permissions:
       contents: write
       id-token: write
@@ -160,7 +268,7 @@ jobs:
         with:
           subject-path: release/*.msi
 
-      - name: Draft the pre-release
+      - name: Draft the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -177,4 +285,4 @@ jobs:
           # LF, because `sha256sum -c` reads a CR as a part of the file name.
           Set-Content $checksum "$((Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant())  $($msi.Name)`n" -NoNewline
           gh release create $env:TAG $msi.FullName $checksum release/staging/Server/THIRD-PARTY-NOTICES.txt `
-            --target $env:GITHUB_SHA --draft --prerelease --title "$env:TAG (unsigned, for testing)" --notes-file release/release-notes.md
+            --target $env:GITHUB_SHA --draft --title $env:TAG --notes-file release/release-notes.md
