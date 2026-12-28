@@ -304,6 +304,20 @@ public sealed class PackageSetupTests : IDisposable
 	}
 
 	[Fact]
+	public void RemoveChangesNothingWhileAServerRuns()
+	{
+		Assert.Equal(0, Setup(FirstVersion).Install([2026], _output));
+
+		using (OpenAsAProgram(Path.Combine(_locations.VersionsFolder, FirstVersion, ServerFile)))
+			Assert.Equal(1, Setup(FirstVersion).Remove(_output));
+
+		Assert.Contains("Nothing changed. The server runs", Output, StringComparison.Ordinal);
+		Assert.Equal([2026], InstalledReleases());
+		Assert.True(File.Exists(InstalledServer));
+		_ = Assert.Single(_registered);
+	}
+
+	[Fact]
 	public void RemoveStopsWhileInventorRuns()
 	{
 		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));

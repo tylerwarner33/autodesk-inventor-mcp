@@ -55,6 +55,7 @@ internal static class SetupCommand
 		An entry with the same name that starts another command stays, unless you give {ForceOption}.
 		{ShowResultOption} shows the result in a window, and can try again after a failure. The installer uses it.
 		""";
+
 	/// <summary>
 	/// 	Tells if the arguments name a setup command, and not the MCP server.
 	/// </summary>

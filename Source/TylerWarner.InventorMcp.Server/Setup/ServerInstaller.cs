@@ -11,6 +11,11 @@ namespace TylerWarner.InventorMcp.Server.Setup;
 /// </param>
 internal sealed class ServerInstaller(InstallLocations locations)
 {
+	/// <summary>
+	/// 	What to tell the user when a server runs and must not.
+	/// </summary>
+	public const string ServerRuns = "The server runs. Close the AI clients that use it (quit Claude Desktop from the tray), and try again.";
+
 	private static readonly TimeSpan _lockLimit = TimeSpan.FromSeconds(3);
 
 	/// <summary>
@@ -22,6 +27,35 @@ internal sealed class ServerInstaller(InstallLocations locations)
 	/// 	Tells if <see cref="Copy"/> or <see cref="Activate"/> left something.
 	/// </summary>
 	public bool IsInstalled => Directory.Exists(locations.VersionsFolder) || SetupFolder.IsLink(locations.CurrentLink);
+
+	/// <summary>
+	/// 	Tells if a server runs from any installed version.
+	/// </summary>
+	/// <remarks>
+	/// 	Windows refuses a write to an assembly that a program loaded. This opens the file only, and writes nothing.
+	/// </remarks>
+	/// <returns>
+	/// 	True when a server runs.
+	/// </returns>
+	public bool IsRunning()
+	{
+		if (Directory.Exists(locations.VersionsFolder) is false)
+			return false;
+
+		foreach (string file in Directory.GetFiles(locations.VersionsFolder, $"{ServerCommand.AssemblyName}.dll", SearchOption.AllDirectories))
+		{
+			try
+			{
+				using FileStream stream = new(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+			}
+			catch (IOException)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 
 	/// <summary>
 	/// 	Copies the server to the folder of its version. The installed server does not change.
@@ -96,7 +130,7 @@ internal sealed class ServerInstaller(InstallLocations locations)
 			return false;
 
 		if (Directory.Exists(locations.VersionsFolder) && SetupFolder.TryDelete(locations.VersionsFolder, _removeLimit) is false)
-			throw new InvalidOperationException("The server runs. Close the AI clients that use it (quit Claude Desktop from the tray), and try again.");
+			throw new InvalidOperationException(ServerRuns);
 
 		if (SetupFolder.IsLink(locations.CurrentLink))
 			Directory.Delete(locations.CurrentLink);

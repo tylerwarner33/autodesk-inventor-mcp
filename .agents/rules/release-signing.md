@@ -39,6 +39,7 @@ version that nuget.org already has. If the code must change, make a new version.
 names it.
 
 If a published version is bad, unlist it on nuget.org, and release a new version. `setup` then installs the new one.
+
 GitHub settings that this needs:
 
 - Environment `release`: a required reviewer, only the branches `releases/v*`, and the variable `NUGET_USER` with the profile name on
@@ -57,6 +58,7 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 | Repository | `autodesk-inventor-mcp` |
 | Workflow file | `release.yml` |
 | Environment | `release` |
+
 ## What proves where a release came from
 
 The GitHub artifact attestation in `release.yml` names the workflow, the commit and the run that built the file. It needs no account

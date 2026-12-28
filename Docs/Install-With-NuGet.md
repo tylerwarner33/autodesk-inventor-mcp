@@ -56,7 +56,7 @@ the problem and run the same command again.
 
 The setup changes nothing when one of these is true, and says which one:
 
-- Inventor runs. The setup never closes a program.
+- Inventor runs. The setup never closes a program. `remove` also stops when the server runs.
 - No supported Inventor release is on the PC, or not the one that you selected.
 - A development copy of the add-in, or an add-in folder that this command did not make, exists. Inventor would load the add-in two
 	times.

@@ -173,8 +173,11 @@ try {
 	Assert (-not (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2026.addin")) 'the add-in of 2026 is removed, because only 2027 is selected'
 
 	Write-Host 'Remove while the server runs'
-	$null = Invoke-Package $upgradeFeed 'remove' 1
-	Assert (Test-Path "$current\TylerWarner.InventorMcp.Server.dll") 'a running server stays complete'
+	$text = Invoke-Package $upgradeFeed 'remove' 1
+	Assert ($text -match 'Nothing changed. The server runs') 'a running server stops the removal with a message'
+	Assert (Test-Path "$current\TylerWarner.InventorMcp.Server.dll") 'the server stays'
+	Assert (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2027.addin") 'the add-in stays'
+	Assert ([bool](Get-Entry)) 'the Claude Desktop entry stays'
 	Stop-Server $server
 
 	Write-Host 'Setup again, then remove'

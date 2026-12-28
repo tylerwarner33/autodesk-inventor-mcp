@@ -110,6 +110,14 @@ internal sealed class PackageSetup(
 			return 1;
 		}
 
+		// Before any change, or a running server leaves the rest removed and itself installed.
+		if (_server.IsRunning())
+		{
+			output.WriteLine($"Nothing changed. {ServerInstaller.ServerRuns}");
+
+			return 1;
+		}
+
 		// First, because an entry with no server shows an error in the client at each start.
 		if (_server.IsInstalled && unregister(locations.CurrentLink, output) is false)
 		{
