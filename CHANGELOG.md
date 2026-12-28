@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.9] - 2026-12-28
 
 ### Changed
-- The setup for the SignPath signing service and the code signing policy page are back.
+- The setup for the SignPath signing service and the code signing policy page are back. ([PR #85](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/85))
 
 ## [5.0.8] - 2026-12-28
 
