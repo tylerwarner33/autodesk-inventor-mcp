@@ -35,10 +35,10 @@ An MCP server that lets AI assistants read and change a live Autodesk Inventor s
 To install or update it, close Inventor, and run this command. It needs the .NET 10 SDK. See the [guide]($site/blob/v$version/Docs/Install-With-NuGet.md).
 
 ``````powershell
-dotnet tool exec TylerWarner.InventorMcp.Server@$version install
+dotnet tool exec TylerWarner.Inventor.Mcp@$version install
 ``````
 
-The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.InventorMcp.Server/$version). The package below is a copy of it. The files are not signed.
+The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$version). The package below is a copy of it. The files are not signed.
 
 [Check a download]($site/blob/v$version/SECURITY.md#check-a-download) | [Privacy]($site/blob/v$version/README.md#privacy)
 

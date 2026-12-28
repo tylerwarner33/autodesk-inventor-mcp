@@ -24,7 +24,7 @@ internal static class SetupCommand
 	/// <summary>
 	/// 	What a user types before <c>install</c> or <c>uninstall</c>.
 	/// </summary>
-	public const string PackageCommand = "dotnet tool exec TylerWarner.InventorMcp.Server";
+	public const string PackageCommand = "dotnet tool exec TylerWarner.Inventor.Mcp";
 
 	private const string InstallVerb = "install";
 	private const string UninstallVerb = "uninstall";

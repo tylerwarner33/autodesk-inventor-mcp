@@ -17,7 +17,7 @@ Only the newest version gets security fixes, so update first.
 
 ## Check a download
 
-Get the server only from [nuget.org](https://www.nuget.org/packages/TylerWarner.InventorMcp.Server) or from the
+Get the server only from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp) or from the
 [releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases) of this repository. The files have no code signature.
 
 - **From nuget.org.** The owner of the package must be `TylerWarner`, and the package page links to this repository. nuget.org signs

@@ -8,7 +8,7 @@ No 4.0 code reads a 3.x name. Do these steps one time on each machine, with Inve
 | Item | 3.x | 4.0 |
 | --- | --- | --- |
 | Key of the client entry | `autodesk-inventor-mcp-server` | `tylerwarner-inventor-mcp` |
-| Package | `InventorMcp.Server` | `TylerWarner.InventorMcp.Server` |
+| Package | `InventorMcp.Server` | `TylerWarner.InventorMcp.Server`, and `TylerWarner.Inventor.Mcp` from 5.1.0 |
 | Add-in | `InventorMcp.AddIn`, "Inventor MCP Bridge" | `TylerWarner.InventorMcp.AddIn`, "TylerWarner Inventor MCP Bridge" |
 | Data folder | `%LOCALAPPDATA%\InventorMcp` | `%LOCALAPPDATA%\TylerWarner\InventorMcp` |
 | Local feed | `%LOCALAPPDATA%\InventorMcp\Feed` | `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed` |

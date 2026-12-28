@@ -51,7 +51,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) an
 quit Claude Desktop from the tray, and run this in PowerShell:
 
 ```powershell
-dotnet tool exec TylerWarner.InventorMcp.Server install
+dotnet tool exec TylerWarner.Inventor.Mcp install
 ```
 
 It installs the server and the add-in, and adds the server to Claude Code and Claude Desktop. Start Inventor and a new Claude
@@ -74,7 +74,7 @@ dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.
 **2. Connect a client.** The client starts the server. For Claude Code:
 
 ```
-claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/TylerWarner/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.Inventor.Mcp","--prerelease","--source","${LOCALAPPDATA}/TylerWarner/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
 This entry runs the server from `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, which each Debug build fills.

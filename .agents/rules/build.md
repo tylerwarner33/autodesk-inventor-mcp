@@ -146,7 +146,7 @@ their dialogs, and only the innermost one is enabled.
 
 The Debug build of `TylerWarner.InventorMcp.Server` adds a tool package to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed` with a new
 version, `<version>-dev.<UTC yyyyMMddHHmmss>`, where the version is `<Version>` in `Directory.Build.props` (ex.
-`1.0.0-dev.20261119181710`). Every client starts `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease
+`1.0.0-dev.20261119181710`). Every client starts `dotnet tool exec TylerWarner.Inventor.Mcp --prerelease
 --source <feed> --yes`, which runs the newest version from its own NuGet cache folder. So a client never locks
 `bin\Debug`, and a server rebuild succeeds with clients connected. `LocalFeed.targets` holds all of it.
 

@@ -176,7 +176,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	[Fact]
 	public void DesktopEntryOfDevelopmentStays()
 	{
-		const string Development = $$"""{ "mcpServers": { "{{ServerIdentity.Name}}": { "command": "dotnet", "args": ["tool", "exec", "TylerWarner.InventorMcp.Server"] } } }""";
+		const string Development = $$"""{ "mcpServers": { "{{ServerIdentity.Name}}": { "command": "dotnet", "args": ["tool", "exec", "TylerWarner.Inventor.Mcp"] } } }""";
 
 		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Register(Development, _packageServer, force: false));
 		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Unregister(Development, _packageServer, force: false));

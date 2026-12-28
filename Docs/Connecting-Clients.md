@@ -55,13 +55,13 @@ The path is the same after each update. After the MSI, the entry has only a comm
 **Using the server:**
 
 ```
-claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--source","<team feed>","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.Inventor.Mcp","--source","<team feed>","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
 **Developing the server:**
 
 ```
-claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.InventorMcp.Server","--prerelease","--source","${LOCALAPPDATA}/TylerWarner/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
+claude mcp add-json tylerwarner-inventor-mcp -s user '{"type":"stdio","command":"dotnet","args":["tool","exec","TylerWarner.Inventor.Mcp","--prerelease","--source","${LOCALAPPDATA}/TylerWarner/InventorMcp/Feed","--yes"],"env":{"DOTNET_NOLOGO":"1","DOTNET_CLI_TELEMETRY_OPTOUT":"1"}}'
 ```
 
 - To change the entry, run `claude mcp remove tylerwarner-inventor-mcp -s user`, then add it again.
@@ -90,7 +90,7 @@ The entry for developing the server, as Visual Studio Code writes it:
 			"type": "stdio",
 			"command": "dotnet",
 			"args": [
-				"tool", "exec", "TylerWarner.InventorMcp.Server",
+				"tool", "exec", "TylerWarner.Inventor.Mcp",
 				"--prerelease",
 				"--source", "${env:LOCALAPPDATA}\\TylerWarner\\InventorMcp\\Feed",
 				"--yes"
@@ -151,7 +151,7 @@ The entry for developing the server, as Visual Studio Code writes it:
 <summary><b>How a client starts the server</b></summary>
 
 ```
-dotnet tool exec TylerWarner.InventorMcp.Server [--prerelease] --source <feed> --yes
+dotnet tool exec TylerWarner.Inventor.Mcp [--prerelease] --source <feed> --yes
 ```
 
 - The server runs from the NuGet cache, not from the build output, so a build succeeds while clients are connected.

@@ -15,7 +15,7 @@ globs:
 
 ## Make a release
 
-A release is the package `TylerWarner.InventorMcp.Server` on nuget.org, and a GitHub release with a copy of it.
+A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub release with a copy of it.
 
 **A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before the approval. For a test version, use
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.

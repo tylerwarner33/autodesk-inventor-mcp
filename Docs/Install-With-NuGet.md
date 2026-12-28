@@ -1,7 +1,7 @@
 # Install With One Command
 
 One command installs the server and the Inventor add-in from
-[nuget.org](https://www.nuget.org/packages/TylerWarner.InventorMcp.Server), and adds the server to Claude Code and Claude Desktop.
+[nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp), and adds the server to Claude Code and Claude Desktop.
 
 You need:
 
@@ -17,7 +17,7 @@ You need:
 2. Run this in PowerShell or Windows Terminal:
 
 	```powershell
-	dotnet tool exec TylerWarner.InventorMcp.Server install
+	dotnet tool exec TylerWarner.Inventor.Mcp install
 	```
 
 	If .NET asks to download the package, answer `y`.
@@ -48,13 +48,13 @@ install the add-in.
 
 - **Update:** close Inventor, and run the `install` command again. The clients can stay open: they use the new version after a
 	reconnect or a new session.
-- **One version:** put it after the name (ex. `TylerWarner.InventorMcp.Server@5.1.0`). An older version works in the same way.
+- **One version:** put it after the name (ex. `TylerWarner.Inventor.Mcp@5.1.0`). An older version works in the same way.
 - **After you install a new Inventor release:** run `install` again.
 - **Uninstall:** close Inventor and the clients, and run the command below. The logs and the settings stay. Delete that folder by hand
 	if you do not need them.
 
 	```powershell
-	dotnet tool exec TylerWarner.InventorMcp.Server uninstall
+	dotnet tool exec TylerWarner.Inventor.Mcp uninstall
 	```
 
 ## When the install stops
@@ -74,5 +74,5 @@ The command changes nothing when one of these is true, and says which one:
 `install` adds the server to Claude Code and Claude Desktop. For another client (ex. Visual Studio Code), see
 `Docs/Connecting-Clients.md`, "The installed server".
 
-Do not add `dotnet tool exec TylerWarner.InventorMcp.Server` to a client. It starts a server, but Inventor has no add-in. Also, when
+Do not add `dotnet tool exec TylerWarner.Inventor.Mcp` to a client. It starts a server, but Inventor has no add-in. Also, when
 the client crashes, Windows ends an Inventor that this server started, and unsaved work is lost.

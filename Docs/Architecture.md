@@ -170,7 +170,7 @@ Source\TylerWarner.InventorMcp.Server\bin\Debug\            the build writes her
 ```
 
 The Debug build packs a tool package, `<version>-dev.<UTC yyyyMMddHHmmss>`, into the feed. `<Version>` comes from
-`Directory.Build.props`. Each client runs `dotnet tool exec TylerWarner.InventorMcp.Server --prerelease --source <feed> --yes`,
+`Directory.Build.props`. Each client runs `dotnet tool exec TylerWarner.Inventor.Mcp --prerelease --source <feed> --yes`,
 which runs the highest version from its own cache folder, the same pattern as `npx`, `uvx` and `dnx`.
 `LocalFeed.targets` holds the build side.
 
@@ -506,6 +506,9 @@ no user can see.
 	application data, and a terminal in it too. The files would then be there, but Inventor would not see them.
 - **`install.json` in the add-in folder** says that `install` made the folder, and which releases the user selected. The MSI and a developer
 	build do not write it, so each installer refuses the folder of another one.
+- **The package id is `TylerWarner.Inventor.Mcp`, but the code names stay `TylerWarner.InventorMcp`.** The id follows the other
+	packages of the owner. In a namespace `TylerWarner.Inventor.*`, C# reads `Inventor.Application` as a member of that namespace, and
+	not of the interop, and the build fails.
 - **`RollForward` is `Major`**, so the server also starts when the user has only a later .NET.
 - Rejected: a new client entry for each version (each client that `install` does not know would break at an update), and an `.mcpb`
 	bundle or a Claude Code plugin (neither can install the add-in, but each can use `install` later).

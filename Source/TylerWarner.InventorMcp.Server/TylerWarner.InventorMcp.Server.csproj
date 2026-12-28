@@ -11,10 +11,11 @@
 		-->
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>tylerwarner-inventor-mcp</ToolCommandName>
-		<PackageId>TylerWarner.InventorMcp.Server</PackageId>
+		<!-- Not a namespace: "Inventor" in a namespace hides the interop. See Docs/Architecture.md, "The install command". -->
+		<PackageId>TylerWarner.Inventor.Mcp</PackageId>
 		<PackageType>McpServer</PackageType>
 		<Authors>TylerWarner</Authors>
-		<Description>MCP server and add-in that let an AI client (ex. Claude) read and change a live Autodesk Inventor session, 2025 through 2027. Not an Autodesk product.</Description>
+		<Description>MCP server and add-in that let an AI client (ex. Claude) read and change a live Autodesk Inventor session, 2025 through 2027.</Description>
 		<PackageTags>mcp;autodesk;inventor;autodesk-inventor;cad;claude;ai</PackageTags>
 		<PackageLicenseExpression>MIT</PackageLicenseExpression>
 		<PackageProjectUrl>https://github.com/tylerwarner33/autodesk-inventor-mcp</PackageProjectUrl>

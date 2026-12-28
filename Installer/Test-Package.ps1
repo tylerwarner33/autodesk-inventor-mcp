@@ -54,7 +54,7 @@ $upgradeFeed = New-Feed 'second' $UpgradePackage
 
 # Runs the command that a user types, with a local feed in place of nuget.org.
 function Invoke-Package([string] $Feed, [string[]] $Arguments, [int] $ExpectedCode = 0) {
-	$text = (dotnet tool exec TylerWarner.InventorMcp.Server --source $Feed @Arguments 2>&1 | Out-String)
+	$text = (dotnet tool exec TylerWarner.Inventor.Mcp --source $Feed @Arguments 2>&1 | Out-String)
 	Write-Host ($text.Trim() -replace '(?m)^', '    ')
 
 	if ($LASTEXITCODE -ne $ExpectedCode) {
@@ -103,7 +103,7 @@ function Stop-Server($Server) {
 }
 
 function Get-PackageVersion([string] $Path) {
-	(Split-Path (Resolve-Path $Path) -Leaf) -replace '^TylerWarner\.InventorMcp\.Server\.|\.nupkg$', ''
+	(Split-Path (Resolve-Path $Path) -Leaf) -replace '^TylerWarner\.Inventor\.Mcp\.|\.nupkg$', ''
 }
 
 $version = Get-PackageVersion $Package
@@ -192,7 +192,7 @@ try {
 	Assert (Test-Path $dataFolder) 'the data folder stays'
 
 	Write-Host 'Install through dotnet tool install'
-	dotnet tool install TylerWarner.InventorMcp.Server --tool-path "$work\tool" --source $feed
+	dotnet tool install TylerWarner.Inventor.Mcp --tool-path "$work\tool" --source $feed
 	$tool = "$work\tool\tylerwarner-inventor-mcp.exe"
 	& $tool install
 	Assert ($LASTEXITCODE -eq 0) 'the installed tool runs the install command'

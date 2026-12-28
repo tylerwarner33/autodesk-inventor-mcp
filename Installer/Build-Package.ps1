@@ -59,7 +59,7 @@ if (Test-Path $publish) {
 dotnet pack $project -c Release -nologo -o $OutputFolder "-p:Version=$PackageVersion" "-p:PublishDir=$publish\" `
 	"-p:PackagedAddInDirectory=$bundle" "-p:PackagedNoticesFile=$notices" -p:DebugType=none
 
-$package = Join-Path $OutputFolder "TylerWarner.InventorMcp.Server.$PackageVersion.nupkg"
+$package = Join-Path $OutputFolder "TylerWarner.Inventor.Mcp.$PackageVersion.nupkg"
 $archive = [IO.Compression.ZipFile]::OpenRead($package)
 
 try {
