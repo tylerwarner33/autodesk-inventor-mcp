@@ -53,7 +53,11 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 
 | Field | Value |
 | --- | --- |
-| Package owner | The owner of `TylerWarner.Inventor.Api.Interop`, which has the reserved prefix `TylerWarner.` |
+| Policy name | `TylerWarner.Inventor.Mcp Release` |
+| Package owner | `TylerWarner`, which has the reserved prefix `TylerWarner.` |
+| Scope | Push new packages and package versions. Not only versions: the first release makes a new package |
+| Glob pattern | `TylerWarner.Inventor.Mcp` |
+| Publisher | GitHub Actions |
 | Repository owner | `tylerwarner33` |
 | Repository | `autodesk-inventor-mcp` |
 | Workflow file | `release.yml` |
