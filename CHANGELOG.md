@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.9] - 2026-12-28
 
 ### Changed
-- The plan to install with one command, from a NuGet package, is in `Docs/Tasks/Command-Setup.md`.
+- The plan to install with one command, from a NuGet package, is in `Docs/Tasks/Command-Setup.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 
 ## [5.0.8] - 2026-12-28
 
