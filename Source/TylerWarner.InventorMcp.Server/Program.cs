@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 using Serilog;
 
-// The installer registers the server in the Claude apps with these commands. They start no MCP server.
+// The commands that install the server and register it in the Claude apps. They start no MCP server.
 if (SetupCommand.Matches(args))
 {
 	Environment.ExitCode = SetupCommand.Run(args, Console.Out);

@@ -49,8 +49,8 @@ internal sealed class ClaudeDesktopClient(string configPath, Func<bool>? isRunni
 	/// <summary>
 	/// 	Adds an entry that starts the server.
 	/// </summary>
-	/// <param name="executablePath">
-	/// 	The full path of the installed server.
+	/// <param name="server">
+	/// 	The command that starts the installed server.
 	/// </param>
 	/// <param name="force">
 	/// 	True to replace an entry with the same name that starts another command.
@@ -64,14 +64,14 @@ internal sealed class ClaudeDesktopClient(string configPath, Func<bool>? isRunni
 	/// <exception cref="System.Text.Json.JsonException">
 	/// 	The file is not valid JSON. It is not changed.
 	/// </exception>
-	public RegistrationOutcome Register(string executablePath, bool force) =>
-		Change(json => ClaudeDesktopConfig.Register(json, executablePath, force));
+	public RegistrationOutcome Register(ServerCommand server, bool force) =>
+		Change(json => ClaudeDesktopConfig.Register(json, server, force));
 
 	/// <summary>
 	/// 	Removes the entry that starts the server.
 	/// </summary>
-	/// <param name="executablePath">
-	/// 	The full path of the installed server.
+	/// <param name="server">
+	/// 	The command that starts the installed server.
 	/// </param>
 	/// <param name="force">
 	/// 	True to remove an entry with the same name that starts another command.
@@ -85,8 +85,8 @@ internal sealed class ClaudeDesktopClient(string configPath, Func<bool>? isRunni
 	/// <exception cref="System.Text.Json.JsonException">
 	/// 	The file is not valid JSON. It is not changed.
 	/// </exception>
-	public RegistrationOutcome Unregister(string executablePath, bool force) =>
-		Change(json => ClaudeDesktopConfig.Unregister(json, executablePath, force));
+	public RegistrationOutcome Unregister(ServerCommand server, bool force) =>
+		Change(json => ClaudeDesktopConfig.Unregister(json, server, force));
 
 	private RegistrationOutcome Change(Func<string?, (string? Json, RegistrationOutcome Outcome)> edit)
 	{

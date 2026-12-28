@@ -6,10 +6,15 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [5.0.9] - 2026-12-28
+## [5.1.0] - 2026-12-28
+
+### Added
+- Install with one command from nuget.org: `dotnet tool exec TylerWarner.InventorMcp.Server --yes -- setup`. It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude Desktop. `remove` removes all of it. It needs the .NET 10 SDK. See `Docs/Install-With-NuGet.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 
 ### Changed
-- The plan to install with one command, from a NuGet package, is in `Docs/Tasks/Command-Setup.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- A release is now a package on nuget.org. The MSI gets no release, but you can build it from the source. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- `register` and `unregister` also work for the server that `setup` installed. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- When the add-in is missing, `inventor_start` also names the `setup` command. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 
 ## [5.0.8] - 2026-12-28
 

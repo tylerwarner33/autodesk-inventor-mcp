@@ -184,8 +184,7 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - `dotnet`, not `dnx`, because `dnx` is a `.cmd` file, and some clients start one only through `cmd /c`.
 - `--yes` because the client owns stdin, and `DOTNET_NOLOGO=1` because the first run banner on stdout corrupts the
 	protocol.
-- `--source` replaces each configured source, so a package on nuget.org is never used. A team entry keeps it too,
-	because the id is not reserved on nuget.org.
+- `--source` replaces each configured source, so the released package on nuget.org is never used here.
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
@@ -488,9 +487,32 @@ no user can see.
 - The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
 	or `dotnet tool exec` already has the server in a job.
 
+### The setup command
+
+`setup` and `remove` of the package on nuget.org install and remove the server and the add-in. The guide is
+`Docs/Install-With-NuGet.md`, and the code is in `Source/TylerWarner.InventorMcp.Server/Setup/PackageSetup.cs`.
+
+- **A command, and not only an entry in the client**, because Inventor needs the add-in in a folder of the user. The add-in for each
+	release is in the same package, so the two parts always have the same version.
+- **Not an MCP tool.** A model must not install software in Inventor through a tool call.
+- **The clients start a copy, not `dotnet tool exec`.** The SDK puts its tool in a job that ends Inventor when the client crashes (see
+	"The server starts Inventor as its child process"). The copy also starts with no package feed, and NuGet cannot delete it.
+- **One folder for each version, and a link `Current` to the installed one.** A running server locks its files, so an update needs a
+	new folder. The entry of a client names the link, so it stays the same, and an update also works while Claude Desktop runs. The
+	link is a junction, because a symbolic link needs an administrator.
+- **The old add-in moves out of `ApplicationPlugins` during an update**, because Inventor would load it a second time. Windows refuses
+	the move while a program uses the add-in, so the update changes all or nothing.
+- **The setup finds out where Windows really puts a new folder.** An app from the Microsoft Store can have a private copy of the
+	application data, and a terminal in it too. The files would then be there, but Inventor would not see them.
+- **`setup.json` in the add-in folder** says that `setup` made the folder, and which releases the user selected. The MSI and a developer
+	build do not write it, so each installer refuses the folder of another one.
+- **`RollForward` is `Major`**, so the server also starts when the user has only a later .NET.
+- Rejected: a new client entry for each version (each client that `setup` does not know would break at an update), and an `.mcpb`
+	bundle or a Claude Code plugin (neither can install the add-in, but each can use `setup` later).
+
 ### The installer
 
-One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
+The MSI has no release. It stays in the repository for a PC with no .NET SDK, and CI builds and tests it. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
 `Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
 - **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
@@ -498,11 +520,9 @@ One MSI for each user, with the server as one self-contained file and the add-in
 	security fix: the .NET SDK of the build selects the runtime version in the file.
 	Rejected: a .NET runtime in the installer (it needs administrator rights), and trimming or Native AOT (the MCP SDK and the
 	JSON contract use reflection).
-- **`dotnet tool exec` stays the developer setup only**, because it needs the .NET SDK and a package feed.
 - **For one user**, so it needs no administrator. `InventorInstallations.IsAddInDeployed` reads only the folders of the user.
 	An install for all users needs a change there. `SECURITY.md` says why an IT department can want one.
 - **No check for a new version on the internet.** The user gets a new MSI by hand.
-- **No `.mcpb` bundle for Claude Desktop.** It cannot install the add-in, so it does not replace the MSI.
 - **WiX 5**, pinned in `Build-Installer.ps1`. Version 6 has a maintenance fee when the release makes revenue.
 - **`register` is a command of the server**, not a second program, which would add a second .NET runtime of 70 MB. Claude Code
 	owns its configuration, so the command calls `claude mcp`. Claude Desktop has no such command, so its file is edited.
@@ -517,8 +537,9 @@ One MSI for each user, with the server as one self-contained file and the add-in
 	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
 - **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
 - **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
-- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write. The install test needs a
-	runner with no data folder, and tests the MSI that the last job publishes.
+- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The test needs a
+	runner with no data folder, and tests the package that the last job publishes. A version on nuget.org cannot be deleted, so the
+	approval comes after the test.
 
 ### The server waits for Inventor, not the model
 

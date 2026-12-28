@@ -43,8 +43,8 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// <summary>
 	/// 	Adds an entry that starts the server.
 	/// </summary>
-	/// <param name="executablePath">
-	/// 	The full path of the installed server.
+	/// <param name="server">
+	/// 	The command that starts the installed server.
 	/// </param>
 	/// <param name="force">
 	/// 	True to replace an entry with the same name that starts another command.
@@ -55,24 +55,27 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// <exception cref="InvalidOperationException">
 	/// 	A <c>claude</c> command failed. The message holds its output.
 	/// </exception>
-	public RegistrationOutcome Register(string executablePath, bool force)
+	public RegistrationOutcome Register(ServerCommand server, bool force)
 	{
 		RegistrationOutcome outcome = RegistrationOutcome.Added;
 
 		// An unknown failure of the read is not the end here: the add below then reports its own failure.
 		if (Existing(out _) is string existing)
 		{
-			if (Names(existing, executablePath))
+			bool isThisServer = Names(existing, server.ServerFile);
+
+			if (isThisServer && Names(existing, server.Command))
 				return RegistrationOutcome.AlreadyRegistered;
 
-			if (force is false)
+			// An entry with the server file and another program is an old one of this setup (ex. .NET moved).
+			if (isThisServer is false && force is false)
 				return RegistrationOutcome.KeptOther;
 
 			Require("mcp", "remove", "--scope", UserScope, ServerIdentity.Name);
 			outcome = RegistrationOutcome.Replaced;
 		}
 
-		Require("mcp", "add", "--scope", UserScope, ServerIdentity.Name, "--", executablePath);
+		Require(["mcp", "add", "--scope", UserScope, ServerIdentity.Name, "--", server.Command, .. server.Arguments]);
 
 		return outcome;
 	}
@@ -80,8 +83,8 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// <summary>
 	/// 	Removes the entry that starts the server.
 	/// </summary>
-	/// <param name="executablePath">
-	/// 	The full path of the installed server.
+	/// <param name="server">
+	/// 	The command that starts the installed server.
 	/// </param>
 	/// <param name="force">
 	/// 	True to remove an entry with the same name that starts another command.
@@ -92,7 +95,7 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// <exception cref="InvalidOperationException">
 	/// 	A <c>claude</c> command failed. The message holds its output.
 	/// </exception>
-	public RegistrationOutcome Unregister(string executablePath, bool force)
+	public RegistrationOutcome Unregister(ServerCommand server, bool force)
 	{
 		if (Existing(out string? failure) is not string existing)
 		{
@@ -101,7 +104,7 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 				: throw new InvalidOperationException($"The entry could not be read, so it can still exist. Remove it with 'claude mcp remove --scope {UserScope} {ServerIdentity.Name}'. {failure}");
 		}
 
-		if (Names(existing, executablePath) is false && force is false)
+		if (Names(existing, server.ServerFile) is false && force is false)
 			return RegistrationOutcome.KeptOther;
 
 		Require("mcp", "remove", "--scope", UserScope, ServerIdentity.Name);
@@ -134,8 +137,8 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 			throw new InvalidOperationException($"'claude {string.Join(' ', arguments)}' ended with code {exitCode}: {output.Trim()}");
 	}
 
-	private static bool Names(string output, string executablePath) =>
-		output.Contains(executablePath, StringComparison.OrdinalIgnoreCase);
+	private static bool Names(string output, string path) =>
+		output.Contains(path, StringComparison.OrdinalIgnoreCase);
 
 	private static string? FindExecutable()
 	{

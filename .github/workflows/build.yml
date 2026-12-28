@@ -1,5 +1,5 @@
 # Builds every project with the analyzers as errors, type checks the panel, builds the add-in for each Inventor release,
-# runs the unit tests, and builds and tests the unsigned installer. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
+# runs the unit tests, and builds and tests the package and the unsigned installer. The interop comes from a NuGet package, so the runner needs no Inventor. See .agents/rules/build.md.
 name: Build
 
 on:
@@ -126,5 +126,48 @@ jobs:
         with:
           name: unsigned-installer
           path: artifacts/installer/*.msi
+          retention-days: 7
+          if-no-files-found: error
+
+  # A hosted runner has no Inventor, so the test writes its registry keys. See Installer/Test-Package.ps1.
+  package:
+    name: Package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Source/TylerWarner.InventorMcp.UI/package-lock.json
+
+      - name: Build the package, and a newer version for the update test
+        shell: pwsh
+        run: |
+          ./Installer/Build-Package.ps1
+          $null = New-Item artifacts/package, artifacts/update -ItemType Directory -Force
+          Move-Item artifacts/installer/*.nupkg artifacts/package
+          ./Installer/Build-Package.ps1 -SkipStage -PackageVersion 99.0.0
+          Move-Item artifacts/installer/*.nupkg artifacts/update
+
+      - name: Set up, update and remove
+        shell: pwsh
+        run: ./Installer/Test-Package.ps1 -Package artifacts/package/*.nupkg -UpgradePackage artifacts/update/*.nupkg
+
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: artifacts/package/*.nupkg
           retention-days: 7
           if-no-files-found: error

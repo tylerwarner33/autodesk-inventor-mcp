@@ -5,6 +5,9 @@ How to add the TylerWarner Inventor MCP server to Claude Code, Claude Desktop, V
 The client starts the server over stdio, so there is no port and nothing to leave running. Add the server to the
 **user** configuration of each client, so it is available in every folder. The repository holds no client configuration.
 
+Most users need nothing from this page: the `setup` command adds the server to Claude Code and Claude Desktop. See
+`Docs/Install-With-NuGet.md`. This page is for other clients, for a team feed, and for development.
+
 ## Pick a setup
 
 | | Using the server | Developing the server |
@@ -16,7 +19,7 @@ The client starts the server over stdio, so there is no port and nothing to leav
 
 Both setups need the add-in for each release in use. See `Docs/Setup-and-Usage-Guide.md`, "Install".
 
-A third setup needs no .NET SDK and no feed: see "The installed server".
+To use the server that `setup` or the MSI installed, see "The installed server".
 
 No team feed exists yet. `<team feed>` is its path or URL, ex. `\\server\share\InventorMcp` (write
 `\\\\server\\share\\InventorMcp` in JSON) or an Azure Artifacts URL. A feed that needs a sign-in also needs a NuGet
@@ -24,8 +27,18 @@ credential provider on each machine.
 
 ## The installed server
 
-The installer (`Docs/Installer.md`) adds the entry to Claude Code and Claude Desktop. For another client, or by hand, the
-entry has only a command, with no arguments and no `DOTNET_*` variables:
+`setup` (`Docs/Install-With-NuGet.md`) and the MSI (`Docs/Installer.md`) add the entry to Claude Code and Claude Desktop. For another
+client, or by hand, the entry after `setup` is:
+
+```json
+"tylerwarner-inventor-mcp": {
+	"type": "stdio",
+	"command": "dotnet",
+	"args": ["${env:LOCALAPPDATA}\\Programs\\TylerWarner\\InventorMcp\\Current\\TylerWarner.InventorMcp.Server.dll"]
+}
+```
+
+The path is the same after each update. After the MSI, the entry has only a command:
 
 ```json
 "tylerwarner-inventor-mcp": {

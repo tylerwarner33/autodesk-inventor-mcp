@@ -7,6 +7,7 @@ using System.Text.Json;
 using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.Services;
+using TylerWarner.InventorMcp.Server.Setup;
 
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -760,10 +761,11 @@ internal static partial class InventorTool
 		error = "addin-not-deployed",
 		message = "The MCP bridge add-in is not deployed for the release, so Inventor would start without the bridge. " +
 			"Nothing was started. Tell the user, and stop. The user decides if the add-in is deployed: do not build or deploy it unless the user asks. " +
-			"The user can run the installer (MSI) again and select the release, or build it from the source with the commands below. Both need Inventor closed.",
+			"The user can run the setup command, change the MSI install, or build it from the source, the same way that the server was installed. Each one needs Inventor closed.",
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,
+			setupCommand = $"{SetupCommand.PackageCommand} setup --release {release.Year}",
 			installer = $"Run the MSI of the installed version again, choose Change, and select 'Add-in for Inventor {release.Year}'.",
 			developmentDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
 			bundleDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"

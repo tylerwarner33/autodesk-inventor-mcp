@@ -3,7 +3,7 @@
 .SYNOPSIS
 	Writes the text of the release page for the version in Directory.Build.props.
 .DESCRIPTION
-	Says what the program does, that the MSI is unsigned, and how to check it, with the changelog section of the version.
+	Says what the program does, how to install it and how to check it, with the changelog section of the version.
 .PARAMETER OutputPath
 	The markdown file to write.
 #>
@@ -31,16 +31,14 @@ $changes = $section.Groups[1].Value.Trim() -replace '\]\((?![a-z][a-z0-9+.-]*:|#
 
 Set-Content $OutputPath -Encoding utf8 @"
 An MCP server that lets AI assistants read and change a live Autodesk Inventor session (2025, 2026 or 2027).
-The installer needs no .NET SDK and no administrator rights. See the [guide]($site/blob/v$version/Docs/Installer.md).
 
-> [!WARNING]
-> This MSI has no signature. It is for testing. Windows SmartScreen and security software can warn about it or block it.
-
-Check that GitHub built the file from this repository:
+To install or update it, close Inventor, and run this command. It needs the .NET 10 SDK. See the [guide]($site/blob/v$version/Docs/Install-With-NuGet.md).
 
 ``````powershell
-gh attestation verify TylerWarner.InventorMcp-$version.msi --repo tylerwarner33/autodesk-inventor-mcp
+dotnet tool exec TylerWarner.InventorMcp.Server@$version --yes -- setup
 ``````
+
+The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.InventorMcp.Server/$version). The package below is a copy of it. The files are not signed.
 
 [Check a download]($site/blob/v$version/SECURITY.md#check-a-download) | [Privacy]($site/blob/v$version/README.md#privacy)
 

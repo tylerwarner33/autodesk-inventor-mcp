@@ -17,12 +17,18 @@ Only the newest version gets security fixes, so update first.
 
 ## Check a download
 
-Get the installer only from the [releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases) of this repository. It has no
-code signature. GitHub records the commit and the workflow that built the file:
+Get the server only from [nuget.org](https://www.nuget.org/packages/TylerWarner.InventorMcp.Server) or from the
+[releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases) of this repository. The files have no code signature.
+
+- **From nuget.org.** The owner of the package must be `TylerWarner`, and the package page links to this repository. nuget.org signs
+	each package, and .NET checks that signature.
+- **From a release.** GitHub records the commit and the workflow that built the file:
 
 ```powershell
-gh attestation verify <file>.msi --repo tylerwarner33/autodesk-inventor-mcp
+gh attestation verify <file>.nupkg --repo tylerwarner33/autodesk-inventor-mcp
 ```
+
+The second check does not work for a file from nuget.org, because the signature of nuget.org changes the file.
 
 If the check fails, do not run the file, and open a private report. Give the file name, where you got it, and its hash
 (`Get-FileHash <file>`).

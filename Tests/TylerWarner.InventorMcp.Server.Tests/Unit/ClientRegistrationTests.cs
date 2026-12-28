@@ -14,7 +14,12 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 public sealed class ClientRegistrationTests : IDisposable
 {
 	private const string ServerPath = @"C:\Programs\InventorMcp\Server\TylerWarner.InventorMcp.Server.exe";
+	private const string DotnetPath = @"C:\Program Files\dotnet\dotnet.exe";
+	private const string ServerDll = @"C:\Programs\InventorMcp\Current\TylerWarner.InventorMcp.Server.dll";
 	private const string OtherEntry = $$"""{ "theme": "dark", "mcpServers": { "other": { "command": "C:\\O'Neil\\é.exe" }, "{{ServerIdentity.Name}}": { "command": "dotnet" } } }""";
+
+	private static readonly ServerCommand _server = new(ServerPath);
+	private static readonly ServerCommand _packageServer = new(DotnetPath, ServerDll);
 
 	private readonly string _folder = Directory.CreateTempSubdirectory("inventor-mcp-setup-").FullName;
 
@@ -28,7 +33,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	[InlineData("{}")]
 	public void DesktopEntryIsAddedToAnEmptyFile(string? json)
 	{
-		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(json, ServerPath, force: false);
+		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(json, _server, force: false);
 
 		Assert.Equal(RegistrationOutcome.Added, outcome);
 		Assert.Equal(ServerPath, CommandOf(text, ServerIdentity.Name));
@@ -37,22 +42,22 @@ public sealed class ClientRegistrationTests : IDisposable
 	[Fact]
 	public void DesktopEntryOfThisServerDoesNotChange()
 	{
-		(string? text, _) = ClaudeDesktopConfig.Register(null, ServerPath, force: false);
+		(string? text, _) = ClaudeDesktopConfig.Register(null, _server, force: false);
 
-		Assert.Equal((null, RegistrationOutcome.AlreadyRegistered), ClaudeDesktopConfig.Register(text, ServerPath, force: false));
+		Assert.Equal((null, RegistrationOutcome.AlreadyRegistered), ClaudeDesktopConfig.Register(text, _server, force: false));
 	}
 
 	[Fact]
 	public void DesktopEntryOfAnotherCommandStaysWithoutForce()
 	{
-		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Register(OtherEntry, ServerPath, force: false));
-		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Unregister(OtherEntry, ServerPath, force: false));
+		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Register(OtherEntry, _server, force: false));
+		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Unregister(OtherEntry, _server, force: false));
 	}
 
 	[Fact]
 	public void ForceReplacesOnlyTheEntryOfThisServer()
 	{
-		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(OtherEntry, ServerPath, force: true);
+		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(OtherEntry, _server, force: true);
 
 		Assert.Equal(RegistrationOutcome.Replaced, outcome);
 		Assert.Equal(ServerPath, CommandOf(text, ServerIdentity.Name));
@@ -64,8 +69,8 @@ public sealed class ClientRegistrationTests : IDisposable
 	[Fact]
 	public void DesktopEntryIsRemovedAndTheOthersStay()
 	{
-		(string? registered, _) = ClaudeDesktopConfig.Register(OtherEntry, ServerPath, force: true);
-		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Unregister(registered, ServerPath, force: false);
+		(string? registered, _) = ClaudeDesktopConfig.Register(OtherEntry, _server, force: true);
+		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Unregister(registered, _server, force: false);
 
 		Assert.Equal(RegistrationOutcome.Removed, outcome);
 		Assert.Null(CommandOf(text, ServerIdentity.Name));
@@ -79,14 +84,14 @@ public sealed class ClientRegistrationTests : IDisposable
 	[InlineData("""{ /* a comment */ "mcpServers": {} }""")]
 	[InlineData("""{ "mcpServers": {}, "mcpServers": {} }""")]
 	public void InvalidDesktopFileIsRefused(string json) =>
-		Assert.ThrowsAny<JsonException>(() => ClaudeDesktopConfig.Register(json, ServerPath, force: true));
+		Assert.ThrowsAny<JsonException>(() => ClaudeDesktopConfig.Register(json, _server, force: true));
 
 	[Fact]
 	public void DesktopFileIsReplacedAndTheOldOneIsKept()
 	{
 		File.WriteAllText(ConfigPath, OtherEntry);
 
-		RegistrationOutcome outcome = new ClaudeDesktopClient(ConfigPath, static () => false).Register(ServerPath, force: true);
+		RegistrationOutcome outcome = new ClaudeDesktopClient(ConfigPath, static () => false).Register(_server, force: true);
 
 		Assert.Equal(RegistrationOutcome.Replaced, outcome);
 		Assert.Equal(ServerPath, CommandOf(File.ReadAllText(ConfigPath), ServerIdentity.Name));
@@ -99,7 +104,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		File.WriteAllText(ConfigPath, "{}");
 
-		_ = Assert.Throws<InvalidOperationException>(() => new ClaudeDesktopClient(ConfigPath, static () => true).Register(ServerPath, force: false));
+		_ = Assert.Throws<InvalidOperationException>(() => new ClaudeDesktopClient(ConfigPath, static () => true).Register(_server, force: false));
 		Assert.Equal("{}", File.ReadAllText(ConfigPath));
 	}
 
@@ -116,7 +121,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		FakeClaude claude = new(existing: null);
 
-		Assert.Equal(RegistrationOutcome.Added, new ClaudeCodeClient(claude.Run).Register(ServerPath, force: false));
+		Assert.Equal(RegistrationOutcome.Added, new ClaudeCodeClient(claude.Run).Register(_server, force: false));
 		Assert.Equal(["mcp", "add", "--scope", "user", ServerIdentity.Name, "--", ServerPath], claude.Changes.Single());
 	}
 
@@ -126,11 +131,11 @@ public sealed class ClientRegistrationTests : IDisposable
 		FakeClaude claude = new(existing: "Command: dotnet");
 		ClaudeCodeClient client = new(claude.Run);
 
-		Assert.Equal(RegistrationOutcome.KeptOther, client.Register(ServerPath, force: false));
-		Assert.Equal(RegistrationOutcome.KeptOther, client.Unregister(ServerPath, force: false));
+		Assert.Equal(RegistrationOutcome.KeptOther, client.Register(_server, force: false));
+		Assert.Equal(RegistrationOutcome.KeptOther, client.Unregister(_server, force: false));
 		Assert.Empty(claude.Changes);
 
-		Assert.Equal(RegistrationOutcome.Replaced, client.Register(ServerPath, force: true));
+		Assert.Equal(RegistrationOutcome.Replaced, client.Register(_server, force: true));
 		Assert.Equal(["remove", "add"], claude.Changes.Select(static change => change[1]));
 	}
 
@@ -140,10 +145,72 @@ public sealed class ClientRegistrationTests : IDisposable
 		FakeClaude claude = new(existing: $"Command: {ServerPath}");
 		ClaudeCodeClient client = new(claude.Run);
 
-		Assert.Equal(RegistrationOutcome.AlreadyRegistered, client.Register(ServerPath, force: false));
+		Assert.Equal(RegistrationOutcome.AlreadyRegistered, client.Register(_server, force: false));
 		Assert.Empty(claude.Changes);
-		Assert.Equal(RegistrationOutcome.Removed, client.Unregister(ServerPath, force: false));
+		Assert.Equal(RegistrationOutcome.Removed, client.Unregister(_server, force: false));
 		_ = Assert.Single(claude.Changes);
+	}
+
+	[Fact]
+	public void DesktopEntryOfThePackageStartsTheServerFileWithDotnet()
+	{
+		(string? text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(null, _packageServer, force: false);
+
+		Assert.Equal(RegistrationOutcome.Added, outcome);
+		Assert.Equal(DotnetPath, CommandOf(text, ServerIdentity.Name));
+		Assert.Equal(ServerDll, (string?)JsonNode.Parse(text!)!["mcpServers"]![ServerIdentity.Name]!["args"]!.AsArray().Single());
+		Assert.Equal((null, RegistrationOutcome.AlreadyRegistered), ClaudeDesktopConfig.Register(text, _packageServer, force: false));
+		Assert.Equal(RegistrationOutcome.Removed, ClaudeDesktopConfig.Unregister(text, _packageServer, force: false).Outcome);
+	}
+
+	[Fact]
+	public void DesktopEntryWithAnotherDotnetIsCorrectedWithNoForce()
+	{
+		(string? text, _) = ClaudeDesktopConfig.Register(null, _packageServer with { Command = @"C:\old\dotnet.exe" }, force: false);
+		(text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(text, _packageServer, force: false);
+
+		Assert.Equal(RegistrationOutcome.Replaced, outcome);
+		Assert.Equal(DotnetPath, CommandOf(text, ServerIdentity.Name));
+	}
+
+	[Fact]
+	public void DesktopEntryOfDevelopmentStays()
+	{
+		const string Development = $$"""{ "mcpServers": { "{{ServerIdentity.Name}}": { "command": "dotnet", "args": ["tool", "exec", "TylerWarner.InventorMcp.Server"] } } }""";
+
+		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Register(Development, _packageServer, force: false));
+		Assert.Equal((null, RegistrationOutcome.KeptOther), ClaudeDesktopConfig.Unregister(Development, _packageServer, force: false));
+	}
+
+	[Fact]
+	public void CodeEntryOfThePackageStartsTheServerFileWithDotnet()
+	{
+		FakeClaude claude = new(existing: null);
+
+		Assert.Equal(RegistrationOutcome.Added, new ClaudeCodeClient(claude.Run).Register(_packageServer, force: false));
+		Assert.Equal(["mcp", "add", "--scope", "user", ServerIdentity.Name, "--", DotnetPath, ServerDll], claude.Changes.Single());
+	}
+
+	[Fact]
+	public void CodeEntryOfThePackageIsKnownAndCorrected()
+	{
+		FakeClaude same = new(existing: $"  Command: {DotnetPath}\n  Args: {ServerDll}");
+		FakeClaude moved = new(existing: $"  Command: C:\\old\\dotnet.exe\n  Args: {ServerDll}");
+
+		Assert.Equal(RegistrationOutcome.AlreadyRegistered, new ClaudeCodeClient(same.Run).Register(_packageServer, force: false));
+		Assert.Equal(RegistrationOutcome.Replaced, new ClaudeCodeClient(moved.Run).Register(_packageServer, force: false));
+		Assert.Equal(["remove", "add"], moved.Changes.Select(static change => change[1]));
+	}
+
+	[Theory]
+	[InlineData(@"C:\Programs\InventorMcp\Server\TylerWarner.InventorMcp.Server.exe", ServerPath)]
+	[InlineData(DotnetPath, @"C:\folder\TylerWarner.InventorMcp.Server.dll")]
+	public void TheCommandFollowsTheProgramThatRuns(string processPath, string serverFile)
+	{
+		ServerCommand command = ServerCommand.For(@"C:\folder", processPath);
+
+		Assert.Equal(processPath, command.Command);
+		Assert.Equal(serverFile, command.ServerFile);
 	}
 
 	[Fact]
@@ -151,7 +218,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		ClaudeCodeClient client = new(static _ => (1, "no access"));
 
-		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => client.Register(ServerPath, force: false));
+		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => client.Register(_server, force: false));
 		Assert.Contains("no access", exception.Message, StringComparison.Ordinal);
 	}
 
@@ -160,7 +227,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		ClaudeCodeClient client = new(static _ => (-1, "No answer in 60 s."));
 
-		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => client.Unregister(ServerPath, force: false));
+		InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => client.Unregister(_server, force: false));
 		Assert.Contains("No answer in 60 s.", exception.Message, StringComparison.Ordinal);
 	}
 
@@ -169,7 +236,7 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		FakeClaude claude = new(existing: null);
 
-		Assert.Equal(RegistrationOutcome.NotRegistered, new ClaudeCodeClient(claude.Run).Unregister(ServerPath, force: false));
+		Assert.Equal(RegistrationOutcome.NotRegistered, new ClaudeCodeClient(claude.Run).Unregister(_server, force: false));
 		Assert.Empty(claude.Changes);
 	}
 
@@ -250,6 +317,8 @@ public sealed class ClientRegistrationTests : IDisposable
 	{
 		Assert.True(SetupCommand.Matches(["register"]));
 		Assert.True(SetupCommand.Matches(["unregister", "all"]));
+		Assert.True(SetupCommand.Matches(["setup"]));
+		Assert.True(SetupCommand.Matches(["remove"]));
 		Assert.False(SetupCommand.Matches([]));
 		Assert.False(SetupCommand.Matches(["--register"]));
 	}

@@ -8,20 +8,25 @@ triggers:
 globs:
   - ".github/workflows/release.yml"
   - "Installer/New-ReleaseNotes.ps1"
+  - "Installer/Build-Package.ps1"
+  - "Installer/Test-Package.ps1"
   - "Installer/Test-Signature.ps1"
 ---
 
 ## Make a release
 
-The installer is **not signed yet**, so each release is a pre-release for testing. Do not publish an unsigned installer as a
-normal release: a new program that starts `Inventor.exe`, opens a named pipe and runs code looks like malware to endpoint security.
+A release is the package `TylerWarner.InventorMcp.Server` on nuget.org, and a GitHub release with a copy of it.
 
-1. Do the checks in `.agents/rules/live-checks.md`, "The installer on a clean PC".
+**A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before the approval. For a test version, use
+a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `setup` command with `--source <folder>`.
+
+1. Do the checks in `.agents/rules/live-checks.md`, "The setup command on a PC with Inventor".
 2. Push the branch `releases/v<version>` from a commit on `master`. The version must be the `<Version>` in
-	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.0.0`.
-3. Approve the `publish` job, which waits in the environment `release`.
-4. The job makes a **draft**, which only people with write access can see. Check it on the Releases page, then select Publish.
-	GitHub then makes the tag `v<version>` on the commit of the branch.
+	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.1.0`.
+3. Approve the `publish` job, which waits in the environment `release`. **The approval publishes the package.**
+4. The job then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
+	Publish. GitHub then makes the tag `v<version>` on the commit of the branch.
+5. After nuget.org lists the package (some minutes), run the `setup` command from the guide on one PC.
 
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
@@ -29,21 +34,34 @@ placeholder (`untagged-...`), and publishing then makes the wrong tag.
 Each version has its own branch and its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
 cannot tell a branch and a tag with the same name apart.
 
-If a run fails for a reason outside the code, delete the draft, if there is one, and select **Re-run failed jobs**. If the code
-must change, make a new version. Keep the branch of each release: the attestation names it.
+If a run fails for a reason outside the code, delete the draft, if there is one, and select **Re-run failed jobs**. The push skips a
+version that nuget.org already has. If the code must change, make a new version. Keep the branch of each release: the attestation
+names it.
 
+If a published version is bad, unlist it on nuget.org, and release a new version. `setup` then installs the new one.
 GitHub settings that this needs:
 
-- Environment `release`: a required reviewer, and only the branches `releases/v*`.
+- Environment `release`: a required reviewer, only the branches `releases/v*`, and the variable `NUGET_USER` with the profile name on
+	nuget.org (not the email address).
 - Ruleset for the branches `releases/v*`: no update, no force push and no delete, so the branch stays on the commit that was
 	built. It has no bypass, also not for an admin. To delete a branch on purpose, turn off the ruleset first, and turn it on
 	again after.
 - Ruleset for the tags `v*`: no update, no force push and no delete, so a published version always has the same source.
 
+nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publishing), so GitHub stores no key:
+
+| Field | Value |
+| --- | --- |
+| Package owner | The owner of `TylerWarner.Inventor.Api.Interop`, which has the reserved prefix `TylerWarner.` |
+| Repository owner | `tylerwarner33` |
+| Repository | `autodesk-inventor-mcp` |
+| Workflow file | `release.yml` |
+| Environment | `release` |
 ## What proves where a release came from
 
 The GitHub artifact attestation in `release.yml` names the workflow, the commit and the run that built the file. It needs no account
-and no secret. A person checks it with `gh attestation verify`.
+and no secret. A person checks it with `gh attestation verify`. It is valid for the file of the GitHub release only: nuget.org adds its own
+signature, which changes the file.
 
 It is not a code signature: Windows, SmartScreen and endpoint security do not read it. If you add a signature, sign before the
 attestation, because a signature changes the bytes. `Installer/Test-Signature.ps1` checks the signatures of an MSI and of our files
@@ -51,8 +69,9 @@ in it.
 
 ## What a change must not break
 
-- **No proprietary file in the installer.** The build stops on an Autodesk file.
+- **No proprietary file in the package or the MSI.** Each build script stops on an Autodesk file.
 - **The same product name and version in each of our files.** `Build-Installer.ps1` checks it, so no file of an earlier build gets in.
 - **GitHub-hosted runners only, and no `actions/cache`** in `release.yml`. Another workflow can write to a cache.
-- **A manual approval for each release.**
+- **A manual approval for each release**, after each test.
+- **The package holds the add-in.** `Build-Package.ps1` compares it with the staging folder.
 - **The README has the "Privacy" section.** Each new connection to another system goes in it.
