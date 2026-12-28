@@ -26,9 +26,14 @@ internal static partial class InventorTool
 		});
 		""";
 
+	private const string UnsavedCheckSnippet = """
+		var inventor = Application;
+		Func<bool> unsaved = () => inventor.Documents.OfType<Document>().Any(document => document.Dirty);
+
+		""";
+
 	/// <summary>
-	/// 	Closes an Inventor that was started hidden, or leaves it to the user when it has unsaved changes or is in view with
-	/// 	a document open.
+	/// 	Quits an Inventor that was started hidden after the user closes its window.
 	/// </summary>
 	/// <remarks>
 	/// 	The close button of such an Inventor only hides its window. With the server gone, nothing could show or close it
@@ -37,18 +42,7 @@ internal static partial class InventorTool
 	/// 	A tick must not throw, because Inventor would get the exception. Inventor can refuse a call while it is busy, and
 	/// 	the next tick tries again.
 	/// </remarks>
-	internal const string LeaveOrQuitSnippet = """
-		var inventor = Application;
-		Func<bool> unsaved = () => inventor.Documents.OfType<Document>().Any(document => document.Dirty);
-		bool keep = unsaved();
-		if (keep) inventor.Visible = true;
-		else keep = inventor.Visible && inventor.Documents.Count > 0;
-
-		if (keep is false)
-		{
-			inventor.Quit();
-			return "{}";
-		}
+	private const string QuitAfterHideSnippet = """
 
 		dynamic watch = Activator.CreateInstance(Type.GetType("System.Windows.Forms.Timer, System.Windows.Forms", throwOnError: true));
 		watch.Interval = 1000;
@@ -69,6 +63,34 @@ internal static partial class InventorTool
 		watch.Start();
 		return "{}";
 		""";
+
+	/// <summary>
+	/// 	Closes an Inventor that was started hidden, or leaves it to the user when it has unsaved changes or is in view with
+	/// 	a document open.
+	/// </summary>
+	internal const string LeaveOrQuitSnippet = UnsavedCheckSnippet + """
+		bool keep = unsaved();
+		if (keep) inventor.Visible = true;
+		else keep = inventor.Visible && inventor.Documents.Count > 0;
+
+		if (keep is false)
+		{
+			inventor.Quit();
+			return "{}";
+		}
+
+		""" + QuitAfterHideSnippet;
+
+	/// <summary>
+	/// 	Shows an Inventor that was started hidden and that a dialog blocks, and leaves it to the user.
+	/// </summary>
+	/// <remarks>
+	/// 	It runs inside the modal loop of the dialog, so it must not quit Inventor or change a document.
+	/// </remarks>
+	internal const string ShowAndLeaveSnippet = UnsavedCheckSnippet + """
+		inventor.Visible = true;
+
+		""" + QuitAfterHideSnippet;
 
 	private const string QuitSnippet = """
 		Application.Quit();
@@ -227,7 +249,7 @@ internal static partial class InventorTool
 	/// <remarks>
 	/// 	In one snippet, so no document can change between the check and the quit. An Inventor with unsaved changes shows
 	/// 	its window, so the user can find the work. An Inventor that the user has in view with a document open stays.
-	/// 	See <see cref="LeaveOrQuitSnippet"/>.
+	/// 	See <see cref="LeaveOrQuitAsync"/>.
 	/// </remarks>
 	internal static async Task CloseHiddenAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
 	{
@@ -236,7 +258,32 @@ internal static partial class InventorTool
 			started.Remove(hidden.ProcessId);
 			selection.ChooseProcess(hidden.ReleaseYear, hidden.ProcessId);
 
+			await LeaveOrQuitAsync(bridge, cancellationToken).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	/// 	Runs <see cref="LeaveOrQuitSnippet"/>, or <see cref="ShowAndLeaveSnippet"/> when a dialog blocks Inventor.
+	/// </summary>
+	/// <remarks>
+	/// 	Without the second one, the process stays with no window after the user closes the dialog, and nobody can find the
+	/// 	work in it.
+	/// </remarks>
+	internal static async Task LeaveOrQuitAsync(BridgeClient bridge, CancellationToken cancellationToken)
+	{
+		try
+		{
 			_ = await RunJsonSnippetAsync(bridge, LeaveOrQuitSnippet, cancellationToken).ConfigureAwait(false);
+		}
+		catch (InventorBridgeException exception) when (exception.Code == Contracts.BridgeErrorCodes.BlockedByDialog)
+		{
+			Contracts.Models.ExecutionResult shown = await bridge.InvokeDuringDialogAsync<Contracts.Models.ExecutionResult>(
+				Contracts.BridgeOperations.EvalCSharp,
+				new Contracts.ExecuteRequest(ScriptPrelude.Apply(ShowAndLeaveSnippet), AllowUnsavedChanges: true, ClientName: bridge.ClientName),
+				cancellationToken).ConfigureAwait(false);
+
+			if (shown.Succeeded is false)
+				throw new InventorBridgeException(Contracts.BridgeErrorCodes.ExecutionFailed, $"The window of the hidden Inventor could not be shown. {shown.ExceptionMessage}");
 		}
 	}
 }

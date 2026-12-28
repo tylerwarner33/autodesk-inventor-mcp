@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.6] - 2026-12-28
+
+### Fixed
+- A hidden Inventor no longer stays with no window when the server ends while a dialog is open in it. Its window now shows, so you can close the dialog, save your work and close Inventor. ([PR #79](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/79))
+
 ## [5.0.5] - 2026-12-28
 
 ### Changed

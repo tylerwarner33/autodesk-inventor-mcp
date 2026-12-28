@@ -464,7 +464,10 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 - `inventor_window` shows it, and hides only an Inventor that this server started hidden.
 - `HiddenInventorCleanup` closes it when the server ends. With unsaved changes, it shows the window instead. The
 	close button of such an Inventor only hides the window, so a timer stays in Inventor and quits it when the window
-	hides. Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
+	hides. A dialog that is open blocks the check for unsaved changes. The cleanup then shows the window and starts the
+	timer inside the modal loop of the dialog, and does not quit Inventor there. It uses a new connection, because the call that
+	opened the dialog can hold the queue of the old one.
+	Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of the process then ends it.
 
 ### A hidden Inventor ends with the server
