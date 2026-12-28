@@ -1,8 +1,6 @@
 # Builds the installer from a release branch (ex. releases/v5.0.0), and makes a draft pre-release. A person publishes it, and
 # GitHub then makes the tag (ex. v5.0.0) on the same commit. A tag starts no build, or each release would build two times.
-# The MSI is UNSIGNED until the code signing service accepts the project. See .agents/rules/release-signing.md.
-# The signing is one request for the finished MSI, after the build and before the attestation, because a signature changes
-# the bytes.
+# The MSI is UNSIGNED. See .agents/rules/release-signing.md.
 name: Release
 
 on:
@@ -21,7 +19,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # No cache in this job: the code signing service needs a build with no file of an earlier build.
+  # No cache in this job: another workflow can write to a cache, and its files would then be in a release.
   build:
     name: Build and test
     runs-on: windows-latest
