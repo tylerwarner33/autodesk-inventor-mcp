@@ -1,7 +1,6 @@
 # TylerWarner Inventor MCP Server
 
 An MCP server that lets an AI client (ex. Claude) read and change a live Autodesk Inventor session, 2025 through 2027.
-It is not an Autodesk product, and Autodesk does not support it.
 
 ## Install
 

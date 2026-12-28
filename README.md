@@ -7,7 +7,6 @@
 
 An MCP server that lets Claude inspect and drive a live Autodesk Inventor session, 2025 through 2027.
 It is built for developing Inventor plugins and automation, so Claude can see what a running automation loop creates, in order, as it runs.
-It is not an Autodesk product, and Autodesk does not support it.
 
 ```mermaid
 graph LR
