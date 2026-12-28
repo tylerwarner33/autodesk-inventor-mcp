@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
 	Checks CHANGELOG.md and the version in Directory.Build.props, and that a pull
 	request adds a new version.
