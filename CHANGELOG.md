@@ -6,6 +6,12 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.4] - 2026-12-28
+
+### Changed
+- Update the NuGet package `Meziantou.Analyzer` from 3.0.362 to 3.0.365. ([PR #81](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/81))
+- Update the NuGet package `Roslynator.Analyzers` from 5.1.0 to 5.1.1. ([PR #81](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/81))
+
 ## [5.0.3] - 2026-12-28
 
 ### Changed
