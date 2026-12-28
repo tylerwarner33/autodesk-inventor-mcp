@@ -40,7 +40,7 @@ agents that work on this repository.
 - **[Telemetry](Docs/Telemetry.md)** - optional traces and metrics, off by default
 - **[Development](Docs/Development.md)** - how it is built, the projects, and debugging the add-in
 - **[Architecture](Docs/Architecture.md)** - the decisions and the reasons for them
-- **[Security](SECURITY.md)** - what the server protects, what it does not, and how to check a download
+- **[Security](SECURITY.md)** - what the server protects, and what it does not
 - **[Changelog](CHANGELOG.md)**
 - **[Migrate to 4.0](Docs/Migrating-To-4.0.md)** - move a 3.x install to the TylerWarner.InventorMcp names
 
@@ -70,6 +70,11 @@ This entry runs the server from `%LOCALAPPDATA%\TylerWarner\InventorMcp\Feed`, w
 For a team feed or another client, see `Docs/Connecting-Clients.md`.
 
 **3. Ask Claude about your Inventor session.** If Inventor is closed, Claude asks before it starts it.
+
+## Code signing policy
+
+The releases are not signed yet. The roles, what will be signed, and how to check a release are in the
+[code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Privacy
 

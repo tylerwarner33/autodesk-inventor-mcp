@@ -3,14 +3,14 @@
 .SYNOPSIS
 	Fails when an MSI, or one of our files in it, has no valid signature or a signature of another publisher.
 .DESCRIPTION
-	For a signed MSI. No workflow runs it yet.
+	For the release workflow, after the signing request and before the attestation. No workflow runs it yet.
 	It extracts the MSI to a temporary folder, and installs nothing.
 .PARAMETER Msi
 	The signed MSI.
 .PARAMETER ExpectedSubject
 	Text that the subject of each certificate must hold (ex. the publisher).
 .EXAMPLE
-	pwsh Installer/Test-Signature.ps1 -Msi <name>.msi -ExpectedSubject '<publisher>'
+	pwsh Installer/Test-Signature.ps1 -Msi signed/<name>.msi -ExpectedSubject 'SignPath Foundation'
 #>
 [CmdletBinding()]
 param(
