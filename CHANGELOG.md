@@ -6,6 +6,14 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.8] - 2026-12-28
+
+### Changed
+- How to check a download is in `SECURITY.md`.
+
+### Removed
+- The code signing policy page, and the setup for the SignPath signing service, which is not used.
+
 ## [5.0.7] - 2026-12-28
 
 ### Changed
@@ -53,7 +61,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Added
 - An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - `TylerWarner.InventorMcp.Server.exe register` and `unregister` add and remove the server in Claude Code and Claude Desktop. An entry that starts another command stays, unless you give `--force`. The last page of the installer shows the result, and can try again (ex. after you quit Claude Desktop). ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
-- A [code signing policy](CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- A [code signing policy](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/601745d1d381ea2ea6de210bad2dca6517c78ae8/CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Changed
 - A hidden Inventor ends when the server is ended by force, also when the server runs without `dotnet tool exec`. After `inventor_window` shows it, it stays. One that still loads when the server ends no longer stays with no window. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))

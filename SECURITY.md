@@ -13,8 +13,19 @@ Include:
 
 Remove private data first (ex. client names, project files, user names), also from logs.
 
-Only the newest version gets security fixes, so update first. For a problem with a signed file, see the
-[code signing policy](CODE_SIGNING_POLICY.md#report-a-problem).
+Only the newest version gets security fixes, so update first.
+
+## Check a download
+
+Get the installer only from the [releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases) of this repository. It has no
+code signature. GitHub records the commit and the workflow that built the file:
+
+```powershell
+gh attestation verify <file>.msi --repo tylerwarner33/autodesk-inventor-mcp
+```
+
+If the check fails, do not run the file, and open a private report. Give the file name, where you got it, and its hash
+(`Get-FileHash <file>`).
 
 ## What the server protects
 
