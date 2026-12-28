@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.4] - 2026-12-28
+
+### Changed
+- Update the npm package `vite` from 8.4.4 to 8.4.6. ([PR #80](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/80))
+
 ## [5.0.3] - 2026-12-28
 
 ### Changed
