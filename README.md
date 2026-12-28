@@ -30,7 +30,7 @@ The guides in `Docs/` are for people who use or develop the server. `AGENTS.md` 
 agents that work on this repository.
 
 - **[Setup and Usage Guide](Docs/Setup-and-Usage-Guide.md)** - install, connect Claude, what to ask for, troubleshooting, logs
-- **[Install With One Command](Docs/Install-With-NuGet.md)** - install, update and remove the server and the add-in from nuget.org
+- **[Install With One Command](Docs/Install-With-NuGet.md)** - install, update and uninstall the server and the add-in from nuget.org
 - **[Installer](Docs/Installer.md)** - build an MSI for a PC with no .NET SDK
 - **[Connecting Clients](Docs/Connecting-Clients.md)** - the entry for Claude Code, Claude Desktop, Visual Studio and Visual Studio Code
 - **[Starting Inventor and Releases](Docs/Inventor-Releases.md)** - start Inventor from Claude, and use Inventor 2025, 2026 and 2027 together
@@ -51,7 +51,7 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) an
 quit Claude Desktop from the tray, and run this in PowerShell:
 
 ```powershell
-dotnet tool exec TylerWarner.InventorMcp.Server --yes -- setup
+dotnet tool exec TylerWarner.InventorMcp.Server --yes -- install
 ```
 
 It installs the server and the add-in, and adds the server to Claude Code and Claude Desktop. Start Inventor and a new Claude
@@ -87,7 +87,7 @@ For a team feed or another client, see `Docs/Connecting-Clients.md`.
 The server runs on your PC and has no service of its own. It collects no data about you, and sends none to the author.
 Data leaves the PC only through these parts, which you choose to use:
 
-- **The setup command.** .NET gets the package from nuget.org, under the
+- **The install command.** .NET gets the package from nuget.org, under the
 	[privacy statement of Microsoft](https://privacy.microsoft.com/privacystatement). The server does not look for updates itself.
 - **Your AI client.** The server gives the results of its tools (ex. parameters, file names, images) to the client that
 	started it. The client can send them to its AI provider, under the privacy policy of that provider.

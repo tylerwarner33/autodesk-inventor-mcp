@@ -33,7 +33,7 @@
 	</ItemGroup>
 
 	<!--
-		The add-in and the notices for the setup command. Installer/Build-Package.ps1 sets both properties for a release.
+		The add-in and the notices for the install command. Installer/Build-Package.ps1 sets both properties for a release.
 		A development package has no add-in, or each Debug build would build the add-in for each release first.
 	-->
 	<ItemGroup Condition="'$(PackagedAddInDirectory)' != ''">

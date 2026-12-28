@@ -24,7 +24,7 @@ internal sealed class AddInInstaller(InstallLocations locations)
 	/// <summary>
 	/// 	Its presence says that this class made the folder. The MSI and a developer build do not write it.
 	/// </summary>
-	private const string RecordName = "setup.json";
+	private const string RecordName = "install.json";
 
 	private static readonly TimeSpan _lockLimit = TimeSpan.FromSeconds(3);
 
@@ -36,7 +36,7 @@ internal sealed class AddInInstaller(InstallLocations locations)
 	public bool HasOtherAddIn => Directory.Exists(locations.AddInFolder) && File.Exists(RecordPath) is false;
 
 	/// <summary>
-	/// 	Reads what the last setup installed.
+	/// 	Reads what the last install put there.
 	/// </summary>
 	/// <returns>
 	/// 	The record, or null when there is none or it cannot be read.
@@ -78,7 +78,7 @@ internal sealed class AddInInstaller(InstallLocations locations)
 
 		try
 		{
-			// First, so a later setup knows the folder as its own when this one is interrupted.
+			// First, so a later install knows the folder as its own when this one is interrupted.
 			_ = Directory.CreateDirectory(locations.AddInFolder);
 			File.WriteAllText(RecordPath, JsonSerializer.Serialize(record));
 

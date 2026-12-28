@@ -4,7 +4,7 @@ namespace TylerWarner.InventorMcp.Server.Setup;
 /// 	Copies the server out of the package, and removes it.
 /// </summary>
 /// <remarks>
-/// 	A client must not start the server with <c>dotnet tool exec</c>. See <c>Docs/Architecture.md</c>, "The setup command".
+/// 	A client must not start the server with <c>dotnet tool exec</c>. See <c>Docs/Architecture.md</c>, "The install command".
 /// </remarks>
 /// <param name="locations">
 /// 	The folders.
@@ -101,7 +101,7 @@ internal sealed class ServerInstaller(InstallLocations locations)
 		SetupFolder.Link(locations.InstallRoot, Path.GetFileName(locations.CurrentLink), Path.Combine(Path.GetFileName(locations.VersionsFolder), version));
 
 	/// <summary>
-	/// 	Deletes each other version that no server runs from. A later setup deletes the rest.
+	/// 	Deletes each other version that no server runs from. A later install deletes the rest.
 	/// </summary>
 	/// <param name="version">
 	/// 	The version to keep.

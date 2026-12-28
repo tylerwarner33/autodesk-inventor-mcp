@@ -312,13 +312,20 @@ public sealed class ClientRegistrationTests : IDisposable
 		Assert.Equal([("Claude Desktop runs.", false), ("added.", true)], shown);
 	}
 
+	[Theory]
+	[InlineData(@"C:\Tools\TylerWarner.InventorMcp.Server.exe", @"C:\Tools\TylerWarner.InventorMcp.Server.exe")]
+	[InlineData(@"D:\dotnet\dotnet.exe", @"D:\dotnet\dotnet.exe")]
+	[InlineData(@"C:\Tools\tylerwarner-inventor-mcp.exe", @"C:\Program Files\dotnet\dotnet.exe")]
+	public void TheProgramOfAnInstalledToolIsDotnet(string processPath, string expected) =>
+		Assert.Equal(expected, ServerCommand.Program(processPath, @"C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.0\"));
+
 	[Fact]
 	public void OnlyTheSetupVerbsAreSetupCommands()
 	{
 		Assert.True(SetupCommand.Matches(["register"]));
 		Assert.True(SetupCommand.Matches(["unregister", "all"]));
-		Assert.True(SetupCommand.Matches(["setup"]));
-		Assert.True(SetupCommand.Matches(["remove"]));
+		Assert.True(SetupCommand.Matches(["install"]));
+		Assert.True(SetupCommand.Matches(["uninstall"]));
 		Assert.False(SetupCommand.Matches([]));
 		Assert.False(SetupCommand.Matches(["--register"]));
 	}

@@ -43,9 +43,9 @@ globs:
 - **The "top face" prompt**, in Visual Studio Code. Ask for a hole in the top face. **Expect:** a `HoleFeature` on +Y,
 	not an extrude cut.
 
-## The setup command on a PC with Inventor
+## The install command on a PC with Inventor
 
-`Installer/Test-Package.ps1` covers the setup, update and remove on a CI runner, which has no Inventor and no Claude Code. A person does
+`Installer/Test-Package.ps1` covers the install, update and uninstall on a CI runner, which has no Inventor and no Claude Code. A person does
 the rest, before a release that changes `Setup/`, the add-in or the package. Build the package, and use the command of the guide with
 `--source <folder of the package>`. On a developer machine, remove the development manifests first.
 
@@ -55,7 +55,7 @@ the rest, before a release that changes `Setup/`, the add-in or the package. Bui
 	shows the server as running.
 - **An update while Claude Code runs.** **Expect:** `/mcp`, Reconnect starts the new version.
 - **A crash of the client.** Start Inventor with `inventor_start`, and end the client by force. **Expect:** Inventor stays open.
-- **The terminal of Claude Desktop** (Store install), on a PC with no folder `%LOCALAPPDATA%\Programs`. **Expect:** the setup stops with
+- **The terminal of Claude Desktop** (Store install), on a PC with no folder `%LOCALAPPDATA%\Programs`. **Expect:** the install stops with
 	the message about a private copy, and leaves no file.
 - **Endpoint security**, with the approval of the IT department. Record what it shows.
 

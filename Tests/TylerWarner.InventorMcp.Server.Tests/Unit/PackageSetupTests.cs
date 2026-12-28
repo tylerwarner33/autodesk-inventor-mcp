@@ -3,7 +3,7 @@ using TylerWarner.InventorMcp.Server.Setup;
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
 /// <summary>
-/// 	The <c>setup</c> and <c>remove</c> commands, in temporary folders and with no Inventor and no client.
+/// 	The <c>install</c> and <c>uninstall</c> commands, in temporary folders and with no Inventor and no client.
 /// </summary>
 [Trait("Level", "Unit")]
 public sealed class PackageSetupTests : IDisposable
@@ -236,7 +236,7 @@ public sealed class PackageSetupTests : IDisposable
 
 		Assert.Equal(1, Setup(FirstVersion).Install(null, _output));
 		Assert.Contains("did not install exists", Output, StringComparison.Ordinal);
-		Assert.Equal(0, Setup(FirstVersion).Remove(_output));
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
 		Assert.Equal("other", File.ReadAllText(manifest));
 	}
 
@@ -260,7 +260,7 @@ public sealed class PackageSetupTests : IDisposable
 		PackageSetup installed = Setup(FirstVersion, _locations with { PackageFolder = _locations.CurrentLink });
 
 		Assert.Equal(1, installed.Install(null, _output));
-		Assert.Equal(1, installed.Remove(_output));
+		Assert.Equal(1, installed.Uninstall(_output));
 		Assert.True(File.Exists(InstalledServer));
 	}
 
@@ -278,7 +278,7 @@ public sealed class PackageSetupTests : IDisposable
 	public void RemoveLeavesNothing()
 	{
 		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
-		Assert.Equal(0, Setup(FirstVersion).Remove(_output));
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
 
 		Assert.Equal($"remove {_locations.CurrentLink}", _registered[^1]);
 		Assert.False(Directory.Exists(_locations.AddInFolder));
@@ -288,28 +288,28 @@ public sealed class PackageSetupTests : IDisposable
 	[Fact]
 	public void RemoveWithNothingInstalledChangesNoClient()
 	{
-		Assert.Equal(0, Setup(FirstVersion).Remove(_output));
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
 		Assert.Empty(_registered);
 	}
 
 	[Fact]
-	public void RemoveStopsWhenAClientKeepsTheEntry()
+	public void UninstallStopsWhenAClientKeepsTheEntry()
 	{
 		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
 		_clientsSucceed = false;
 
-		Assert.Equal(1, Setup(FirstVersion).Remove(_output));
+		Assert.Equal(1, Setup(FirstVersion).Uninstall(_output));
 		Assert.True(File.Exists(InstalledServer));
 		Assert.Equal([2025, 2026, 2027], InstalledReleases());
 	}
 
 	[Fact]
-	public void RemoveChangesNothingWhileAServerRuns()
+	public void UninstallChangesNothingWhileAServerRuns()
 	{
 		Assert.Equal(0, Setup(FirstVersion).Install([2026], _output));
 
 		using (OpenAsAProgram(Path.Combine(_locations.VersionsFolder, FirstVersion, ServerFile)))
-			Assert.Equal(1, Setup(FirstVersion).Remove(_output));
+			Assert.Equal(1, Setup(FirstVersion).Uninstall(_output));
 
 		Assert.Contains("Nothing changed. The server runs", Output, StringComparison.Ordinal);
 		Assert.Equal([2026], InstalledReleases());
@@ -318,12 +318,12 @@ public sealed class PackageSetupTests : IDisposable
 	}
 
 	[Fact]
-	public void RemoveStopsWhileInventorRuns()
+	public void UninstallStopsWhileInventorRuns()
 	{
 		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
 		_isInventorRunning = true;
 
-		Assert.Equal(1, Setup(FirstVersion).Remove(_output));
+		Assert.Equal(1, Setup(FirstVersion).Uninstall(_output));
 		Assert.True(File.Exists(InstalledServer));
 	}
 
@@ -374,7 +374,7 @@ public sealed class PackageSetupTests : IDisposable
 	[Fact]
 	public void RemoveTakesNoRelease()
 	{
-		Assert.Equal(2, SetupCommand.Run(["remove", "--release", "2027"], _output));
+		Assert.Equal(2, SetupCommand.Run(["uninstall", "--release", "2027"], _output));
 		Assert.Contains("Usage:", Output, StringComparison.Ordinal);
 	}
 

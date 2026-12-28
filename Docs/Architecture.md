@@ -487,9 +487,9 @@ no user can see.
 - The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
 	or `dotnet tool exec` already has the server in a job.
 
-### The setup command
+### The install command
 
-`setup` and `remove` of the package on nuget.org install and remove the server and the add-in. The guide is
+`install` and `uninstall` of the package on nuget.org install and remove the server and the add-in. The guide is
 `Docs/Install-With-NuGet.md`, and the code is in `Source/TylerWarner.InventorMcp.Server/Setup/PackageSetup.cs`.
 
 - **A command, and not only an entry in the client**, because Inventor needs the add-in in a folder of the user. The add-in for each
@@ -502,13 +502,13 @@ no user can see.
 	link is a junction, because a symbolic link needs an administrator.
 - **The old add-in moves out of `ApplicationPlugins` during an update**, because Inventor would load it a second time. Windows refuses
 	the move while a program uses the add-in, so the update changes all or nothing.
-- **The setup finds out where Windows really puts a new folder.** An app from the Microsoft Store can have a private copy of the
+- **The command finds out where Windows really puts a new folder.** An app from the Microsoft Store can have a private copy of the
 	application data, and a terminal in it too. The files would then be there, but Inventor would not see them.
-- **`setup.json` in the add-in folder** says that `setup` made the folder, and which releases the user selected. The MSI and a developer
+- **`install.json` in the add-in folder** says that `install` made the folder, and which releases the user selected. The MSI and a developer
 	build do not write it, so each installer refuses the folder of another one.
 - **`RollForward` is `Major`**, so the server also starts when the user has only a later .NET.
-- Rejected: a new client entry for each version (each client that `setup` does not know would break at an update), and an `.mcpb`
-	bundle or a Claude Code plugin (neither can install the add-in, but each can use `setup` later).
+- Rejected: a new client entry for each version (each client that `install` does not know would break at an update), and an `.mcpb`
+	bundle or a Claude Code plugin (neither can install the add-in, but each can use `install` later).
 
 ### The installer
 

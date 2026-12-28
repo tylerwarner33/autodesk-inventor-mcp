@@ -160,7 +160,7 @@ jobs:
           ./Installer/Build-Package.ps1 -SkipStage -PackageVersion 99.0.0
           Move-Item artifacts/installer/*.nupkg artifacts/update
 
-      - name: Set up, update and remove
+      - name: Install, update and uninstall
         shell: pwsh
         run: ./Installer/Test-Package.ps1 -Package artifacts/package/*.nupkg -UpgradePackage artifacts/update/*.nupkg
 

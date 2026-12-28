@@ -5,7 +5,7 @@ using TylerWarner.InventorMcp.Contracts;
 namespace TylerWarner.InventorMcp.Server.Setup;
 
 /// <summary>
-/// 	The <c>setup</c> and <c>remove</c> commands of the package from nuget.org.
+/// 	The <c>install</c> and <c>uninstall</c> commands of the package from nuget.org.
 /// </summary>
 /// <remarks>
 /// 	Each check of <c>Installer/Package.wxs</c> is also here. Keep the two the same.
@@ -94,11 +94,11 @@ internal sealed class PackageSetup(
 	/// <returns>
 	/// 	0 when nothing is left, or 1.
 	/// </returns>
-	public int Remove(TextWriter output)
+	public int Uninstall(TextWriter output)
 	{
 		if (IsRunFromInstall())
 		{
-			output.WriteLine($"Nothing changed. This server cannot remove itself. Run: {SetupCommand.PackageCommand} remove");
+			output.WriteLine($"Nothing changed. This server cannot uninstall itself. Run: {SetupCommand.PackageCommand} uninstall");
 
 			return 1;
 		}
@@ -136,7 +136,7 @@ internal sealed class PackageSetup(
 	private string? Obstacle(IReadOnlyList<int>? selection, IReadOnlyList<int> installed, IReadOnlyList<int> releases)
 	{
 		if (IsRunFromInstall())
-			return $"This is the installed server. Run: {SetupCommand.PackageCommand} setup";
+			return $"This is the installed server. Run: {SetupCommand.PackageCommand} install";
 
 		IReadOnlyList<int> packaged = locations.PackagedReleases();
 

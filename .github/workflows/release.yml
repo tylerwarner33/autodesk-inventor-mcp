@@ -93,10 +93,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # A separate job, because the unit tests make the data folder of the server, and the setup test needs a clean PC.
+  # A separate job, because the unit tests make the data folder of the server, and the install test needs a clean PC.
   # It installs the same package that the next job publishes.
   test-package:
-    name: Set up, update and remove
+    name: Install, update and uninstall
     needs: build
     runs-on: windows-latest
     timeout-minutes: 15

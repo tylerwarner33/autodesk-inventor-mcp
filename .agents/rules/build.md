@@ -7,7 +7,7 @@ triggers:
   - An analyzer or style error in the build (ex. CA1305, MA0009, IDE1006)
   - A file lock during a build
   - Reading logs or driving TylerWarner.InventorMcp.Server with a test client
-  - Changing or building the installer or the package (`Installer/`), the setup command, or the release workflow
+  - Changing or building the installer or the package (`Installer/`), the install command, or the release workflow
 ---
 
 ## Build and test
@@ -59,9 +59,9 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 ## The package
 
 `pwsh Installer/Build-Package.ps1` builds the package for nuget.org to `artifacts\installer`, with the add-in for each release in it.
-`Docs/Install-With-NuGet.md` is the guide, and `Docs/Architecture.md`, "The setup command", has the decisions.
+`Docs/Install-With-NuGet.md` is the guide, and `Docs/Architecture.md`, "The install command", has the decisions.
 
-- The package of a Debug build has no add-in, and its `setup` says so.
+- The package of a Debug build has no add-in, and its `install` says so.
 - Do not run `Installer/Test-Package.ps1` on a developer machine. It writes registry keys and uses the real add-in folder, and stops
 	when they exist. The `Package` job of `build.yml` runs it on a clean runner.
 - A check before a change must be in `Setup/PackageSetup.cs` and in `Installer/Package.wxs`.

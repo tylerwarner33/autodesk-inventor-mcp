@@ -18,15 +18,15 @@ globs:
 A release is the package `TylerWarner.InventorMcp.Server` on nuget.org, and a GitHub release with a copy of it.
 
 **A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before the approval. For a test version, use
-a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `setup` command with `--source <folder>`.
+a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
-1. Do the checks in `.agents/rules/live-checks.md`, "The setup command on a PC with Inventor".
+1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
 2. Push the branch `releases/v<version>` from a commit on `master`. The version must be the `<Version>` in
 	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.1.0`.
 3. Approve the `publish` job, which waits in the environment `release`. **The approval publishes the package.**
 4. The job then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
 	Publish. GitHub then makes the tag `v<version>` on the commit of the branch.
-5. After nuget.org lists the package (some minutes), run the `setup` command from the guide on one PC.
+5. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
 
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
@@ -38,7 +38,7 @@ If a run fails for a reason outside the code, delete the draft, if there is one,
 version that nuget.org already has. If the code must change, make a new version. Keep the branch of each release: the attestation
 names it.
 
-If a published version is bad, unlist it on nuget.org, and release a new version. `setup` then installs the new one.
+If a published version is bad, unlist it on nuget.org, and release a new version. `install` then installs the new one.
 
 GitHub settings that this needs:
 

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 using TylerWarner.InventorMcp.Contracts;
@@ -15,18 +16,18 @@ namespace TylerWarner.InventorMcp.Server.Setup;
 /// 	The commands of the server program that are not the MCP server.
 /// </summary>
 /// <remarks>
-/// 	<c>setup</c> and <c>remove</c> are for the package from nuget.org. The MSI runs <c>register</c> and <c>unregister</c>.
+/// 	<c>install</c> and <c>uninstall</c> are for the package from nuget.org. The MSI runs <c>register</c> and <c>unregister</c>.
 /// 	A command never starts the MCP server, so it can write to standard output.
 /// </remarks>
 internal static class SetupCommand
 {
 	/// <summary>
-	/// 	What a user types before <c>setup</c> or <c>remove</c>.
+	/// 	What a user types before <c>install</c> or <c>uninstall</c>.
 	/// </summary>
 	public const string PackageCommand = "dotnet tool exec TylerWarner.InventorMcp.Server --yes --";
 
-	private const string SetupVerb = "setup";
-	private const string RemoveVerb = "remove";
+	private const string InstallVerb = "install";
+	private const string UninstallVerb = "uninstall";
 	private const string RegisterVerb = "register";
 	private const string UnregisterVerb = "unregister";
 	private const string ClaudeCode = "claude-code";
@@ -43,13 +44,13 @@ internal static class SetupCommand
 
 	private const string Usage = $"""
 		Usage:
-		  {PackageCommand} {SetupVerb} [{ReleaseOption} <year>|{AllClients}]... [{ForceOption}]
-		  {PackageCommand} {RemoveVerb} [{ForceOption}]
+		  {PackageCommand} {InstallVerb} [{ReleaseOption} <year>|{AllClients}]... [{ForceOption}]
+		  {PackageCommand} {UninstallVerb} [{ForceOption}]
 		  TylerWarner.InventorMcp.Server {RegisterVerb}|{UnregisterVerb} [{ClaudeCode}|{ClaudeDesktop}|{AllClients}] [{ForceOption}] [{ShowResultOption}]
 
-		{SetupVerb} installs or updates the server and the Inventor add-in, and adds the server to Claude Code and Claude Desktop.
-		It installs the add-in for each Inventor release on this PC. {ReleaseOption} selects releases, and the next {SetupVerb} keeps them.
-		{RemoveVerb} removes all of it. The settings and the logs stay.
+		{InstallVerb} installs or updates the server and the Inventor add-in, and adds the server to Claude Code and Claude Desktop.
+		It installs the add-in for each Inventor release on this PC. {ReleaseOption} selects releases, and the next {InstallVerb} keeps them.
+		{UninstallVerb} removes all of it. The settings and the logs stay.
 
 		{RegisterVerb} and {UnregisterVerb} change only the entry "{ServerIdentity.Name}" in Claude Code and Claude Desktop.
 		An entry with the same name that starts another command stays, unless you give {ForceOption}.
@@ -65,7 +66,7 @@ internal static class SetupCommand
 	/// <returns>
 	/// 	True for a setup command, with or without valid options.
 	/// </returns>
-	public static bool Matches(string[] args) => args is [SetupVerb or RemoveVerb or RegisterVerb or UnregisterVerb, ..];
+	public static bool Matches(string[] args) => args is [InstallVerb or UninstallVerb or RegisterVerb or UnregisterVerb, ..];
 
 	/// <summary>
 	/// 	Runs a setup command.
@@ -80,10 +81,10 @@ internal static class SetupCommand
 	/// 	0 when each client is done or not installed, 1 when a client failed, and 2 for wrong arguments.
 	/// </returns>
 	public static int Run(string[] args, TextWriter output) =>
-		args[0] is SetupVerb or RemoveVerb ? RunPackage(args, output) : RunRegistration(args, output);
+		args[0] is InstallVerb or UninstallVerb ? RunPackage(args, output) : RunRegistration(args, output);
 
 	/// <summary>
-	/// 	Reads the options of <c>setup</c>.
+	/// 	Reads the options of <c>install</c>.
 	/// </summary>
 	/// <param name="args">
 	/// 	The arguments after the command.
@@ -135,10 +136,10 @@ internal static class SetupCommand
 
 	private static int RunPackage(string[] args, TextWriter output)
 	{
-		bool isSetup = args[0] == SetupVerb;
+		bool isInstall = args[0] == InstallVerb;
 		string? wrong = ReadSetupOptions(args.AsSpan(1), out IReadOnlyList<int>? releases, out bool force);
 
-		if (wrong is null && isSetup is false && releases is not null)
+		if (wrong is null && isInstall is false && releases is not null)
 			wrong = ReleaseOption;
 
 		if (wrong is not null)
@@ -157,7 +158,7 @@ internal static class SetupCommand
 
 		try
 		{
-			return isSetup ? setup.Install(releases, output) : setup.Remove(output);
+			return isInstall ? setup.Install(releases, output) : setup.Uninstall(output);
 		}
 		catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
 		{
@@ -176,7 +177,9 @@ internal static class SetupCommand
 	}
 
 	private static string ProcessPath() =>
-		Environment.ProcessPath ?? throw new InvalidOperationException("Windows gives no path for this process.");
+		ServerCommand.Program(
+			Environment.ProcessPath ?? throw new InvalidOperationException("Windows gives no path for this process."),
+			RuntimeEnvironment.GetRuntimeDirectory());
 
 	private static int RunRegistration(string[] args, TextWriter output)
 	{
@@ -210,7 +213,7 @@ internal static class SetupCommand
 		// NuGet can delete the folder of the package, so an entry must not name it.
 		if (server.Arguments.Count > 0 && File.Exists(server.ServerFile) is false)
 		{
-			output.WriteLine($"The server is not installed. Run: {PackageCommand} {SetupVerb}");
+			output.WriteLine($"The server is not installed. Run: {PackageCommand} {InstallVerb}");
 
 			return 1;
 		}
