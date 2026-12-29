@@ -151,10 +151,13 @@ jobs:
           cache: npm
           cache-dependency-path: Source/TylerWarner.InventorMcp.UI/package-lock.json
 
+      # A prerelease, because .NET finds one only with an option, and the release workflow also publishes them.
+      # The newer version is a normal one, so the test covers both.
       - name: Build the package, and a newer version for the update test
         shell: pwsh
         run: |
-          ./Installer/Build-Package.ps1
+          $version = "$(dotnet msbuild Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -nologo -getProperty:Version)".Trim()
+          ./Installer/Build-Package.ps1 -PackageVersion "$version-preview.1"
           $null = New-Item artifacts/package, artifacts/update -ItemType Directory -Force
           Move-Item artifacts/installer/*.nupkg artifacts/package
           ./Installer/Build-Package.ps1 -SkipStage -PackageVersion 99.0.0

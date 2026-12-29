@@ -1,3 +1,4 @@
+using TylerWarner.InventorMcp.Server.Services;
 using TylerWarner.InventorMcp.Server.Setup;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
@@ -38,8 +39,10 @@ public sealed class PackageSetupTests : IDisposable
 		_output.Dispose();
 
 		// Directory.Delete of the root does not follow a link, but it cannot delete one that leads nowhere on each Windows version.
-		if (SetupFolder.IsLink(_locations.CurrentLink))
-			Directory.Delete(_locations.CurrentLink);
+		SetupFolder.DeleteLink(_locations.CurrentLink);
+
+		foreach (string file in Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories))
+			File.SetAttributes(file, FileAttributes.Normal);
 
 		Directory.Delete(_folder, recursive: true);
 	}
@@ -143,6 +146,9 @@ public sealed class PackageSetupTests : IDisposable
 		Assert.Equal([2025, 2026, 2027], InstalledReleases());
 		Assert.Equal(FirstVersion, File.ReadAllText(Path.Combine(_locations.AddInFolder, "Contents", "2025", "App", "addin.dll")));
 		Assert.Equal(FirstVersion, File.ReadAllText(InstalledServer));
+
+		Assert.Equal(0, Setup(SecondVersion).Install(null, _output));
+		Assert.Equal(SecondVersion, File.ReadAllText(InstalledServer));
 	}
 
 	[Fact]
@@ -348,6 +354,66 @@ public sealed class PackageSetupTests : IDisposable
 
 		_ = Assert.Throws<InvalidOperationException>(() => Setup(FirstVersion).Install(null, _output));
 		Assert.True(Directory.Exists(_locations.CurrentLink));
+		Assert.False(Directory.Exists(_locations.AddInFolder));
+	}
+
+	[Fact]
+	public void AFailedLinkKeepsTheOldAddInAndTheOldServer()
+	{
+		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
+		WritePackage(SecondVersion);
+		string blocked = $"{_locations.CurrentLink}.new";
+		File.WriteAllText(blocked, "a file, so Windows cannot make the link");
+
+		_ = Assert.Throws<InvalidOperationException>(() => Setup(SecondVersion).Install(null, _output));
+
+		Assert.Equal(FirstVersion, File.ReadAllText(Path.Combine(_locations.AddInFolder, "Contents", "2026", "App", "addin.dll")));
+		Assert.Equal(FirstVersion, File.ReadAllText(InstalledServer));
+
+		File.Delete(blocked);
+		Assert.Equal(0, Setup(SecondVersion).Install(null, _output));
+		Assert.Equal(SecondVersion, File.ReadAllText(InstalledServer));
+	}
+
+	[Fact]
+	public void RemoveAlsoDeletesALinkThatWasNotActivated()
+	{
+		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
+		new ServerInstaller(_locations).Prepare(FirstVersion);
+
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
+		Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(_folder, "Programs")));
+	}
+
+	[Fact]
+	public void WhatAnUninstallCouldNotDeleteDoesNotComeBack()
+	{
+		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
+
+		// Windows moves a read-only file, but does not delete it. A virus scan can do the same for a moment.
+		File.SetAttributes(Path.Combine(_locations.AddInFolder, "Contents", "2026", "App", "addin.dll"), FileAttributes.ReadOnly);
+
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
+		string left = Assert.Single(Directory.GetDirectories(_locations.AutodeskFolder, $"{InstallLocations.RemovedAddInPrefix}*"));
+		Assert.Equal(0, Setup(FirstVersion).Uninstall(_output));
+		Assert.False(Directory.Exists(_locations.AddInFolder));
+
+		File.SetAttributes(Path.Combine(left, "Contents", "2026", "App", "addin.dll"), FileAttributes.Normal);
+		Assert.Equal(0, Setup(FirstVersion).Install(null, _output));
+		Assert.Equal([2025, 2026, 2027], InstalledReleases());
+		Assert.False(Directory.Exists(left));
+	}
+
+	[Theory]
+	[InlineData("2025,2026", "--release 2025 --release 2026 --release 2027")]
+	[InlineData("2025,2026,2028", "--release all")]
+	[InlineData("", "--release 2027")]
+	public void TheCommandForAMissingAddInKeepsTheOtherReleases(string deployed, string options)
+	{
+		InventorRelease[] installed = [.. ((int[])[2025, 2026, 2027, 2028]).Select(year =>
+			new InventorRelease(year, year - 1996, "Inventor.exe", deployed.Contains($"{year}", StringComparison.Ordinal)))];
+
+		Assert.Equal($"{SetupCommand.PackageCommand} install {options}", SetupCommand.InstallCommandFor([installed[2]], installed));
 	}
 
 	[Theory]

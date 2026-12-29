@@ -67,9 +67,12 @@ internal sealed class PackageSetup(
 		}
 
 		_server.Copy(version);
+
+		// Before the add-in changes, so a failure leaves the old add-in with the old server.
+		_server.Prepare(version);
 		_addIn.Install(releases, new AddInRecord(version, selected));
 		output.WriteLine($"Add-in {version}: installed for Inventor {Join(releases)}.");
-		_server.Activate(version);
+		_server.Activate();
 		output.WriteLine($"Server {version}: installed in {locations.CurrentLink}.");
 		_server.DeleteOtherVersions(version);
 

@@ -92,8 +92,16 @@ internal static class ClaudeDesktopConfig
 				return (null, RegistrationOutcome.AlreadyRegistered);
 
 			// An entry with the server file and another program is an old one of this setup (ex. .NET moved).
-			if (StartsThisServer(existing, server) is false && force is false)
+			// The rest of it is the user's (ex. the variables in "env").
+			if (StartsThisServer(existing, server))
+			{
+				foreach ((string key, JsonNode? value) in existing)
+					_ = entry.TryAdd(key, value?.DeepClone());
+			}
+			else if (force is false)
+			{
 				return (null, RegistrationOutcome.KeptOther);
+			}
 
 			outcome = RegistrationOutcome.Replaced;
 		}

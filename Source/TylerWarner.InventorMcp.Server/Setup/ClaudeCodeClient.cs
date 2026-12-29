@@ -25,6 +25,18 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// </summary>
 	private const string NoEntryText = "No MCP server";
 
+	/// <summary>
+	/// 	The line of <c>claude mcp get</c> before the variables of the entry. Each variable has a line with 4 spaces.
+	/// </summary>
+	private const string EnvironmentHeader = "  Environment:";
+
+	private const string EnvironmentIndent = "    ";
+
+	/// <summary>
+	/// 	What <c>claude mcp get</c> shows in place of a secret value.
+	/// </summary>
+	private const string HiddenValue = "[REDACTED]";
+
 	private static readonly TimeSpan _limit = TimeSpan.FromSeconds(60);
 
 	/// <summary>
@@ -53,11 +65,13 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 	/// 	What the registration did.
 	/// </returns>
 	/// <exception cref="InvalidOperationException">
-	/// 	A <c>claude</c> command failed. The message holds its output.
+	/// 	A <c>claude</c> command failed, and the message holds its output. Or the entry has a variable that cannot be
+	/// 	copied, and nothing changed.
 	/// </exception>
 	public RegistrationOutcome Register(ServerCommand server, bool force)
 	{
 		RegistrationOutcome outcome = RegistrationOutcome.Added;
+		IReadOnlyList<string> variables = [];
 
 		// An unknown failure of the read is not the end here: the add below then reports its own failure.
 		if (Existing(out _) is string existing)
@@ -71,11 +85,15 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 			if (isThisServer is false && force is false)
 				return RegistrationOutcome.KeptOther;
 
+			// Before the removal, because the variables are the user's and a failure must not lose them.
+			if (isThisServer)
+				variables = Variables(existing, server);
+
 			Require("mcp", "remove", "--scope", UserScope, ServerIdentity.Name);
 			outcome = RegistrationOutcome.Replaced;
 		}
 
-		Require(["mcp", "add", "--scope", UserScope, ServerIdentity.Name, "--", server.Command, .. server.Arguments]);
+		Require(["mcp", "add", "--scope", UserScope, ServerIdentity.Name, .. variables.SelectMany(static variable => (string[])["-e", variable]), "--", server.Command, .. server.Arguments]);
 
 		return outcome;
 	}
@@ -127,6 +145,39 @@ internal sealed class ClaudeCodeClient(Func<IReadOnlyList<string>, (int ExitCode
 			: $"'claude mcp get' ended with code {exitCode}: {output.Trim()}";
 
 		return exitCode == 0 ? output : null;
+	}
+
+	/// <summary>
+	/// 	Reads the variables of an entry, ex. <c>INVENTORMCP_RELEASE=2026</c>.
+	/// </summary>
+	private static List<string> Variables(string existing, ServerCommand server)
+	{
+		List<string> variables = [];
+
+		IEnumerable<string> lines = existing.Split('\n')
+			.Select(static line => line.TrimEnd('\r'))
+			.SkipWhile(static line => line != EnvironmentHeader)
+			.Skip(1)
+			.TakeWhile(static line => line.Length > 0);
+
+		foreach (string line in lines)
+		{
+			string variable = line.StartsWith(EnvironmentIndent, StringComparison.Ordinal) ? line[EnvironmentIndent.Length..] : string.Empty;
+
+			// A quote, a percent sign or a last backslash changes in the command line of claude.cmd.
+			if (variable.IndexOf('=', StringComparison.Ordinal) < 1
+				|| variable.EndsWith(HiddenValue, StringComparison.Ordinal)
+				|| variable.EndsWith('\\')
+				|| variable.AsSpan().ContainsAny('"', '%'))
+			{
+				throw new InvalidOperationException(
+					$"The entry has a variable that this command cannot copy, so nothing changed. Change the program of the entry '{ServerIdentity.Name}' to '{server.Command}' by hand.");
+			}
+
+			variables.Add(variable);
+		}
+
+		return variables;
 	}
 
 	private void Require(params string[] arguments)

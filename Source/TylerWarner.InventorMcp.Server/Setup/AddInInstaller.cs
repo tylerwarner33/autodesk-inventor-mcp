@@ -123,19 +123,29 @@ internal sealed class AddInInstaller(InstallLocations locations)
 		if (File.Exists(RecordPath) is false)
 			return false;
 
-		if (SetupFolder.TryMove(locations.AddInFolder, locations.PreviousAddInFolder, _lockLimit) is false)
+		// Not the folder of an update, or the next command would put back what a failed delete left.
+		string removed = Path.Combine(locations.AutodeskFolder, $"{InstallLocations.RemovedAddInPrefix}{Guid.NewGuid():N}");
+
+		if (SetupFolder.TryMove(locations.AddInFolder, removed, _lockLimit) is false)
 			throw new InvalidOperationException("A program uses the installed add-in. Close Inventor, and try again.");
 
-		SetupFolder.DeleteUnused(locations.PreviousAddInFolder);
+		SetupFolder.DeleteUnused(removed);
 
 		return true;
 	}
 
 	/// <summary>
-	/// 	Repairs what an interrupted update left. The old add-in returns only when there is no new one.
+	/// 	Repairs what an interrupted update left, and deletes what an uninstall left.
+	/// 	The old add-in returns only when there is no new one.
 	/// </summary>
 	private void RestoreInterrupted()
 	{
+		if (Directory.Exists(locations.AutodeskFolder))
+		{
+			foreach (string removed in Directory.GetDirectories(locations.AutodeskFolder, $"{InstallLocations.RemovedAddInPrefix}*"))
+				SetupFolder.DeleteUnused(removed);
+		}
+
 		if (Directory.Exists(locations.PreviousAddInFolder) is false)
 			return;
 
