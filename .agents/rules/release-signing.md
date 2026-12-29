@@ -21,8 +21,8 @@ A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub r
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
 1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
-2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, select **Official Release?**, and give no
-	suffix. It releases the `<Version>` in `Directory.Build.props`.
+2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, and select **Official Release?**.
+	It releases the `<Version>` in `Directory.Build.props`.
 	**This publishes the package**, when the build and the tests pass. No approval comes after it.
 3. The workflow then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
 	Publish. GitHub then makes the tag `v<version>` on the commit of the run.
@@ -37,15 +37,15 @@ Use it before the first release, and after a change to the workflow. It publishe
 prerelease who does not ask for one.
 
 1. On GitHub, select Actions, Release, **Run workflow**, and change nothing in the form. The workflow publishes the next free number
-	(ex. `<version>-preview.2` after `<version>-preview.1`). Give a suffix only for another word or number. `<Version>` and
-	`CHANGELOG.md` do not change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the
-	workflow. Start the next one only after nuget.org lists the last one, or it gets the same number and stops.
-2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
+	(ex. `<version>-preview.2` after `<version>-preview.1`). `<Version>` and `CHANGELOG.md` do not change. A prerelease can
+	come from any branch, but GitHub shows the button only when `master` has the workflow. Start the next one only after nuget.org
+	lists the last one, or it gets the same number and stops.
+2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-preview.<number> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
 	it. The exact version can still be installed, and its number stays used.
 4. Delete the draft on GitHub.
 
-Do not push a branch `releases/v<version>-<suffix>`: the workflow refuses it, and the ruleset then keeps the branch.
+Do not push a branch `releases/v<version>-preview.<number>`: the workflow refuses it, and the ruleset then keeps the branch.
 
 ### Facts about a release
 

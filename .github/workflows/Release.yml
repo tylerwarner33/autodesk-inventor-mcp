@@ -1,7 +1,7 @@
 # Builds the package, publishes it to nuget.org after the tests, and makes a draft release. A person publishes the
 # draft, and GitHub then makes the tag (ex. v5.1.0) on the same commit. A tag starts no build, or each release would
 # build two times.
-# A manual start publishes the version from master, or a prerelease (ex. 5.1.0-preview.1) from any branch.
+# A manual start publishes the version from master, or the next preview (ex. 5.1.0-preview.1) from any branch.
 # A push of a release branch (ex. releases/v5.1.0) also publishes the version.
 # A version on nuget.org cannot be deleted, so each test runs before the publishing. See .agents/rules/release-signing.md.
 name: Release
@@ -15,10 +15,6 @@ on:
         description: "Official Release?"
         type: boolean
         default: false
-      suffix:
-        description: "Pre-Release Suffix (Default: preview.*)"
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -64,7 +60,6 @@ jobs:
         shell: pwsh
         env:
           RELEASE: ${{ inputs.release }}
-          SUFFIX: ${{ inputs.suffix }}
         run: |
           $version = "$(dotnet msbuild Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -nologo -getProperty:Version)".Trim()
           $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
@@ -76,21 +71,11 @@ jobs:
           }
           $used = $index.StatusCode -eq 200 ? @(($index.Content | ConvertFrom-Json).versions) : @()
           if ($prerelease) {
-            $suffix = $env:SUFFIX
-            if (-not $suffix) {
-              $pattern = "\A$([regex]::Escape($version))-preview\.(\d+)\z"
-              $last = ($used | Where-Object { $_ -match $pattern } | ForEach-Object { [int] $Matches[1] } | Measure-Object -Maximum).Maximum
-              $suffix = "preview.$($last + 1)"
-            }
-            if ($suffix -cnotmatch '\A[a-z]+\.(0|[1-9][0-9]*)\z') {
-              throw "The suffix '$suffix' must be a word, a dot and a number (ex. preview.1)."
-            }
-            $version = "$version-$suffix"
+            $pattern = "\A$([regex]::Escape($version))-preview\.(\d+)\z"
+            $last = ($used | Where-Object { $_ -match $pattern } | ForEach-Object { [int] $Matches[1] } | Measure-Object -Maximum).Maximum
+            $version = "$version-preview.$($last + 1)"
           }
           elseif ($manual) {
-            if ($env:SUFFIX) {
-              throw "Select Official Release or give a suffix, not both. The suffix is '$env:SUFFIX'."
-            }
             if ($env:GITHUB_REF -cne 'refs/heads/master') {
               throw "An official release comes only from master, not from $env:GITHUB_REF."
             }
@@ -106,7 +91,7 @@ jobs:
           }
           # The push skips a version that exists, so without this check a used version would look published.
           if ($used -contains $version) {
-            throw "nuget.org already has $version. An unlisted version also counts. Use a new version or suffix."
+            throw "nuget.org already has $version. An unlisted version also counts. Release a new version."
           }
           Add-Content $env:GITHUB_OUTPUT "version=$version"
           Add-Content $env:GITHUB_OUTPUT "tag=v$version"
