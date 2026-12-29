@@ -1,6 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
-
 using TylerWarner.InventorMcp.Server.Bridge;
 
 using Microsoft.Extensions.Hosting;
@@ -17,7 +14,7 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	The MCP library lets running calls finish after the client closes stdin, and has no time limit.
 /// 	A deadlock in Inventor would keep the server, and a hidden Inventor, for all time.
 /// 	A call can also be long and correct (ex. a large rebuild), so only a time with no work counts, not the full time.
-/// 	See <c>Docs/Architecture.md</c>, "A call that hangs does not keep the server".
+/// 	See <c>Docs/Architecture.md</c>, "A call that hangs does not wait for all time".
 /// </remarks>
 /// <param name="transport">
 /// 	The connection to the client.
@@ -66,43 +63,27 @@ internal sealed partial class HungCallWatch(
 	/// <summary>
 	/// 	The time between two checks.
 	/// </summary>
-	public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(10);
-
-	/// <summary>
-	/// 	The processor time in one <see cref="CheckInterval"/> that counts as work.
-	/// </summary>
-	/// <remarks>
-	/// 	5 % of one core. An Inventor that does nothing uses less.
-	/// </remarks>
-	public static readonly TimeSpan WorkInInterval = TimeSpan.FromMilliseconds(500);
+	public static readonly TimeSpan CheckInterval = ProcessorIdleTime.SampleInterval;
 
 	private readonly ILogger<HungCallWatch> _logger = logger;
-	private readonly Func<int, TimeSpan?> _readProcessorTime = readProcessorTime ?? ReadProcessorTime;
 
 	protected override async Task ExecuteAsync(CancellationToken stoppingToken)
 	{
 		// The transport can also end with an error, which is an end of the client too.
 		await transport.MessageReader.Completion.WaitAsync(stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
-		int? process = bridge.InventorProcessId;
-		TimeSpan? used = ProcessorTime(process);
-		TimeSpan idle = TimeSpan.Zero;
+		ProcessorIdleTime idle = new(timeProvider, readProcessorTime);
+		_ = idle.Observe(bridge.InventorProcessId, waitsForUser: false);
 
 		using PeriodicTimer timer = new(CheckInterval, timeProvider);
 
 		// With no running call, the host stops now, and the token ends this wait.
 		while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
 		{
-			int? processNow = bridge.InventorProcessId;
-			TimeSpan? usedNow = ProcessorTime(processNow);
+			int? process = bridge.InventorProcessId;
+			bool waitsForUser = process is int blocked && dialogs.Detect(blocked).Dialogs.Count > 0;
 
-			bool works = processNow != process || usedNow - used >= WorkInInterval;
-			bool waitsForUser = processNow is int blocked && dialogs.Detect(blocked).Dialogs.Count > 0;
-
-			(process, used) = (processNow, usedNow);
-			idle = works || waitsForUser ? TimeSpan.Zero : idle + CheckInterval;
-
-			if (idle < HungAfter)
+			if (idle.Observe(process, waitsForUser) < HungAfter)
 				continue;
 
 			if (process is int hung)
@@ -112,23 +93,6 @@ internal sealed partial class HungCallWatch(
 			lifetime.StopApplication();
 
 			return;
-		}
-	}
-
-	private TimeSpan? ProcessorTime(int? processId) => processId is int id ? _readProcessorTime(id) : null;
-
-	private static TimeSpan? ReadProcessorTime(int processId)
-	{
-		try
-		{
-			using Process process = Process.GetProcessById(processId);
-
-			return process.TotalProcessorTime;
-		}
-		catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or Win32Exception)
-		{
-			// The process ended, or this account cannot read it. It then shows no work.
-			return null;
 		}
 	}
 }

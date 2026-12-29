@@ -367,6 +367,61 @@ public sealed class ToolPipelineTests
 		Assert.Contains(tool, Assert.Single(questions), StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// 	The end of an Inventor by force loses unsaved changes, so no setting removes its question.
+	/// </summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task EndByForceAlwaysAsks(bool confirmWriteTools)
+	{
+		List<ElicitRequestParams> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: confirmWriteTools) { CanAlwaysAllow = true, AlwaysAllowTools = ["inventor_stop"] },
+			(request, _) =>
+			{
+				questions.Add(request!);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			inventorRuns: false);
+		_ = Directory.CreateDirectory(Path.GetDirectoryName(server.SettingsFile)!);
+		await File.WriteAllTextAsync(server.SettingsFile, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }", TestContext.Current.CancellationToken);
+
+		CallToolResult normal = await StopAsync(server, endNotResponding: false);
+		Assert.Empty(questions);
+		Assert.Contains("not-started-here", Text(normal), StringComparison.Ordinal);
+
+		CallToolResult forced = await StopAsync(server, endNotResponding: true);
+		ElicitRequestParams question = Assert.Single(questions);
+		Assert.Contains("unsaved changes are lost", question.Message, StringComparison.Ordinal);
+		// No answer for each later call.
+		Assert.Empty(question.RequestedSchema!.Properties);
+		Assert.Contains("denied-by-user", Text(forced), StringComparison.Ordinal);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task EndByForceIsRefusedWhenTheClientCannotAsk(bool panels)
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels);
+
+		CallToolResult result = await StopAsync(server, endNotResponding: true);
+
+		Assert.True(result.IsError);
+		Assert.Contains("confirmation-not-supported", Text(result), StringComparison.Ordinal);
+		Assert.Contains("Task Manager", Text(result), StringComparison.Ordinal);
+		Assert.Null(result.Meta?[ConfirmationPanel.ConfirmationKey]);
+	}
+
+	private static async Task<CallToolResult> StopAsync(ToolServer server, bool endNotResponding) =>
+		await server.Client.CallToolAsync(
+			"inventor_stop",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["processId"] = 1, ["endNotResponding"] = endNotResponding },
+			cancellationToken: TestContext.Current.CancellationToken);
+
 	[Fact]
 	public async Task WriteCallIsRefusedWhenTheClientCanShowNeitherAQuestionNorAPanel()
 	{

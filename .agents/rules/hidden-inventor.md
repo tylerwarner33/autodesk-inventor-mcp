@@ -39,8 +39,8 @@ dialog and no answer to `dotnet-stack`. The next start works. Two threads of Inv
 
 - No code of this repository is on the two stacks. Only Autodesk can remove the cause.
 - The native stack, the wait chain (`GetThreadWaitChain`) and the owner of `PEB.LoaderLock` show it. No debugger is necessary.
-- `HungCallWatch` ends the server and this Inventor after the client is gone. While the client is there, the call waits, and the
-	user must end the Inventor or the client.
+- The call returns `inventor-not-responding` after 2 minutes, and `inventor_stop` with `endNotResponding` ends the process. After the
+	client is gone, the server ends it. See `Docs/Architecture.md`, "A call that hangs does not wait for all time".
 
 ## COM can give the process to another program
 

@@ -24,6 +24,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 public sealed class HungCallWatchTests
 {
 	private static readonly TimeSpan _stopWait = TimeSpan.FromSeconds(10);
+	private static readonly TimeSpan _work = ProcessorIdleTime.SampleInterval * ProcessorIdleTime.WorkShare;
 
 	/// <summary>
 	/// 	A call can also ignore the cancel, ex. one that turns the iLogic rules on again.
@@ -48,13 +49,13 @@ public sealed class HungCallWatchTests
 	public async Task ServerWaitsWhileInventorWorks()
 	{
 		await using HungServer server = await HungServer.StartAsync();
-		server.WorksInInterval = HungCallWatch.WorkInInterval;
+		server.WorksInInterval = _work;
 
 		await server.LeaveAsync();
 		await server.AdvanceAsync(HungCallWatch.HungAfter * 3);
 		Assert.False(server.IsStopping);
 
-		server.WorksInInterval = HungCallWatch.WorkInInterval / 10;
+		server.WorksInInterval = _work / 10;
 		await server.AdvanceAsync(HungCallWatch.HungAfter);
 		await server.WaitForStopAsync(_stopWait);
 	}

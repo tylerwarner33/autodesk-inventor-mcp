@@ -42,7 +42,9 @@ with `waitSeconds` waits longer.
 and that this session uses. It never closes an Inventor that you or another session started.
 
 - A document with unsaved changes stops the close, and the result lists the documents.
-- The close is the same as the close button of the window. It is never forced.
+- The close is the same as the close button of the window. It is not forced, with one exception: a hidden Inventor that hangs.
+	Claude can end it only after you confirm, and its unsaved changes are lost. Claude Desktop chat cannot do this: end that
+	`Inventor.exe` in Task Manager.
 - Other sessions that use the same Inventor lose it.
 - With `confirmWriteTools` (on by default), you confirm each call.
 - When the client restarts the server, the server forgets which Inventors it started. Close those yourself.
@@ -50,6 +52,10 @@ and that this session uses. It never closes an Inventor that you or another sess
 | Result | Meaning |
 | --- | --- |
 | `closed` | The process ended. The session uses no Inventor until `inventor_use_release` or `inventor_start`. |
+| `ended` | A hidden Inventor that hung was ended by force. Its unsaved changes are lost. |
+| `inventor-not-responding` | Inventor did no work for 2 minutes and does not answer. Wait, or end it. |
+| `inventor-works-again` | Inventor works or answers again, so it was not ended. |
+| `inventor-has-window` | Inventor hangs, but it has a window. Look at it, and end it in Task Manager if necessary. |
 | `waiting-for-user` | A dialog holds the close. Answer it in Inventor. |
 | `still-closing` | The process did not end within 30 s. |
 | `unsaved-changes` | Nothing was closed. The result lists the documents. |

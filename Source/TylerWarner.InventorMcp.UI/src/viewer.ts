@@ -135,6 +135,8 @@ function failureForUser(error: unknown): string {
 			return `Inventor is still starting. Wait until it is ready. ${retry}`;
 		case "blocked-by-dialog":
 			return `A dialog in Inventor blocks the export. Close it in Inventor. ${retry}`;
+		case "inventor-not-responding":
+			return "Inventor does not respond. Ask Claude what to do.";
 		case "inventor-busy":
 			return `Inventor is busy. Wait until it is free. ${retry}`;
 		case "not-found":

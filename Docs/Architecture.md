@@ -222,6 +222,7 @@ before the model loads a tool. A rule that matters with one tool goes where the 
 | `suppressRules` and `runRuleAfter` for several parameters | The descriptions of `inventor_set_parameter` and `inventor_set_parameters`, and the `ilogic-tools` skill |
 | Look a member up with `inventor_api_lookup` | The description of `inventor_eval_csharp` |
 | `blocked-by-dialog`, read it with `inventor_dialogs` | The `blocked-by-dialog` result |
+| `inventor-not-responding`, do not retry and ask the user | The `inventor-not-responding` result |
 | What the server did with a dialog, and what to tell the user | `blockingDialogsNote` next to `blockingDialogs` in the result |
 | Never answer a question dialog for the user | The `blocked-by-dialog` result, and the description of `inventor_dialog_click` |
 | Keep each call under about 10 s | The descriptions of `inventor_eval_csharp` and `inventor_run_ilogic`, and the warning on a result over 10 s |
@@ -390,7 +391,8 @@ connections, so the tool does only what the server knows for certain:
 	started process exited.
 - The process must be the one this session uses, because the check for unsaved changes (a canned snippet that reads
 	`Dirty`) runs through the session's bridge.
-- The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. There is no force option.
+- The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. The only end by force is
+	`endNotResponding`, for a hidden Inventor that hangs. See "A call that hangs does not wait for all time".
 - `confirmWriteTools` confirms it, and the read-only tool set does not have it.
 
 Not selected: `Application.Quit()` over the bridge for an Inventor with a window, because it would end the add-in that
@@ -490,18 +492,34 @@ no user can see.
 - The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
 	or `dotnet tool exec` already has the server in a job.
 
-### A call that hangs does not keep the server
+### A call that hangs does not wait for all time
 
-When the client closes stdin or crashes, the MCP library lets the running calls finish, with no time limit. A deadlock in
-Inventor then kept the server and an invisible Inventor for all time. `HungCallWatch` starts when the client is gone:
+A deadlock in Inventor gives no dialog and no answer. The processor time of Inventor tells it from a long call: less than
+5 % of one core in each 10 s, and no open dialog, is no work (`ProcessorIdleTime`). A call that works (ex. a large rebuild)
+has no limit, because an early end can lose work. A total time limit was rejected for this reason.
 
-- It measures the processor time of Inventor each 10 s. 5 minutes with less than 5 % of one core, and with no open dialog, is a
-	hang. It then stops the host, which cancels the call.
-- A call that works (ex. a large rebuild) has no limit, because an early end can lose work. A total time limit was rejected for
-	this reason.
+**While the client is connected**, the call returns `inventor-not-responding` after 2 minutes with no work
+(`BridgeClient.NotRespondingAfter`), and the user decides:
+
+- Nothing ends, and the request is not canceled. A call can also wait with no work (ex. for a network drive, or for a selection
+	in the window), and then gets this message although nothing is wrong.
+- Until Inventor answers that request, each later call that uses the main thread returns the same error and is not sent. If not,
+	a retry of a write would run after the first one, when nobody expects it.
+- `inventor_stop` with `endNotResponding` ends the process by force. It must be a hidden Inventor that this server started, with no
+	window, and it must show no work for 10 s more after the user confirmed.
+- That call always asks the user, also with "Always Allow" or `confirmWriteTools` off, because the unsaved changes are lost. A
+	client that cannot ask gets a refusal. This includes Claude Desktop chat: its panel runs a call in a second server process,
+	which does not know the Inventors of the first one.
+
+**When the client closes stdin or crashes**, the MCP library lets the running calls finish, with no time limit. `HungCallWatch`
+then stops the host after 5 minutes with no work, which cancels the call:
+
 - `HiddenInventorCleanup` still asks the Inventor for 20 s. One that answers closes, or shows its window with unsaved changes. One
 	that does not answer ends with its job, because nobody can see it or save its work.
-- The risk: a call that waits longer than 5 minutes with no work (ex. for a network drive) loses its unsaved changes.
+- When the call already returned `inventor-not-responding`, no call runs, so the host stops at once. The cleanup then ends the
+	Inventor after 20 s more with no answer and with no work in the last 10 s. Without this, the hidden process stays for all
+	time. The first 10 s do not count, because the add-in works for the new connection also when the main thread hangs.
+- The risk: a call that waits that long with no work and then does not answer loses its unsaved changes.
 - An Inventor with a window stays in each case. Only the server ends.
 
 ### The installer

@@ -93,6 +93,7 @@ person in the loop. Until then, the tool asks, and you can answer Always Allow.
 Always Allow is not offered, and the list has no effect:
 
 - For `inventor_close_documents` with `allowUnsavedChanges`, because that call throws away your unsaved changes.
+- For `inventor_stop` with `endNotResponding`, for the same reason. This call asks also when `confirmWriteTools` is off.
 - When `INVENTORMCP_CONFIRM_WRITE_TOOLS` is set, when a policy sets `ConfirmWriteTools`, or while a settings problem
 	exists. Then each write asks.
 
