@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Release the stable version. Only from master, and with no suffix."
+        description: "Official Release?"
         type: boolean
         default: false
       suffix:
-        description: "Prerelease suffix. Empty uses the next free number (ex. preview.2)."
+        description: "Pre-Release Suffix (Default: preview.*)"
         type: string
         required: false
 
@@ -89,10 +89,10 @@ jobs:
           }
           elseif ($manual) {
             if ($env:SUFFIX) {
-              throw "Select the release or give a suffix, not both. The suffix is '$env:SUFFIX'."
+              throw "Select Official Release or give a suffix, not both. The suffix is '$env:SUFFIX'."
             }
             if ($env:GITHUB_REF -cne 'refs/heads/master') {
-              throw "A release comes only from master, not from $env:GITHUB_REF."
+              throw "An official release comes only from master, not from $env:GITHUB_REF."
             }
           }
           else {

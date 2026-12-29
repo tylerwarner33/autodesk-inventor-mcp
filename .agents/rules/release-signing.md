@@ -21,7 +21,7 @@ A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub r
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
 1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
-2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, select **Release the stable version**, and give no
+2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, select **Official Release?**, and give no
 	suffix. It releases the `<Version>` in `Directory.Build.props`.
 	**This publishes the package**, when the build and the tests pass. No approval comes after it.
 3. The workflow then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
