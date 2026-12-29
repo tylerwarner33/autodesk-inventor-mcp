@@ -17,23 +17,26 @@ globs:
 
 A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub release with a copy of it.
 
-**A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before you push the branch. For a test version, use
+**A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before you start a release. For a test version, use
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
 1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
-2. Push the branch `releases/v<version>` from a commit on `master`. The version must be the `<Version>` in
-	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.1.0`.
-	**The push publishes the package**, when the build and the tests pass. No approval comes after it.
+2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, select **Release the stable version**, and give no
+	suffix. It releases the `<Version>` in `Directory.Build.props`.
+	**This publishes the package**, when the build and the tests pass. No approval comes after it.
 3. The workflow then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
-	Publish. GitHub then makes the tag `v<version>` on the commit of the branch.
+	Publish. GitHub then makes the tag `v<version>` on the commit of the run.
 4. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
+
+To release a commit of `master` that is not the newest, push the branch `releases/v<version>` instead. The version must be the
+`<Version>` of that commit. Ex. `git push origin <commit>:refs/heads/releases/v5.1.0`. It also publishes with no approval.
 
 ### Test with a prerelease
 
 Use it before the first release, and after a change to the workflow. It publishes to the public nuget.org, but no one gets a
 prerelease who does not ask for one.
 
-1. On GitHub, select Actions, Release, **Run workflow**, and give a suffix (ex. `beta.1`). `<Version>` and `CHANGELOG.md` do not
+1. On GitHub, select Actions, Release, **Run workflow**, and give only a suffix (ex. `beta.1`). `<Version>` and `CHANGELOG.md` do not
 	change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the workflow.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
@@ -47,11 +50,11 @@ Do not push a branch `releases/v<version>-<suffix>`: the workflow refuses it, an
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
 
-Each version has its own branch and its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
+Each version has its own tag. Do not push the tag yourself, and do not name a branch `v<version>`: git
 cannot tell a branch and a tag with the same name apart.
 
 If a run fails for a reason outside the code, delete the draft, if there is one, and select **Re-run failed jobs**. The push skips a
-version that nuget.org already has. If the code must change, make a new version. Keep the branch of each release: the attestation
+version that nuget.org already has. If the code must change, make a new version. Keep a release branch: the attestation
 names it.
 
 If a published version is bad, unlist it on nuget.org, and release a new version. `install` then installs the new one.
