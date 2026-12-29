@@ -47,8 +47,10 @@ install the add-in.
 ## Update and uninstall
 
 - **Update:** close Inventor, and run the `install` command again. The clients can stay open: they use the new version after a
-	reconnect or a new session.
-- **One version:** put it after the name (ex. `TylerWarner.Inventor.Mcp@5.1.0`). An older version works in the same way.
+	reconnect or a new session. Claude tells you when there is a newer version. It never installs it. See `Docs/Tool-Settings.md`,
+	"Update check".
+- **One version:** put it after the name (ex. `TylerWarner.Inventor.Mcp@5.1.0`). An older version works in the same way. A
+	preview always needs its version (ex. `TylerWarner.Inventor.Mcp@5.2.0-preview.1`).
 - **After you install a new Inventor release:** run `install` again.
 - **Uninstall:** close Inventor and the clients, and run the command below. The logs and the settings stay. Delete that folder by hand
 	if you do not need them.

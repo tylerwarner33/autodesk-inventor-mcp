@@ -132,6 +132,11 @@ internal static class ToolPipeline
 			.AddSingleton(skillCatalog)
 			.AddSingleton<InventorInstallations>()
 			.AddSingleton(static _ => new ClientSession(Environment.GetEnvironmentVariable(ClientSession.EntrypointVariable)))
+			.AddSingleton(static provider => UpdateCheck.Create(
+				provider.GetRequiredService<SafetySettings>(),
+				provider.GetRequiredService<ClientSession>(),
+				provider.GetRequiredService<TimeProvider>(),
+				provider.GetRequiredService<ILogger<UpdateCheck>>()))
 			.AddSingleton(static _ => new StartedInventors())
 			.AddSingleton<HiddenInventorJobs>()
 			.AddHostedService<HiddenInventorCleanup>()
@@ -257,6 +262,10 @@ internal static class ToolPipeline
 				outcome = marked.IsError is true
 					? "error"
 					: marked.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true || marked.Meta?.ContainsKey(ConfirmationPanel.StartChoiceKey) is true ? "waiting-for-user" : "ok";
+
+				if (string.Equals(outcome, "ok", StringComparison.Ordinal))
+					AddUpdateNotice(marked, context);
+
 				return marked;
 			}
 			finally
@@ -964,6 +973,33 @@ internal static class ToolPipeline
 		// A waiting write already has the panel and the banner.
 		if (result.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is not true)
 			ConfirmationPanel.AddNotice(result, settings);
+	}
+
+	/// <summary>
+	/// 	Adds the message about a newer version to a result, for the model.
+	/// </summary>
+	/// <remarks>
+	/// 	The result is the only place that reaches the user in each client. See <c>.agents/rules/mcp-clients.md</c>.
+	/// 	The model does not see the result of an app-only tool.
+	/// </remarks>
+	private static void AddUpdateNotice(CallToolResult result, RequestContext<CallToolRequestParams> context)
+	{
+		if (context.MatchedPrimitive is null || ConfirmationPanel.IsAppOnly(context.Params?.Name))
+			return;
+
+		if (context.Services!.GetRequiredService<UpdateCheck>().TakeNotice() is not { } update)
+			return;
+
+		result.Content.Add(new TextContentBlock
+		{
+			Text = JsonSerializer.Serialize(
+				new
+				{
+					serverUpdate = update,
+					message = "A newer version of this Inventor MCP server is available. Finish the user's request first. Then tell the user one time, with the version and the command. The user closes Inventor and runs the command in PowerShell. Do not run it yourself."
+				},
+				ResultSerializerOptions)
+		});
 	}
 
 	private static string SettingsEffect(SafetySettings settings) => settings.PolicyProblem

@@ -64,6 +64,7 @@ Measured with Claude Code 2.1.355:
 | Session | `CLAUDE_CODE_ENTRYPOINT` | Time to the answer |
 | --- | --- | --- |
 | `claude -p`, also with stream JSON input or nested | `sdk-cli` | 2 to 3 ms |
+| `claude -p` started in a Code session of Claude Desktop (2.1.358) | `claude-desktop`, inherited, so the server takes it for a person | Not measured |
 | Interactive, Esc | `cli` | 1.7 s |
 | Interactive, opened by a `claude -p` run, Esc | `sdk-cli` | 1.3 to 1.7 s |
 

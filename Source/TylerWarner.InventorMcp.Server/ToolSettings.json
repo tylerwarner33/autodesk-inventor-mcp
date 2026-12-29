@@ -2,8 +2,8 @@
 // describes each setting and each layer.
 //
 // A file with the same name in %LOCALAPPDATA%\TylerWarner\InventorMcp\ replaces single keys for one person. The variables
-// INVENTORMCP_TOOLS, INVENTORMCP_CONFIRM_WRITE_TOOLS and INVENTORMCP_START_MODE replace both files. A policy registry key can only make the
-// result stricter.
+// INVENTORMCP_TOOLS, INVENTORMCP_CONFIRM_WRITE_TOOLS, INVENTORMCP_START_MODE and INVENTORMCP_CHECK_FOR_UPDATES replace
+// both files. A policy registry key can only make the result stricter.
 {
 	// "all" or "read-only". "read-only" offers only the tools that change no document.
 	"tools": "all",
@@ -27,5 +27,9 @@
 	// share), "hidden" (a separate Inventor with no window, for the model only), or "ask". "ask" asks you when Inventor
 	// must start. A question that closes with no answer starts nothing. "Remember my choice" in that question
 	// sets this key in your own file. The variable INVENTORMCP_START_MODE replaces it for one client entry, ex. a project.
-	"startMode": "ask"
+	"startMode": "ask",
+
+	// true lets the installed server ask nuget.org for a newer version, at most one time each day. Claude then tells you
+	// about it. The server never installs it. false asks nothing.
+	"checkForUpdates": true
 }
