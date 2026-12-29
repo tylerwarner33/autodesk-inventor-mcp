@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       suffix:
-        description: "Or a prerelease suffix (ex. preview.1). Publishes <version>-<suffix>."
+        description: "Prerelease suffix. Empty uses the next free number (ex. preview.2)."
         type: string
         required: false
 
@@ -69,11 +69,23 @@ jobs:
           $version = "$(dotnet msbuild Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -nologo -getProperty:Version)".Trim()
           $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
           $prerelease = $manual -and $env:RELEASE -ne 'true'
+          # The list also has the unlisted versions, because their numbers stay used.
+          $index = Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tylerwarner.inventor.mcp/index.json -SkipHttpErrorCheck
+          if ($index.StatusCode -notin 200, 404) {
+            throw "nuget.org answered with status $($index.StatusCode)."
+          }
+          $used = $index.StatusCode -eq 200 ? @(($index.Content | ConvertFrom-Json).versions) : @()
           if ($prerelease) {
-            if ($env:SUFFIX -cnotmatch '\A[a-z]+\.(0|[1-9][0-9]*)\z') {
-              throw "Select the release, or give a suffix: a word, a dot and a number (ex. preview.1). It is '$env:SUFFIX'."
+            $suffix = $env:SUFFIX
+            if (-not $suffix) {
+              $pattern = "\A$([regex]::Escape($version))-preview\.(\d+)\z"
+              $last = ($used | Where-Object { $_ -match $pattern } | ForEach-Object { [int] $Matches[1] } | Measure-Object -Maximum).Maximum
+              $suffix = "preview.$($last + 1)"
             }
-            $version = "$version-$env:SUFFIX"
+            if ($suffix -cnotmatch '\A[a-z]+\.(0|[1-9][0-9]*)\z') {
+              throw "The suffix '$suffix' must be a word, a dot and a number (ex. preview.1)."
+            }
+            $version = "$version-$suffix"
           }
           elseif ($manual) {
             if ($env:SUFFIX) {
@@ -93,11 +105,7 @@ jobs:
             }
           }
           # The push skips a version that exists, so without this check a used version would look published.
-          $index = Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tylerwarner.inventor.mcp/index.json -SkipHttpErrorCheck
-          if ($index.StatusCode -notin 200, 404) {
-            throw "nuget.org answered with status $($index.StatusCode)."
-          }
-          if ($index.StatusCode -eq 200 -and ($index.Content | ConvertFrom-Json).versions -contains $version) {
+          if ($used -contains $version) {
             throw "nuget.org already has $version. An unlisted version also counts. Use a new version or suffix."
           }
           Add-Content $env:GITHUB_OUTPUT "version=$version"

@@ -36,11 +36,13 @@ To release a commit of `master` that is not the newest, push the branch `release
 Use it before the first release, and after a change to the workflow. It publishes to the public nuget.org, but no one gets a
 prerelease who does not ask for one.
 
-1. On GitHub, select Actions, Release, **Run workflow**, and give only a suffix (ex. `preview.1`). `<Version>` and `CHANGELOG.md` do not
-	change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the workflow.
+1. On GitHub, select Actions, Release, **Run workflow**, and change nothing in the form. The workflow publishes the next free number
+	(ex. `<version>-preview.2` after `<version>-preview.1`). Give a suffix only for another word or number. `<Version>` and
+	`CHANGELOG.md` do not change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the
+	workflow. Start the next one only after nuget.org lists the last one, or it gets the same number and stops.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
-	it. The exact version can still be installed, and its number is used, so the next test needs a new suffix.
+	it. The exact version can still be installed, and its number stays used.
 4. Delete the draft on GitHub.
 
 Do not push a branch `releases/v<version>-<suffix>`: the workflow refuses it, and the ruleset then keeps the branch.
