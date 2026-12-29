@@ -105,6 +105,7 @@ _ = builder.Services
 		options.ServerInstructions = ReadServerInstructions();
 	})
 	.WithStdioServerTransport()
+	.WithHungCallWatch()
 	.WithInventorTools(safety)
 	.WithInventorPanels(safety)
 	// inventor_skill serves the same skills, so the server starts without the extension when the SDK refuses them.

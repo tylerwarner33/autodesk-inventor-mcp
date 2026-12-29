@@ -27,6 +27,21 @@ facts behind it, measured on 2025.4, 2026.4 and 2027.2.
 - **A start changes the COM default.** Each start writes its release to `LocalServer32` of the user, and to
 	`Software\Autodesk\Inventor\Current Version`. So those name the release that ran last, hidden or not.
 
+## A new 2027 can deadlock in its first document
+
+A new hidden Inventor 2027 sometimes hangs in its first `Documents.Add`: 1 of 5 starts on one day. There is no CPU use, no
+dialog and no answer to `dotnet-stack`. The next start works. Two threads of Inventor wait for each other:
+
+| Thread | Holds | Waits for |
+| --- | --- | --- |
+| Main thread. It loads a feature DLL (`Fc.dll`, `PMxFeatureDocTemplateUI::EnterEnvironment`), and the start of `Uc.dll` runs .NET code | The Windows loader lock | A lock of `coreclr`, in the JIT |
+| A background thread that runs the JIT | That lock of `coreclr` | The loader lock, in `LoadLibraryExW` for `System.Net.Quic.dll` |
+
+- No code of this repository is on the two stacks. Only Autodesk can remove the cause.
+- The native stack, the wait chain (`GetThreadWaitChain`) and the owner of `PEB.LoaderLock` show it. No debugger is necessary.
+- `HungCallWatch` ends the server and this Inventor after the client is gone. While the client is there, the call waits, and the
+	user must end the Inventor or the client.
+
 ## COM can give the process to another program
 
 A program that asks COM for `Inventor.Application` while the hidden Inventor loads gets it, also before an add-in loads.

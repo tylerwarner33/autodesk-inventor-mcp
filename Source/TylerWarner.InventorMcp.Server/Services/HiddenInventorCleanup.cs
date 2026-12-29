@@ -37,6 +37,7 @@ internal sealed partial class HiddenInventorCleanup(
 	{
 		// Before the cleanup, because it closes the connection and can end the process.
 		HashSet<int> reached = ReachedInventors();
+		bool gotNoAnswer = false;
 
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		limit.CancelAfter(_limit);
@@ -47,6 +48,7 @@ internal sealed partial class HiddenInventorCleanup(
 		}
 		catch (Exception exception) when (exception is InventorBridgeException or IOException or OperationCanceledException)
 		{
+			gotNoAnswer = exception is OperationCanceledException;
 			LogCleanupFailed(exception);
 		}
 		finally
@@ -54,6 +56,11 @@ internal sealed partial class HiddenInventorCleanup(
 			// An Inventor that the cleanup left open or could not close can hold unsaved work, so it stays.
 			// One that still loads holds none, and no user can see it, so its job ends it when the server exits.
 			reached.UnionWith(ReachedInventors());
+
+			// No user can see or save a hidden Inventor that hangs, so its job ends it.
+			if (gotNoAnswer)
+				_ = reached.RemoveWhere(started.IsHung);
+
 			jobs.Keep(reached);
 		}
 	}

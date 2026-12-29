@@ -177,6 +177,25 @@ internal static class ToolPipeline
 	}
 
 	/// <summary>
+	/// 	Ends the server when the client is gone and a tool call never returns.
+	/// </summary>
+	/// <remarks>
+	/// 	Not in <see cref="AddInventorServices"/>, because it needs the transport of the server.
+	/// </remarks>
+	/// <param name="builder">
+	/// 	The MCP server builder, with its transport.
+	/// </param>
+	/// <returns>
+	/// 	The same builder.
+	/// </returns>
+	public static IMcpServerBuilder WithHungCallWatch(this IMcpServerBuilder builder)
+	{
+		_ = builder.Services.AddHostedService<HungCallWatch>();
+
+		return builder;
+	}
+
+	/// <summary>
 	/// 	Says if the read-only tool set has a tool.
 	/// </summary>
 	internal static bool IsInReadOnlySet(Tool tool) =>

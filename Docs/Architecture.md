@@ -480,6 +480,8 @@ no user can see.
 	Inventor with a window.
 - At a normal end, the flag goes off after the cleanup for each Inventor whose add-in answered. The cleanup can leave it
 	open with unsaved changes, or reach its time limit, and the job must not end that Inventor.
+- An Inventor that `HungCallWatch` marked, and that does not answer the cleanup, keeps its flag, so its job ends it. See the
+	next section.
 - An Inventor that still loads at a normal end keeps its flag, so its job ends it. No tool call reached it, so it holds no work
 	of the session, and no later server could find it.
 - The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
@@ -487,6 +489,20 @@ no user can see.
 - A failed assignment is a warning in the log. The start continues.
 - The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
 	or `dotnet tool exec` already has the server in a job.
+
+### A call that hangs does not keep the server
+
+When the client closes stdin or crashes, the MCP library lets the running calls finish, with no time limit. A deadlock in
+Inventor then kept the server and an invisible Inventor for all time. `HungCallWatch` starts when the client is gone:
+
+- It measures the processor time of Inventor each 10 s. 5 minutes with less than 5 % of one core, and with no open dialog, is a
+	hang. It then stops the host, which cancels the call.
+- A call that works (ex. a large rebuild) has no limit, because an early end can lose work. A total time limit was rejected for
+	this reason.
+- `HiddenInventorCleanup` still asks the Inventor for 20 s. One that answers closes, or shows its window with unsaved changes. One
+	that does not answer ends with its job, because nobody can see it or save its work.
+- The risk: a call that waits longer than 5 minutes with no work (ex. for a network drive) loses its unsaved changes.
+- An Inventor with a window stays in each case. Only the server ends.
 
 ### The installer
 
