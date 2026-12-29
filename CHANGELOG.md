@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.0.9] - 2026-12-29
 
 ### Fixed
-- The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost.
+- The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ## [5.0.8] - 2026-12-28
 
