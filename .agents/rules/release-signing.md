@@ -36,8 +36,8 @@ prerelease who does not ask for one.
 1. On GitHub, select Actions, Release, **Run workflow**, and give a suffix (ex. `beta.1`). `<Version>` and `CHANGELOG.md` do not
 	change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the workflow.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
-3. Run the workflow again with the same suffix and **Unlist**. The exact version can still be installed, and its number is used, so
-	the next test needs a new suffix. Do it before `<Version>` changes, or unlist it on nuget.org (Manage package, Listing).
+3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
+	it. The exact version can still be installed, and its number is used, so the next test needs a new suffix.
 4. Delete the draft on GitHub.
 
 Do not push a branch `releases/v<version>-<suffix>`: the workflow refuses it, and the ruleset then keeps the branch.
@@ -70,7 +70,7 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 | --- | --- |
 | Policy name | `TylerWarner.Inventor.Mcp Release` |
 | Package owner | `TylerWarner`, which has the reserved prefix `TylerWarner.` |
-| Scope | Push new packages and package versions, because the first release makes a new package. Also **Unlist or relist package versions** |
+| Scope | Push new packages and package versions, because the first release makes a new package. No unlist scope: a person unlists a version by hand |
 | Glob pattern | `TylerWarner.Inventor.Mcp` |
 | Publisher | GitHub Actions |
 | Repository owner | `tylerwarner33` |

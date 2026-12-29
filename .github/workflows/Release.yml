@@ -14,10 +14,6 @@ on:
         description: "Prerelease suffix (ex. beta.1). Publishes <version>-<suffix> to nuget.org."
         type: string
         required: true
-      unlist:
-        description: "Unlist <version>-<suffix> on nuget.org, and publish nothing."
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -34,7 +30,6 @@ jobs:
   # No cache in this job: another workflow can write to a cache, and its files would then be in a release.
   build:
     name: Build and test
-    if: ${{ !inputs.unlist }}
     runs-on: windows-latest
     timeout-minutes: 30
     outputs:
@@ -233,49 +228,3 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           gh release create $env:TAG (Get-Item release/*.nupkg).FullName release/THIRD-PARTY-NOTICES.txt `
             --target $env:GITHUB_SHA --draft --prerelease=$env:PRERELEASE --title $env:TAG --notes-file release/release-notes.md
-
-  # Only a prerelease: a person can use a stable version, and a new version replaces a bad one.
-  unlist:
-    name: Unlist the prerelease
-    if: ${{ inputs.unlist }}
-    runs-on: windows-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 10.0.x
-
-      - name: Get and check the version
-        id: version
-        shell: pwsh
-        env:
-          SUFFIX: ${{ inputs.suffix }}
-        run: |
-          if ($env:SUFFIX -cnotmatch '\A[a-z]+\.(0|[1-9][0-9]*)\z') {
-            throw "The suffix '$env:SUFFIX' must be a word, a dot and a number (ex. beta.1)."
-          }
-          $version = ([xml](Get-Content Directory.Build.props -Raw)).SelectSingleNode('//Version').InnerText.Trim()
-          Add-Content $env:GITHUB_OUTPUT "version=$version-$env:SUFFIX"
-
-      - name: Sign in to nuget.org
-        id: login
-        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        with:
-          user: ${{ vars.NUGET_USER }}
-
-      # On nuget.org, "delete" unlists a version. It does not delete it.
-      - name: Unlist the version
-        shell: pwsh
-        env:
-          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          dotnet nuget delete TylerWarner.Inventor.Mcp $env:VERSION --api-key $env:NUGET_KEY --source https://api.nuget.org/v3/index.json --non-interactive
