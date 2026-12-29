@@ -1,7 +1,7 @@
-# Builds the package from a release branch (ex. releases/v5.1.0), publishes it to nuget.org after the approval of a person, and
+# Builds the package from a release branch (ex. releases/v5.1.0), publishes it to nuget.org after the tests, and
 # makes a draft release. A person publishes the draft, and GitHub then makes the tag (ex. v5.1.0) on the same commit.
 # A tag starts no build, or each release would build two times.
-# A version on nuget.org cannot be deleted, so each test runs before the approval. See .agents/rules/release-signing.md.
+# A version on nuget.org cannot be deleted, so each test runs before the publishing. See .agents/rules/release-signing.md.
 name: Release
 
 on:
@@ -124,13 +124,12 @@ jobs:
         run: ./Installer/Test-Package.ps1 -Package artifacts/release/*.nupkg -UpgradePackage artifacts/update/*.nupkg
 
   # A separate job, so the build steps and the packages that they run never hold a token that can write or publish.
-  # nuget.org trusts only this workflow in this environment, and the environment waits for the approval of a person.
+  # nuget.org trusts only this workflow. No person approves this job: the push of the branch is the decision to publish.
   publish:
     name: Publish to nuget.org and draft the release
     needs: [build, test-package]
     runs-on: windows-latest
     timeout-minutes: 15
-    environment: release
     permissions:
       contents: write
       id-token: write
@@ -146,7 +145,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           if (-not $env:NUGET_USER) {
-            throw "The environment 'release' has no variable NUGET_USER. See .agents/rules/release-signing.md."
+            throw "The repository has no variable NUGET_USER. See .agents/rules/release-signing.md."
           }
           $releases = gh release list --limit 1000 --json tagName | ConvertFrom-Json
           if ($releases.tagName -ccontains $env:TAG) {

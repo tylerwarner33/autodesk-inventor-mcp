@@ -65,7 +65,7 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 - Do not run `Installer/Test-Package.ps1` on a developer machine. It writes registry keys and uses the real add-in folder, and stops
 	when they exist. The `Package` job of `Build.yml` runs it on a clean runner.
 - A check before a change must be in `Setup/PackageSetup.cs` and in `Installer/Package.wxs`.
-- `.github/workflows/Release.yml` runs on a branch `releases/v<version>`, and publishes the package after an approval. See
+- `.github/workflows/Release.yml` runs on a branch `releases/v<version>`, and publishes the package after the tests. See
 	`.agents/rules/release-signing.md`.
 
 ## Analyzer and style errors

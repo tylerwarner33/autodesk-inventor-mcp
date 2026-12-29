@@ -17,16 +17,16 @@ globs:
 
 A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub release with a copy of it.
 
-**A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before the approval. For a test version, use
+**A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before you push the branch. For a test version, use
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
 1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
 2. Push the branch `releases/v<version>` from a commit on `master`. The version must be the `<Version>` in
 	`Directory.Build.props`. Ex. `git push origin origin/master:refs/heads/releases/v5.1.0`.
-3. Approve the `publish` job, which waits in the environment `release`. **The approval publishes the package.**
-4. The job then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
+	**The push publishes the package**, when the build and the tests pass. No approval comes after it.
+3. The workflow then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
 	Publish. GitHub then makes the tag `v<version>` on the commit of the branch.
-5. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
+4. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
 
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
@@ -42,8 +42,7 @@ If a published version is bad, unlist it on nuget.org, and release a new version
 
 GitHub settings that this needs:
 
-- Environment `release`: a required reviewer, only the branches `releases/v*`, and the variable `NUGET_USER` with the profile name on
-	nuget.org (not the email address).
+- Repository variable `NUGET_USER`: the profile name on nuget.org (not the email address).
 - Ruleset for the branches `releases/v*`: no update, no force push and no delete, so the branch stays on the commit that was
 	built. It has no bypass, also not for an admin. To delete a branch on purpose, turn off the ruleset first, and turn it on
 	again after.
@@ -61,7 +60,7 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 | Repository owner | `tylerwarner33` |
 | Repository | `autodesk-inventor-mcp` |
 | Workflow file | `Release.yml` |
-| Environment | `release` |
+| Environment | Empty. The workflow uses no GitHub environment |
 
 ## What proves where a release came from
 
@@ -78,6 +77,6 @@ in it.
 - **No proprietary file in the package or the MSI.** Each build script stops on an Autodesk file.
 - **The same product name and version in each of our files.** `Build-Installer.ps1` checks it, so no file of an earlier build gets in.
 - **GitHub-hosted runners only, and no `actions/cache`** in `Release.yml`. Another workflow can write to a cache.
-- **A manual approval for each release**, after each test.
+- **Each test runs before the `publish` job.** No person approves the job, so a failed test is the only stop.
 - **The package holds the add-in.** `Build-Package.ps1` compares it with the staging folder.
 - **The README has the "Privacy" section.** Each new connection to another system goes in it.

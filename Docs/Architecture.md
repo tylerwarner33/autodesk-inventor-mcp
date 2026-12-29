@@ -542,7 +542,7 @@ The MSI has no release. It stays in the repository for a PC with no .NET SDK, an
 - **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
 - **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The test needs a
 	runner with no data folder, and tests the package that the last job publishes. A version on nuget.org cannot be deleted, so the
-	approval comes after the test.
+	publishing comes after the test.
 
 ### The server waits for Inventor, not the model
 
