@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.2.0] - 2026-12-29
 
 ### Added
-- Claude tells you when a newer version is on nuget.org, with the command that installs it. The installed server asks nuget.org at most one time each day, and tells you one time for each version, then at most one time each week. It never installs an update. To turn it off, set `checkForUpdates` to `false` in `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false`. See `Docs/Tool-Settings.md`.
+- Claude tells you when a newer version is on nuget.org, with the command that installs it. The installed server asks nuget.org at most one time each day, and tells you one time for each version, then at most one time each week. It never installs an update. To turn it off, set `checkForUpdates` to `false` in `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false`. See `Docs/Tool-Settings.md`. ([PR #87](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/87))
 
 ## [5.1.0] - 2026-12-28
 
