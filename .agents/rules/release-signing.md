@@ -28,6 +28,22 @@ a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then
 	Publish. GitHub then makes the tag `v<version>` on the commit of the branch.
 4. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
 
+### Test with a prerelease
+
+Use it before the first release, and after a change to the workflow. It publishes to the public nuget.org, but no one gets a
+prerelease who does not ask for one.
+
+1. On GitHub, select Actions, Release, **Run workflow**, and give a suffix (ex. `beta.1`). `<Version>` and `CHANGELOG.md` do not
+	change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the workflow.
+2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
+3. Run the workflow again with the same suffix and **Unlist**. The exact version can still be installed, and its number is used, so
+	the next test needs a new suffix. Do it before `<Version>` changes, or unlist it on nuget.org (Manage package, Listing).
+4. Delete the draft on GitHub.
+
+Do not push a branch `releases/v<version>-<suffix>`: the workflow refuses it, and the ruleset then keeps the branch.
+
+### Facts about a release
+
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.
 
@@ -54,7 +70,7 @@ nuget.org needs one **Trusted Publishing** policy (your user name, Trusted Publi
 | --- | --- |
 | Policy name | `TylerWarner.Inventor.Mcp Release` |
 | Package owner | `TylerWarner`, which has the reserved prefix `TylerWarner.` |
-| Scope | Push new packages and package versions. Not only versions: the first release makes a new package |
+| Scope | Push new packages and package versions, because the first release makes a new package. Also **Unlist or relist package versions** |
 | Glob pattern | `TylerWarner.Inventor.Mcp` |
 | Publisher | GitHub Actions |
 | Repository owner | `tylerwarner33` |
