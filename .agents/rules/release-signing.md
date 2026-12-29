@@ -36,7 +36,7 @@ To release a commit of `master` that is not the newest, push the branch `release
 Use it before the first release, and after a change to the workflow. It publishes to the public nuget.org, but no one gets a
 prerelease who does not ask for one.
 
-1. On GitHub, select Actions, Release, **Run workflow**, and give only a suffix (ex. `beta.1`). `<Version>` and `CHANGELOG.md` do not
+1. On GitHub, select Actions, Release, **Run workflow**, and give only a suffix (ex. `preview.1`). `<Version>` and `CHANGELOG.md` do not
 	change. A prerelease can come from any branch, but GitHub shows the button only when `master` has the workflow.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-<suffix> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for

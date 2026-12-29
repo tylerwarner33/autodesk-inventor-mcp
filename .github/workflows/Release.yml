@@ -1,7 +1,7 @@
 # Builds the package, publishes it to nuget.org after the tests, and makes a draft release. A person publishes the
 # draft, and GitHub then makes the tag (ex. v5.1.0) on the same commit. A tag starts no build, or each release would
 # build two times.
-# A manual start publishes the version from master, or a prerelease (ex. 5.1.0-beta.1) from any branch.
+# A manual start publishes the version from master, or a prerelease (ex. 5.1.0-preview.1) from any branch.
 # A push of a release branch (ex. releases/v5.1.0) also publishes the version.
 # A version on nuget.org cannot be deleted, so each test runs before the publishing. See .agents/rules/release-signing.md.
 name: Release
@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       suffix:
-        description: "Or a prerelease suffix (ex. beta.1). Publishes <version>-<suffix>."
+        description: "Or a prerelease suffix (ex. preview.1). Publishes <version>-<suffix>."
         type: string
         required: false
 
@@ -71,7 +71,7 @@ jobs:
           $prerelease = $manual -and $env:RELEASE -ne 'true'
           if ($prerelease) {
             if ($env:SUFFIX -cnotmatch '\A[a-z]+\.(0|[1-9][0-9]*)\z') {
-              throw "Select the release, or give a suffix: a word, a dot and a number (ex. beta.1). It is '$env:SUFFIX'."
+              throw "Select the release, or give a suffix: a word, a dot and a number (ex. preview.1). It is '$env:SUFFIX'."
             }
             $version = "$version-$env:SUFFIX"
           }

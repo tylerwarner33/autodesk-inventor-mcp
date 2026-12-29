@@ -7,7 +7,7 @@
 .PARAMETER OutputPath
 	The markdown file to write.
 .PARAMETER PackageVersion
-	The version of the package, for a prerelease (ex. 5.1.0-beta.1). Default: the version of the repository.
+	The version of the package, for a prerelease (ex. 5.1.0-preview.1). Default: the version of the repository.
 #>
 [CmdletBinding()]
 param(
