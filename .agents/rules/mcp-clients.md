@@ -23,6 +23,10 @@ and its version here. The checks to repeat are in `.agents/rules/live-checks.md`
 | Claude Code, `claude -p` | Declares elicitation, but answers `cancel` in 2 to 3 ms. See `.agents/rules/hidden-inventor.md`, "How a run with no person differs" |
 | Claude Desktop 19.28495.1, chat | Does not declare it for a local server, so the server shows a panel. It sends only `initialize` at 2025-11-25, and disconnects from a server that answers 2026-07-28 |
 
+**Claude Code 2.1.358 moves a call to a background task after 120 s**, and the model goes on. A question of that call still shows,
+also after the turn of the model ended. After the answer, the result goes to the model, which then starts a new turn. So the
+question about a hung Inventor comes just after the model said that the call still runs.
+
 ## Panels in Claude Desktop chat
 
 Checked with 19.28495.1 and 19.39161.7:
