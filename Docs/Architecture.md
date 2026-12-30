@@ -190,7 +190,9 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
 - The package has `.mcp/server.json`, because nuget.org shows a warning on the page of an `McpServer` package without it. nuget.org
 	makes a `dnx` entry for Visual Studio Code from it. That entry installs no add-in, and it runs the server in the job object
-	below, so the package README tells the user to run `install`. The target `WriteServerJson` puts the package version in the file.
+	below, so the README tells the user to run `install`. The target `WriteServerJson` puts the package version in the file.
+- The package holds the `README.md` of the repository, so nuget.org and GitHub show the same page. Its links are full URLs and its
+	diagram is a PNG, because nuget.org removes a relative link and shows a Mermaid diagram as code. `Build-Package.ps1` checks it.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server

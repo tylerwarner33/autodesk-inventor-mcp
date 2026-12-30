@@ -1,0 +1,27 @@
+---
+config:
+    theme: neutral
+    look: classic
+    fontFamily: Arial, sans-serif
+    themeVariables:
+        fontFamily: Arial, sans-serif
+    sequence:
+        height: 45
+        boxMargin: 12
+        bottomMarginAdj: 20
+---
+%% The source of Overview.png, which README.md shows. See .agents/rules/build.md, "The README and its diagram".
+sequenceDiagram
+    participant C as MCP client<br/>(ex. Claude Code)
+    participant S as MCP server
+    box whitesmoke Inventor.exe (2025-2027)
+        participant A as Add-in
+        participant I as Inventor API
+    end
+    C->>S: Tool call (stdio)
+    S->>A: Request (named pipe)
+    note over A,I: The add-in works on<br/>the main thread of Inventor
+    A->>I: API calls (COM)
+    I-->>A: Model data
+    A-->>S: Response
+    S-->>C: Tool result

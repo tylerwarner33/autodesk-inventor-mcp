@@ -43,6 +43,13 @@ if (-not $SkipStage) {
 	& (Join-Path $PSScriptRoot 'Build-Installer.ps1') -Stage Stage -OutputFolder $OutputFolder
 }
 
+# nuget.org shows the same README, and there a relative link or a Mermaid diagram does not work.
+$readme = Get-Content (Join-Path $repository 'README.md') -Raw
+
+if ($readme -match '\]\((?!https://|#)[^)]*\)|```mermaid') {
+	throw "README.md holds '$($Matches[0])'. Use a full https URL, or a PNG for a diagram, because nuget.org shows this file too."
+}
+
 foreach ($path in $bundle, $notices) {
 	if (-not (Test-Path $path)) {
 		throw "$path does not exist. Run this script without -SkipStage."

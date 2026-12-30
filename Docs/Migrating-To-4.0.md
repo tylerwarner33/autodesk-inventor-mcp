@@ -45,8 +45,8 @@ If a policy sets `Tools` or `ConfirmWriteTools`, set it again under `HKLM\SOFTWA
 
 ## 4. Deploy the 4.0 add-in
 
-Build and deploy the add-in for each release that you use (see the `README.md` quick start, or
-`Docs/Setup-and-Usage-Guide.md`). Start Inventor, and check in **Tools > Add-Ins** that **TylerWarner Inventor MCP
+Build and deploy the add-in for each release that you use (see `Docs/Setup-and-Usage-Guide.md`,
+"Install"). Start Inventor, and check in **Tools > Add-Ins** that **TylerWarner Inventor MCP
 Bridge** is loaded.
 
 ## 5. Change each client entry
