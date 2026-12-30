@@ -196,6 +196,50 @@ internal static class ConfirmationPanel
 	};
 
 	/// <summary>
+	/// 	The question that the panel shows for a call.
+	/// </summary>
+	/// <param name="call">
+	/// 	The call.
+	/// </param>
+	/// <param name="title">
+	/// 	The title of the tool, or null.
+	/// </param>
+	/// <param name="pending">
+	/// 	The token and the digest of the pending call.
+	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to show "Always allow".
+	/// </param>
+	/// <param name="unsavedDocument">
+	/// 	The document with unsaved changes of the user, or null.
+	/// </param>
+	/// <param name="notResponding">
+	/// 	The Inventor process, when the server asks to end it because a call of the panel hangs. Null when the model asks.
+	/// </param>
+	internal static JsonObject Question(
+		CallToolRequestParams call,
+		string? title,
+		PendingToken pending,
+		bool canAlwaysAllow,
+		string? unsavedDocument = null,
+		int? notResponding = null) => new()
+		{
+			["token"] = pending.Token,
+			["digest"] = pending.Digest,
+			["tool"] = call.Name,
+			["title"] = title,
+			// All of the arguments: the caller refuses a call that is too long to show (see ToolPipeline.TooLongToConfirm).
+			["arguments"] = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented)),
+			["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
+			["endsByForce"] = ToolPipeline.EndsByForce(call.Name, call.Arguments),
+			["runsAgain"] = ToolPipeline.RunsAgainAfterAnswer(call.Name),
+			["canAlwaysAllow"] = canAlwaysAllow,
+			["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
+			["document"] = unsavedDocument,
+			["notResponding"] = notResponding
+		};
+
+	/// <summary>
 	/// 	The result of a write call that waits for the user's answer in the panel.
 	/// </summary>
 	/// <remarks>
@@ -225,26 +269,10 @@ internal static class ConfirmationPanel
 	/// </returns>
 	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, PendingToken pending, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
 	{
-		// All of the arguments: the caller refuses a call that is too long to show (see ToolPipeline.TooLongToConfirm).
-		string arguments = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented));
-
 		JsonObject meta = new()
 		{
 			["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
-			[ConfirmationKey] = new JsonObject
-			{
-				["token"] = pending.Token,
-				["digest"] = pending.Digest,
-				["tool"] = call.Name,
-				["title"] = title,
-				["arguments"] = arguments,
-				["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
-				["endsByForce"] = ToolPipeline.EndsByForce(call.Name, call.Arguments),
-				["runsAgain"] = ToolPipeline.RunsAgainAfterAnswer(call.Name),
-				["canAlwaysAllow"] = canAlwaysAllow,
-				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
-				["document"] = unsavedDocument
-			}
+			[ConfirmationKey] = Question(call, title, pending, canAlwaysAllow, unsavedDocument)
 		};
 
 		string message = unsavedDocument is null

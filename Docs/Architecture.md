@@ -515,13 +515,19 @@ How the user gets the question:
 - **A client that can show a form** (ex. Claude Code) asks at the call that hangs, one time: keep waiting, or end Inventor
 	(`HungInventorQuestion`). It asks only when the server can end that Inventor. Only the explicit choice ends it. Decline keeps
 	waiting, and cancel (Esc, or `claude -p`) gives the error to the model.
-- **Claude Desktop chat** asks in the panel of `inventor_stop`. Not selected: a panel at the call that hangs, because Desktop reads
-	from `tools/list` which tools have a panel, so each tool would need one.
+- **Claude Desktop chat** asks in the panel of the call that hangs, when the user confirmed that call in a panel. Else the panel of
+	`inventor_stop` asks, after the user tells the model to end Inventor. Not selected: a panel at each call that hangs, because
+	Desktop reads from `tools/list` which tools have a panel, so each tool would need one.
 - Desktop runs a confirmed call in a second server process, which did not start the Inventor. So the panel only records the answer
 	(`PendingConfirmations.Approve`), and the model calls `inventor_stop` again in the first process. The approval holds the token
 	that only the first process gave, and works one time, for the same arguments. This applies to each `inventor_stop`.
 - A confirmed call can also hang in the second process. It leaves a record with the same token (`RecordNotResponding`). The first
 	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s.
+- The second process does not know if the server can end that Inventor, so the first process writes it in the pending call
+	(`canEnd`). The second process asks, and writes the approval with the token of the first question, because the first process
+	trusts only a token that it gave.
+- Desktop can build the panel again while a call runs, and the result then goes to a page that is gone. So the second process keeps
+	the run and its next question in memory, and the new page asks for them. Only one page sends the message to the model.
 
 **When the client closes stdin or crashes**, the MCP library lets the running calls finish, with no time limit. `HungCallWatch`
 then stops the host after 5 minutes with no work, which cancels the call:

@@ -32,6 +32,8 @@ interface Confirmation {
 	runsAgain: boolean;
 	/** True when the call closes documents and throws away their unsaved changes. */
 	discardsUnsavedChanges: boolean;
+	/** The Inventor process, when the server asks to end it because the call of this panel hangs. Else null. */
+	notResponding: number | null;
 }
 
 /** The start question, from the result `_meta` of inventor_start when the user's start mode is "ask". */
@@ -96,6 +98,8 @@ const page = {
 	toolTitle: element("tool-title"),
 	questionWrite: element("question-write"),
 	questionEnd: element("question-end"),
+	endProcess: element("end-process"),
+	argumentsLabel: element("arguments-label"),
 	questionUnsaved: element("question-unsaved"),
 	document: element("document"),
 	unsavedTool: element("unsaved-tool"),
@@ -138,6 +142,7 @@ function readConfirmation(value: unknown): Confirmation | null {
 		endsByForce: value.endsByForce === true,
 		runsAgain: value.runsAgain === true,
 		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
+		notResponding: typeof value.notResponding === "number" ? value.notResponding : null,
 	};
 }
 
@@ -219,6 +224,12 @@ function showSettings(settings: SettingsNotice): void {
 function showConfirmation(confirmation: Confirmation): void {
 	const unsaved = confirmation.kind === "unsaved-changes";
 
+	token = confirmation.token;
+	digest = confirmation.digest;
+	toolName = confirmation.tool;
+	toolTitle = confirmation.title;
+	kind = confirmation.kind;
+	hungProcess = confirmation.notResponding;
 	endsByForce = confirmation.endsByForce;
 	runsAgain = confirmation.runsAgain;
 	page.title.textContent = unsaved
@@ -239,10 +250,16 @@ function showConfirmation(confirmation: Confirmation): void {
 		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
 		: `Do not ask again before ${confirmation.tool}.`;
 	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
+	page.endProcess.textContent = hungProcess === null ? "" : ` (process ${hungProcess})`;
+	// The model did not make this call, and the question names the process.
+	page.argumentsLabel.hidden = hungProcess !== null;
+	page.arguments.hidden = hungProcess !== null;
 	showArguments(confirmation.arguments);
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
 	setConfirmButtons(true);
-	showStatus("Nothing changes until you answer.");
+	showStatus(hungProcess === null
+		? "Nothing changes until you answer."
+		: "Your call was not canceled, so it can still finish. Nothing is ended until you answer.");
 }
 
 const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
@@ -254,6 +271,7 @@ let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
 let endsByForce = false;
 let runsAgain = false;
+let hungProcess: number | null = null;
 
 type Answer = "allow" | "always-allow" | "deny";
 
@@ -271,6 +289,8 @@ interface ClosedQuestion {
 	failed: boolean;
 	/** The Inventor process that did not respond to the call, or null. */
 	notResponding: number | null;
+	/** The question that the call led to, or null. */
+	nextQuestion: Confirmation | null;
 }
 
 /**
@@ -295,6 +315,7 @@ async function readClosedQuestion(questionToken: string): Promise<ClosedQuestion
 			ended: state.ended === true,
 			failed: state.failed === true,
 			notResponding: typeof state.notResponding === "number" ? state.notResponding : null,
+			nextQuestion: readConfirmation(state.nextQuestion),
 		};
 	} catch {
 		// The buttons stay on. The server refuses an answer to a closed question.
@@ -344,6 +365,13 @@ async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
 
 		// The server is gone, so nothing more comes about this call.
 		closed = next ?? { ...closed, runningSeconds: null };
+	}
+
+	// The page that sent the answer is gone, so this page asks the next question.
+	if (closed.nextQuestion !== null) {
+		showConfirmation(closed.nextQuestion);
+		await closeAnsweredConfirmation(closed.nextQuestion.token);
+		return;
 	}
 
 	// The page that sent the answer is gone, so this page tells Claude.
@@ -423,14 +451,18 @@ function setConfirmButtons(enabled: boolean): void {
  */
 function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>): string {
 	if (choice === "deny") {
-		return failed ? "The call did not run, or it failed. Tell Claude." : endsByForce ? "Nothing was ended." : "Denied. Nothing was changed.";
+		return failed ? "The call did not run, or it failed. Tell Claude." : hungProcess !== null
+			? "Nothing was ended. Your call can still finish."
+			: endsByForce ? "Nothing was ended." : "Denied. Nothing was changed.";
 	}
 
 	if (meta[NotRespondingKey] !== undefined) {
 		return "Inventor does not respond. The call was not canceled, so it can still change the model. Tell Claude to wait, or to end Inventor.";
 	}
 
-	const first = failed ? "The call did not run, or it failed." : runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
+	const first = failed ? "The call did not run, or it failed." : hungProcess !== null
+		? "Allowed. Claude must call inventor_stop to end Inventor."
+		: runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
 	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
 
 	if (choice !== "always-allow") {
@@ -606,10 +638,14 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, hun
 		? failed
 			? `The server did not accept this answer. ${where}`
 			: endsByForce
-				? "Nothing was ended. Do not end Inventor another way."
+				? hungProcess !== null
+					? `Inventor (process ${hungProcess}) does not respond to the call that I allowed before. Nothing was ended, and the call was not canceled. I want to wait. Do not retry, and do not end Inventor another way.`
+					: "Nothing was ended. Do not end Inventor another way."
 				: "Nothing changed. Continue without this change, and do not make it another way."
 		: runsAgain && failed === false
-			? `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
+			? hungProcess !== null
+				? `Inventor (process ${hungProcess}) does not respond to the call that I allowed before. Nothing was ended yet. Call inventor_stop with processId ${hungProcess} and endNotResponding true to end it.`
+				: `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
 		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
@@ -668,15 +704,14 @@ async function answer(choice: Answer): Promise<void> {
 		const text = firstText(result);
 		const next = readConfirmation(result._meta?.[ConfirmationKey]);
 
-		// The call found unsaved changes that the user made, so the server asks a second question.
+		// The call found unsaved changes that the user made, or it hangs, so the server asks a second question.
 		if (next !== null) {
-			token = next.token;
-			digest = next.digest;
-			toolName = next.tool;
-			toolTitle = next.title;
-			kind = next.kind;
 			showConfirmation(next);
-			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+
+			if (next.kind === "unsaved-changes") {
+				showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+			}
+
 			return;
 		}
 
@@ -854,11 +889,6 @@ app.ontoolresult = (result) => {
 	}
 
 	if (confirmation !== null) {
-		token = confirmation.token;
-		digest = confirmation.digest;
-		toolName = confirmation.tool;
-		toolTitle = confirmation.title;
-		kind = confirmation.kind;
 		showConfirmation(confirmation);
 		void closeAnsweredConfirmation(confirmation.token);
 		return;

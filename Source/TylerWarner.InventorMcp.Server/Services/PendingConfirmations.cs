@@ -85,6 +85,11 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private readonly ConcurrentDictionary<string, ConfirmedRun> _runs = new(StringComparer.Ordinal);
 
 	/// <summary>
+	/// 	The token of the first question, by the hash of the token of a question that this process asked after it.
+	/// </summary>
+	private readonly ConcurrentDictionary<string, string> _firstTokens = new(StringComparer.Ordinal);
+
+	/// <summary>
 	/// 	The folder of the pending calls.
 	/// </summary>
 	public string Folder { get; } = folder;
@@ -112,10 +117,24 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <param name="kind">
 	/// 	<see cref="WriteKind"/>, <see cref="UnsavedChangesKind"/> or <see cref="StartModeKind"/>.
 	/// </param>
+	/// <param name="canEnd">
+	/// 	True when this process can end the Inventor process by force (see <c>InventorTool.CanEndByForce</c>).
+	/// </param>
+	/// <param name="firstToken">
+	/// 	The token of the question whose call led to this one, when this process runs only the calls of the panel. An
+	/// 	approval then goes to the process that gave that token.
+	/// </param>
 	/// <returns>
 	/// 	The token, which goes only to the panel, and the digest of the call, which the panel sends back.
 	/// </returns>
-	public PendingToken Add(string tool, IDictionary<string, JsonElement>? arguments, int? releaseYear, int? processId, string kind = WriteKind)
+	public PendingToken Add(
+		string tool,
+		IDictionary<string, JsonElement>? arguments,
+		int? releaseYear,
+		int? processId,
+		string kind = WriteKind,
+		bool canEnd = false,
+		string? firstToken = null)
 	{
 		_ = Directory.CreateDirectory(Folder);
 		RemoveExpired();
@@ -131,12 +150,16 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 			["releaseYear"] = releaseYear,
 			["processId"] = processId,
 			["kind"] = kind,
+			["canEnd"] = canEnd,
 			["created"] = time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)
 		};
 
 		string hash = HashOf(token);
 		File.WriteAllText(Path.Combine(Folder, hash + Extension), call.ToJsonString());
-		_issued[hash] = new IssuedToken(token, tool, kind, time.GetUtcNow(), ApprovalOf(tool, arguments));
+		_issued[hash] = new IssuedToken(token, tool, kind, time.GetUtcNow());
+
+		if (firstToken is not null)
+			_firstTokens[hash] = firstToken;
 
 		return new PendingToken(token, digest);
 	}
@@ -196,7 +219,8 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 				arguments,
 				IntegerOf(call["releaseYear"]),
 				IntegerOf(call["processId"]),
-				call["kind"] is JsonValue kindValue && kindValue.TryGetValue(out string? kind) ? kind : WriteKind);
+				call["kind"] is JsonValue kindValue && kindValue.TryGetValue(out string? kind) ? kind : WriteKind,
+				call["canEnd"]?.GetValueKind() is JsonValueKind.True);
 		}
 		catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
 		{
@@ -283,10 +307,13 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <param name="notResponding">
 	/// 	The Inventor process that did not respond, or null.
 	/// </param>
-	public void EndRun(string token, bool failed, int? notResponding)
+	/// <param name="nextQuestion">
+	/// 	The question that the call led to, as JSON, for a page that did not get the result. Null for none.
+	/// </param>
+	public void EndRun(string token, bool failed, int? notResponding, string? nextQuestion = null)
 	{
 		if (_runs.TryGetValue(HashOf(token), out ConfirmedRun? run))
-			_runs[HashOf(token)] = run with { Ended = time.GetUtcNow(), Failed = failed, NotResponding = notResponding };
+			_runs[HashOf(token)] = run with { Ended = time.GetUtcNow(), Failed = failed, NotResponding = notResponding, NextQuestion = nextQuestion };
 	}
 
 	/// <summary>
@@ -399,7 +426,16 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <param name="token">
 	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
 	/// </param>
-	public void Approve(string token) => WriteRecord(token, ApprovalExtension, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+	/// <param name="tool">
+	/// 	The tool that the user allowed.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The arguments that the panel showed.
+	/// </param>
+	public void Approve(string token, string tool, IDictionary<string, JsonElement>? arguments) => WriteRecord(
+		_firstTokens.TryGetValue(HashOf(token), out string? first) ? first : token,
+		ApprovalExtension,
+		$"{ApprovalOf(tool, arguments)} {time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)}");
 
 	/// <summary>
 	/// 	Says if the user allowed this call in a panel. The approval is used up.
@@ -419,22 +455,27 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 		foreach ((string hash, IssuedToken issued) in _issued)
 		{
-			if (string.Equals(issued.Approval, approval, StringComparison.Ordinal) is false || ReadRecord(hash, issued, ApprovalExtension) is not { } text)
+			if (ReadRecord(hash, issued, ApprovalExtension)?.Split(' ') is not [string approved, string text]
+				|| string.Equals(approved, approval, StringComparison.Ordinal) is false)
+			{
 				continue;
+			}
+
+			string path = Path.Combine(Folder, hash + ApprovalExtension);
+			string taken = $"{path}.{Guid.NewGuid():N}.taken";
 
 			try
 			{
-				File.Delete(Path.Combine(Folder, hash + ApprovalExtension));
+				// A move is atomic, so of two calls at the same time only one gets the approval.
+				File.Move(path, taken);
+				File.Delete(taken);
 			}
 			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 			{
-				// An approval that stays could run a second call.
 				continue;
 			}
 
-			// Two calls at the same time can read one approval, and only one of them removes the entry.
-			if (_issued.TryRemove(hash, out _)
-				&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset answered)
+			if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset answered)
 				&& time.GetUtcNow() - answered <= Lifetime)
 			{
 				return true;
@@ -485,6 +526,9 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 			if (now - issued.Created > Lifetime + Lifetime)
 				_ = _issued.TryRemove(hash, out _);
 		}
+
+		foreach (string hash in _firstTokens.Keys.Where(hash => _issued.ContainsKey(hash) is false))
+			_ = _firstTokens.TryRemove(hash, out _);
 
 		foreach ((string hash, ConfirmedRun run) in _runs)
 		{
@@ -597,7 +641,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private static int? IntegerOf(JsonNode? node) =>
 		node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
-	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created, string Approval);
+	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created);
 }
 
 /// <summary>
@@ -629,7 +673,10 @@ internal sealed record PendingToken(string Token, string Digest);
 /// <param name="MessageClaimed">
 /// 	True when a page of the panel took the right to tell the model.
 /// </param>
-internal sealed record ConfirmedRun(DateTimeOffset Started, DateTimeOffset? Ended = null, bool Failed = false, int? NotResponding = null, bool MessageClaimed = false);
+/// <param name="NextQuestion">
+/// 	The question that the call led to, as JSON, or null.
+/// </param>
+internal sealed record ConfirmedRun(DateTimeOffset Started, DateTimeOffset? Ended = null, bool Failed = false, int? NotResponding = null, bool MessageClaimed = false, string? NextQuestion = null);
 
 /// <summary>
 /// 	The state of a question that a panel shows.
@@ -674,4 +721,13 @@ internal sealed record QuestionState(bool IsWaiting, string? Answer = null, bool
 /// <param name="Kind">
 /// 	<see cref="PendingConfirmations.WriteKind"/> or <see cref="PendingConfirmations.UnsavedChangesKind"/>.
 /// </param>
-internal sealed record PendingCall(string Tool, Dictionary<string, JsonElement> Arguments, int? ReleaseYear, int? ProcessId, string Kind = PendingConfirmations.WriteKind);
+/// <param name="CanEnd">
+/// 	True when the process that stored the call can end the Inventor process by force.
+/// </param>
+internal sealed record PendingCall(
+	string Tool,
+	Dictionary<string, JsonElement> Arguments,
+	int? ReleaseYear,
+	int? ProcessId,
+	string Kind = PendingConfirmations.WriteKind,
+	bool CanEnd = false);

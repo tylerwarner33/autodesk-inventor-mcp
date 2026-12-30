@@ -53,7 +53,7 @@ and that this session uses. It never closes an Inventor that you or another sess
 | --- | --- |
 | `closed` | The process ended. The session uses no Inventor until `inventor_use_release` or `inventor_start`. |
 | `ended` | A hidden Inventor that hung was ended by force. Its unsaved changes are lost. |
-| `inventor-not-responding` | Inventor did no work for 2 minutes and does not answer. Wait, or end it. For a hidden Inventor, Claude Code asks you, and Claude Desktop chat shows a panel when you tell Claude to end it. |
+| `inventor-not-responding` | Inventor did no work for 2 minutes and does not answer. Wait, or end it. For a hidden Inventor, Claude Code asks you. Claude Desktop chat asks in the panel of the call, or in a panel when you tell Claude to end it. |
 | `inventor-works-again` | Inventor works or answers again, so it was not ended. |
 | `inventor-has-window` | Inventor hangs, but it has a window. Look at it, and end it in Task Manager if necessary. |
 | `waiting-for-user` | A dialog holds the close. Answer it in Inventor. |

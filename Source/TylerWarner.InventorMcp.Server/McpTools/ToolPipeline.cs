@@ -59,9 +59,9 @@ internal static class ToolPipeline
 	/// </summary>
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
 
-	private const string StopTool = "inventor_stop";
+	internal const string StopTool = "inventor_stop";
 
-	private const string EndNotRespondingArgument = "endNotResponding";
+	internal const string EndNotRespondingArgument = "endNotResponding";
 
 	/// <summary>
 	/// 	The tools whose add-in guard refuses a document with unsaved changes that a person made
@@ -625,7 +625,8 @@ internal static class ToolPipeline
 					name,
 					context.Params.Arguments,
 					bridge.ReleaseYear ?? selection.Chosen,
-					selection.ChosenProcessId);
+					selection.ChosenProcessId,
+					canEnd: CanEndChosen(services, selection));
 
 				bool panelCanAlwaysAllow = endsByForce is false && services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
@@ -853,13 +854,22 @@ internal static class ToolPipeline
 				call.Arguments,
 				bridge.ReleaseYear ?? selection.Chosen,
 				selection.ChosenProcessId,
-				PendingConfirmations.UnsavedChangesKind);
+				PendingConfirmations.UnsavedChangesKind,
+				CanEndChosen(services, selection));
 
 			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, pending, settings, canAlwaysAllow, document);
 		}
 
 		return result;
 	}
+
+	/// <summary>
+	/// 	Says if this process can end the Inventor of the session by force, so the panel can ask when a call hangs.
+	/// </summary>
+	private static bool CanEndChosen(IServiceProvider services, ReleaseSelection selection) =>
+		selection.ChosenProcessId is int processId
+		&& services.GetService<StartedInventors>() is { } started
+		&& InventorTool.CanEndByForce(started, processId);
 
 	/// <summary>
 	/// 	The <c>error</c> and <c>message</c> of a result that reports a failure, or null.

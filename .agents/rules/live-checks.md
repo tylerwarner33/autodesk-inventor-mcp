@@ -89,9 +89,11 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 
 - **Claude Code.** **Expect:** after 120 s, Claude says that the call runs in the background. Then one question with "Keep waiting" and "End Inventor". The second one ends
 	the process, and Claude says so.
-- **Claude Desktop chat.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end it, the panel
-	shows End Inventor and Keep It. After End Inventor, Claude calls `inventor_stop` again, and the process ends. If the call
-	fails before the 2 minutes, record the time limit in `mcp-clients.md`.
+- **Claude Desktop chat, with the confirmation on** (`INVENTORMCP_CONFIRM_WRITE_TOOLS=true`). Click Allow Once, look at another chat,
+	and come back. **Expect:** the panel counts the time. After about 2 minutes, the same panel shows End Inventor and Keep It.
+	After End Inventor, Claude calls `inventor_stop`, and the process ends.
+- **Claude Desktop chat, with the confirmation off.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end
+	it, the panel of `inventor_stop` shows End Inventor and Keep It.
 
 ## Not covered by a test yet
 

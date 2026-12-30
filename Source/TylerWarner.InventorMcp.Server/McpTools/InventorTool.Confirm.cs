@@ -115,7 +115,7 @@ internal static partial class InventorTool
 		bool runsAgain = ToolPipeline.RunsAgainAfterAnswer(call.Tool);
 
 		if (runsAgain && (alwaysAllow is false || saveProblem is not null))
-			confirmations.Approve(token);
+			confirmations.Approve(token, call.Tool, call.Arguments);
 
 		async Task<CallToolResult> RunAsync() => runsAgain
 			? PanelText(new { allowed = call.Tool, message = $"The user allowed the call. It did not run yet: call {call.Tool} again with the same arguments." })
@@ -124,6 +124,7 @@ internal static partial class InventorTool
 		CallToolResult result;
 		bool failed = true;
 		int? notResponding = null;
+		string? nextQuestion = null;
 		confirmations.StartRun(token);
 
 		try
@@ -146,11 +147,16 @@ internal static partial class InventorTool
 				confirmations.RecordNotResponding(token, hung);
 				result.Meta ??= [];
 				result.Meta[ConfirmationPanel.NotRespondingKey] = hung;
+
+				if (call.CanEnd && call.ProcessId == hung)
+					result.Meta[ConfirmationPanel.ConfirmationKey] = EndQuestion(context, confirmations, token, call.ReleaseYear, hung);
 			}
+
+			nextQuestion = result.Meta?[ConfirmationPanel.ConfirmationKey]?.ToJsonString();
 		}
 		finally
 		{
-			confirmations.EndRun(token, failed, notResponding);
+			confirmations.EndRun(token, failed, notResponding, nextQuestion);
 		}
 
 		if (alwaysAllow)
@@ -166,6 +172,29 @@ internal static partial class InventorTool
 		}
 
 		return result;
+	}
+
+	/// <summary>
+	/// 	The question to end the Inventor that a call of the panel hangs in. The answer approves <c>inventor_stop</c>, which
+	/// 	the process of the model runs and which examines the Inventor again.
+	/// </summary>
+	private static JsonObject EndQuestion(RequestContext<CallToolRequestParams> context, PendingConfirmations confirmations, string firstToken, int? releaseYear, int processId)
+	{
+		CallToolRequestParams stop = new()
+		{
+			Name = ToolPipeline.StopTool,
+			Arguments = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+			{
+				["processId"] = JsonSerializer.SerializeToElement(processId),
+				[ToolPipeline.EndNotRespondingArgument] = JsonSerializer.SerializeToElement(value: true)
+			}
+		};
+
+		string? title = context.Server.ServerOptions.ToolCollection?
+			.FirstOrDefault(static tool => string.Equals(tool.ProtocolTool.Name, ToolPipeline.StopTool, StringComparison.Ordinal))?.ProtocolTool.Title;
+		PendingToken pending = confirmations.Add(stop.Name, stop.Arguments, releaseYear, processId, firstToken: firstToken);
+
+		return ConfirmationPanel.Question(stop, title, pending, canAlwaysAllow: false, notResponding: processId);
 	}
 
 	/// <summary>
@@ -221,6 +250,7 @@ internal static partial class InventorTool
 				["ended"] = run is { Ended: not null },
 				["failed"] = run?.Failed is true,
 				["notResponding"] = run?.NotResponding,
+				["nextQuestion"] = run?.NextQuestion is { } question ? JsonNode.Parse(question) : null,
 				["messageClaimed"] = claimMessage && confirmations.ClaimMessage(token)
 			}
 		};
