@@ -20,6 +20,11 @@ internal static partial class InventorTool
 	private static readonly TimeSpan _stopWaitLimit = TimeSpan.FromSeconds(30);
 
 	/// <summary>
+	/// 	The pause between two questions to an Inventor that does not answer.
+	/// </summary>
+	private static readonly TimeSpan _askAgainInterval = TimeSpan.FromMilliseconds(500);
+
+	/// <summary>
 	/// 	Lists the documents with unsaved changes. A document that was never saved has no file name, so its display name
 	/// 	is used.
 	/// </summary>
@@ -94,7 +99,7 @@ internal static partial class InventorTool
 			{
 				bool hangs = endNotResponding && bridge.NotRespondingProcessId == processId;
 
-				if (endNotResponding && hangs is false && confirmations.DidNotRespond(processId))
+				if (endNotResponding && hangs is false && (confirmations.DidNotRespond(processId) || bridge.IsNotResponding(processId)))
 					return await EndUnlessItAnswersAsync(bridge, selection, timeProvider, processId, cancellationToken).ConfigureAwait(false);
 
 				if (hangs is false)
@@ -141,15 +146,22 @@ internal static partial class InventorTool
 		CancellationToken cancellationToken)
 	{
 		// A new connection makes the add-in work, so it comes before the check for work.
-		_ = await bridge.TryConnectAsync(cancellationToken).ConfigureAwait(false);
+		try
+		{
+			_ = await bridge.TryConnectAsync(cancellationToken).ConfigureAwait(false);
+		}
+		catch (Exception exception) when (BridgeClient.IsNoAnswer(exception))
+		{
+			// The add-in can accept the pipe and then not answer the handshake.
+		}
 
 		using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		Task answer = bridge.InvokeAsync<Contracts.Models.SessionInfo>(Contracts.BridgeOperations.Session, null, end.Token);
+		Task answer = AskUntilItAnswersAsync(bridge, timeProvider, end.Token);
 
 		try
 		{
 			return await EndNotRespondingAsync(
-				() => answer.IsCompleted is false,
+				() => answer.IsCompletedSuccessfully is false,
 				selection,
 				timeProvider,
 				processId,
@@ -160,6 +172,33 @@ internal static partial class InventorTool
 		{
 			await end.CancelAsync().ConfigureAwait(false);
 			await answer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+		}
+	}
+
+	/// <summary>
+	/// 	Asks Inventor for its state until it answers. It completes with success only after an answer.
+	/// </summary>
+	/// <remarks>
+	/// 	An error of the add-in, or a dialog, is also an answer: Inventor does not hang.
+	/// </remarks>
+	internal static async Task AskUntilItAnswersAsync(BridgeClient bridge, TimeProvider timeProvider, CancellationToken cancellationToken)
+	{
+		while (true)
+		{
+			try
+			{
+				_ = await bridge.InvokeAsync<Contracts.Models.SessionInfo>(Contracts.BridgeOperations.Session, null, cancellationToken).ConfigureAwait(false);
+
+				return;
+			}
+			catch (Exception exception) when (BridgeClient.IsNoAnswer(exception))
+			{
+				await Task.Delay(_askAgainInterval, timeProvider, cancellationToken).ConfigureAwait(false);
+			}
+			catch (InventorBridgeException)
+			{
+				return;
+			}
 		}
 	}
 

@@ -205,6 +205,32 @@ internal sealed partial class BridgeClient(
 		_unanswered is { Send.IsCompleted: false } call && call.Connection == _client ? InventorProcessId : null;
 
 	/// <summary>
+	/// 	Tells if an Inventor still runs a call that did not respond, of this server process or of another one.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The Inventor process.
+	/// </param>
+	public bool IsNotResponding(int processId)
+	{
+		_unanswered?.ReleaseIfAnswered();
+
+		return NotRespondingProcessId == processId
+			|| _selection.RunningInstances().Any(instance => instance.ProcessId == processId && HungInventorSignal.IsSet(instance.PipeName));
+	}
+
+	/// <summary>
+	/// 	Tells if a failure means that Inventor gave no answer.
+	/// </summary>
+	/// <remarks>
+	/// 	An add-in whose runtime is blocked accepts the pipe and does not answer the handshake, which gives
+	/// 	<see cref="BridgeErrorCodes.BridgeOutdated"/>. Each other code comes from the add-in, or needs a person.
+	/// </remarks>
+	internal static bool IsNoAnswer(Exception exception) => exception is IOException or InventorBridgeException
+	{
+		Code: BridgeErrorCodes.NotResponding or BridgeErrorCodes.BridgeOutdated or BridgeErrorCodes.NotRunning or BridgeErrorCodes.ConnectionsInUse
+	};
+
+	/// <summary>
 	/// 	True when the pipe is connected, for the gauge <c>inventor.bridge.connected</c>.
 	/// </summary>
 	internal bool IsConnected => HasLiveConnection;
@@ -266,6 +292,11 @@ internal sealed partial class BridgeClient(
 	private McpClient? _client;
 
 	/// <summary>
+	/// 	The name of <see cref="_pipe"/>, or null with no connection.
+	/// </summary>
+	private string? _pipeName;
+
+	/// <summary>
 	/// 	The Inventor process whose iLogic rules a call turned off and could not turn back on, or 0 for none.
 	/// </summary>
 	private int _owedRulesRestoreProcess;
@@ -289,11 +320,53 @@ internal sealed partial class BridgeClient(
 	/// 	For a call that turned the rules off and was stopped before it could turn them on, ex. by a dialog that blocks
 	/// 	Inventor. The rules are a setting of the whole session, so without this a person's later edits run no rule.
 	/// 	The restore goes only to the same Inventor process.
+	/// 	After a call that did not respond, the restore runs as soon as Inventor answers that call. The process of the panel
+	/// 	can have no next call.
 	/// </remarks>
 	internal void OweILogicRulesRestore()
 	{
-		if (InventorProcessId is int processId)
-			Volatile.Write(ref _owedRulesRestoreProcess, processId);
+		if (InventorProcessId is not int processId)
+			return;
+
+		Volatile.Write(ref _owedRulesRestoreProcess, processId);
+
+		if (_unanswered is not { } call)
+			return;
+
+		// The restore is not a part of the call that ends now, so it must not report progress or dialogs for it.
+		using (ExecutionContext.SuppressFlow())
+			_ = call.Send.ContinueWith(RestoreAfterAnswerAsync, TaskScheduler.Default);
+	}
+
+	/// <summary>
+	/// 	Turns the iLogic rules on after the late answer of a call that did not respond.
+	/// </summary>
+	/// <param name="answered">
+	/// 	The request, which completed. A lost connection is no answer, and the next call then does the restore.
+	/// </param>
+	private async Task RestoreAfterAnswerAsync(Task answered)
+	{
+		if (answered.IsCanceled || answered.Exception?.InnerException is not (null or McpProtocolException))
+			return;
+
+		try
+		{
+			await WaitForGateAsync("the restore of the iLogic rules", CancellationToken.None).ConfigureAwait(false);
+
+			try
+			{
+				if (OwesILogicRulesRestore)
+					await RunOwedILogicRulesRestoreAsync(CancellationToken.None).ConfigureAwait(false);
+			}
+			finally
+			{
+				ReleaseGate();
+			}
+		}
+		catch (Exception exception) when (exception is ObjectDisposedException or OperationCanceledException or McpException)
+		{
+			// The server ends, or the connection is lost. The next call tries again.
+		}
 	}
 
 	/// <summary>
@@ -586,6 +659,7 @@ internal sealed partial class BridgeClient(
 		try
 		{
 			_ = await EnsureConnectedAsync(retrying: false, cancellationToken).ConfigureAwait(false);
+			ThrowIfNotResponding();
 		}
 		finally
 		{
@@ -750,7 +824,8 @@ internal sealed partial class BridgeClient(
 				&& watch.Idle.CanRead
 				&& send.IsCompleted is false)
 			{
-				_unanswered = new UnansweredCall(client, send);
+				_unanswered = new UnansweredCall(client, send, _pipeName is { } pipeName ? HungInventorSignal.Set(pipeName) : null);
+				_ = send.ContinueWith(static (_, call) => ((UnansweredCall)call!).ReleaseIfAnswered(), _unanswered, TaskScheduler.Default);
 				LogNotResponding(processId, NotRespondingAfter.TotalMinutes);
 
 				throw NotResponding(
@@ -762,9 +837,15 @@ internal sealed partial class BridgeClient(
 		}
 	}
 
+	/// <remarks>
+	/// 	The call can also be one of another server process: Claude Desktop runs the calls of the panel in a second one.
+	/// </remarks>
 	private void ThrowIfNotResponding()
 	{
-		if (NotRespondingProcessId is int processId)
+		_unanswered?.ReleaseIfAnswered();
+		int? hung = NotRespondingProcessId ?? (_pipeName is { } pipeName && HungInventorSignal.IsSet(pipeName) ? InventorProcessId : null);
+
+		if (hung is int processId)
 			throw NotResponding($"An earlier call still runs in Inventor (process {processId}), which stopped responding. So this call was not sent.", processId);
 	}
 
@@ -1115,6 +1196,7 @@ internal sealed partial class BridgeClient(
 		}
 
 		_pipe = pipe;
+		_pipeName = pipeName;
 		_client = client;
 		ReleaseYear = resolution.ReleaseYear;
 
@@ -1244,8 +1326,12 @@ internal sealed partial class BridgeClient(
 			// The pipe is already broken, and the reconnect opens a new one.
 		}
 
+		// The answer can no longer come.
+		_unanswered?.Release();
+
 		_client = null;
 		_pipe = null;
+		_pipeName = null;
 
 		// The next connection may be a different Inventor release.
 		ReleaseYear = null;
@@ -1297,9 +1383,26 @@ internal sealed partial class BridgeClient(
 	/// <summary>
 	/// 	A request that Inventor still runs, and that no call waits for.
 	/// </summary>
-	private sealed record UnansweredCall(McpClient Connection, Task Send)
+	/// <param name="Connection">
+	/// 	The connection of the request.
+	/// </param>
+	/// <param name="Send">
+	/// 	The request.
+	/// </param>
+	/// <param name="Signal">
+	/// 	Tells the other server processes about the hang, or null.
+	/// </param>
+	private sealed record UnansweredCall(McpClient Connection, Task Send, IDisposable? Signal)
 	{
 		private int _asked;
+
+		public void Release() => Signal?.Dispose();
+
+		public void ReleaseIfAnswered()
+		{
+			if (Send.IsCompleted)
+				Release();
+		}
 
 		public bool TryClaim() => Interlocked.Exchange(ref _asked, 1) == 0;
 	}

@@ -83,6 +83,18 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 	}
 
 	/// <summary>
+	/// 	Takes the record of <see cref="MarkHung"/> back, for a process that works again.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void ClearHung(int processId)
+	{
+		lock (_gate)
+			_ = _hung.Remove(processId);
+	}
+
+	/// <summary>
 	/// 	Tells if <see cref="MarkHung"/> recorded the process.
 	/// </summary>
 	/// <param name="processId">

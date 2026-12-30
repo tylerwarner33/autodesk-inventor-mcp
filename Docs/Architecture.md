@@ -505,6 +505,10 @@ has no limit, because an early end can lose work. A total time limit was rejecte
 	in the window), and then gets this message although nothing is wrong.
 - Until Inventor answers that request, each later call that uses the main thread returns the same error and is not sent. If not,
 	a retry of a write would run after the first one, when nobody expects it.
+- This also applies to the other server processes of the Windows session, because Claude Desktop runs two. The process whose call
+	hangs holds a named Windows object (`HungInventorSignal`). Not selected: a file, which stays after a crash and would then refuse
+	the calls to an Inventor that works.
+- A call with `suppressRules` cannot turn the iLogic rules on again while Inventor hangs. The bridge does it when Inventor answers.
 - `inventor_stop` with `endNotResponding` ends the process by force. It must be a hidden Inventor that this server started, with no
 	window, and it must show no work for 10 s more after the user confirmed.
 - That call always asks the user, also with "Always Allow" or `confirmWriteTools` off, because the unsaved changes are lost. A
@@ -522,7 +526,13 @@ How the user gets the question:
 	(`PendingConfirmations.Approve`), and the model calls `inventor_stop` again in the first process. The approval holds the token
 	that only the first process gave, and works one time, for the same arguments. This applies to each `inventor_stop`.
 - A confirmed call can also hang in the second process. It leaves a record with the same token (`RecordNotResponding`). The first
-	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s.
+	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s. A lost or refused connection
+	is no answer.
+- No record holds the token itself, only a code that the token makes (HMAC). A snippet that the user allowed one time can read the
+	files, and with a token it could give itself "Always Allow". The first process accepts a token for 80 minutes, because the panel
+	waits 1 hour for a call.
+- The question about unsaved changes comes from the second process and has its own token. The records of that call still use the first
+	token, because the first process knows no other.
 - The second process does not know if the server can end that Inventor, so the first process writes it in the pending call
 	(`canEnd`). The second process asks. After End Inventor, it leaves a request with the token of the first question, because the
 	first process trusts only a token that it gave. The first process (`HungInventorEnder`) runs `inventor_stop` with all of its
@@ -537,7 +547,9 @@ then stops the host after 5 minutes with no work, which cancels the call:
 - `HiddenInventorCleanup` still asks the Inventor for 20 s. One that answers closes, or shows its window with unsaved changes. One
 	that does not answer ends with its job, because nobody can see it or save its work.
 - When the call already returned `inventor-not-responding`, no call runs, so the host stops at once. The cleanup then ends the
-	Inventor after 20 s more with no answer and with no work in the last 10 s. Without this, the hidden process stays for all
+	Inventor after 20 s more with no answer and with no work in the last 10 s. It tries again when the connection fails, because an
+	add-in whose runtime is blocked answers no handshake. An Inventor that worked in the last 10 s stays, also when `HungCallWatch`
+	found it hung before. Without this, the hidden process stays for all
 	time. The first 10 s do not count, because the add-in works for the new connection also when the main thread hangs.
 - The risk: a call that waits that long with no work and then does not answer loses its unsaved changes.
 - An Inventor with a window stays in each case. Only the server ends.

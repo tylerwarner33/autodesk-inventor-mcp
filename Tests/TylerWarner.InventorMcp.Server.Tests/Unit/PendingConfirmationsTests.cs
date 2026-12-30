@@ -372,5 +372,58 @@ public sealed class PendingConfirmationsTests : IDisposable
 		Assert.Null(model.TakeEndRequest());
 	}
 
+	/// <summary>
+	/// 	A snippet that the user allowed one time can read each file, so no file can help it to make a grant.
+	/// </summary>
+	[Fact]
+	public void RecordDoesNotShowTheTokenAndDoesNotWorkAsAnotherKind()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = model.Add("inventor_eval_csharp", arguments: null, releaseYear: 2025, processId: 5);
+		Assert.NotNull(panel.Take(pending.Token, pending.Digest));
+
+		panel.RecordAnswer(pending.Token, "allow");
+		panel.RecordNotResponding(pending.Token, 5);
+		panel.Approve(pending.Token, "inventor_eval_csharp", arguments: null);
+		panel.RequestEnd(pending.Token, 5);
+		panel.RecordEndResult(pending.Token, "{}");
+		panel.Grant(pending.Token);
+
+		string[] files = Directory.GetFiles(_folder);
+		Assert.Equal(6, files.Length);
+		Assert.All(files, file => Assert.DoesNotContain(pending.Token, File.ReadAllText(file), StringComparison.OrdinalIgnoreCase));
+
+		string hung = Assert.Single(files, static file => file.EndsWith(".hung", StringComparison.Ordinal));
+		File.Copy(hung, Path.ChangeExtension(hung, ".grant"), overwrite: true);
+		Assert.False(model.HasGrant("inventor_eval_csharp", PendingConfirmations.WriteKind));
+	}
+
+	/// <summary>
+	/// 	A confirmed call can work for a long time before it hangs, and "Always allow" can come before the call.
+	/// </summary>
+	[Fact]
+	public void EndRequestOfALongCallReachesTheOwner()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = model.Add("inventor_update", arguments: null, releaseYear: 2025, processId: 5, canEnd: true);
+		Assert.NotNull(panel.Take(pending.Token, pending.Digest));
+		panel.Grant(pending.Token);
+		Assert.True(model.HasGrant("inventor_update", PendingConfirmations.WriteKind));
+
+		_time.Advance(TimeSpan.FromMinutes(70));
+		_ = model.Add("inventor_update", arguments: null, releaseYear: 2025, processId: 5);
+		panel.RecordNotResponding(pending.Token, 5);
+		panel.RequestEnd(pending.Token, 5);
+
+		Assert.True(model.DidNotRespond(5));
+		Assert.Equal((pending.Token, 5), model.TakeEndRequest());
+
+		_time.Advance(PendingConfirmations.TokenLifetime);
+		model.RemoveExpired();
+		Assert.False(model.DidNotRespond(5));
+	}
+
 	private static Dictionary<string, JsonElement> StopArguments(string json) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
 }

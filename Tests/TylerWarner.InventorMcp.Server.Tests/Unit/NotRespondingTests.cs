@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text.Json;
 
 using TylerWarner.InventorMcp.Contracts;
@@ -20,7 +21,7 @@ namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 public sealed class NotRespondingTests
 {
 	private static readonly TimeSpan _limit = TimeSpan.FromSeconds(10);
-	private static readonly TimeSpan _pastTheLimit = BridgeClient.NotRespondingAfter + (ProcessorIdleTime.SampleInterval * 2);
+	internal static TimeSpan PastTheLimit => BridgeClient.NotRespondingAfter + (ProcessorIdleTime.SampleInterval * 2);
 
 	[Fact]
 	public async Task CallStopsItsWaitWhenInventorDoesNoWork()
@@ -48,7 +49,7 @@ public sealed class NotRespondingTests
 		await using TestBridge bridge = new(readProcessorTime: _ => canRead ? TimeSpan.FromSeconds(Interlocked.Increment(ref reads)) : null);
 		(Task<string> call, TestConnection connection, TestRequest request) = await bridge.StartCallAsync();
 
-		await AdvanceAsync(bridge, call, _pastTheLimit * 2);
+		await AdvanceAsync(bridge, call, PastTheLimit * 2);
 		Assert.False(call.IsCompleted);
 
 		await connection.RespondAsync(request.Id, "done");
@@ -82,6 +83,165 @@ public sealed class NotRespondingTests
 	}
 
 	/// <summary>
+	/// 	Claude Desktop has two server processes for one Inventor. A write of one must not wait behind the hang of the other.
+	/// </summary>
+	[Fact]
+	public async Task OtherServerProcessSendsNothingWhileACallHangs()
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero);
+		await using BridgeClient other = new(
+			NullLogger<BridgeClient>.Instance,
+			new FakeDialogs(),
+			TimeProvider.System,
+			bridge.Selection,
+			static () => DialogSettings.Defaults,
+			static _ => null,
+			static _ => [],
+			static _ => true,
+			static _ => true);
+
+		(TestConnection connection, TestRequest first) = await HangAsync(bridge);
+		Assert.True(other.IsNotResponding(Environment.ProcessId));
+		Assert.Null(other.NotRespondingProcessId);
+
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		InventorBridgeException beforeTheQuestion = await Assert.ThrowsAsync<InventorBridgeException>(
+			() => other.RequireConnectionAsync(TestContext.Current.CancellationToken));
+		TestConnection second = await accept;
+		InventorBridgeException refused = await Assert.ThrowsAsync<InventorBridgeException>(
+			() => other.InvokeAsync<string>(BridgeOperations.Session, null, TestContext.Current.CancellationToken));
+
+		Assert.Equal(BridgeErrorCodes.NotResponding, beforeTheQuestion.Code);
+		Assert.Equal(BridgeErrorCodes.NotResponding, refused.Code);
+		Assert.Equal(0, second.QueuedRequests);
+
+		await connection.RespondAsync(first.Id, "late");
+		await TestBridge.WaitUntilAsync(() => other.IsNotResponding(Environment.ProcessId) is false);
+
+		Task<string> next = other.InvokeAsync<string>(BridgeOperations.Session, null, TestContext.Current.CancellationToken);
+		await second.RespondAsync((await second.ReadRequestAsync()).Id, "sent");
+		Assert.Equal("sent", await next);
+	}
+
+	/// <summary>
+	/// 	A request that failed, because the connection was lost, is no sign that Inventor works.
+	/// </summary>
+	[Fact]
+	public async Task OnlyAnAnswerOfInventorEndsTheQuestions()
+	{
+		await using TestBridge bridge = new();
+		Task answer = InventorTool.AskUntilItAnswersAsync(bridge.Client, bridge.Time, TestContext.Current.CancellationToken);
+
+		// No pipe yet, so the first request fails.
+		await Task.Delay(200, TestContext.Current.CancellationToken);
+		Assert.False(answer.IsCompleted);
+
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		await TestBridge.WaitUntilAsync(() =>
+		{
+			bridge.Time.Advance(TimeSpan.FromMilliseconds(500));
+			return accept.IsCompleted;
+		});
+		TestConnection connection = await accept;
+		TestRequest request = await connection.ReadRequestAsync();
+		Assert.False(answer.IsCompleted);
+
+		await connection.FailAsync(request.Id, BridgeErrorCodes.Internal, "The main thread ran the request.");
+		await answer.WaitAsync(_limit, TestContext.Current.CancellationToken);
+	}
+
+	/// <summary>
+	/// 	The runtime of a hung Inventor can be blocked: Windows accepts the pipe, and the add-in answers no handshake.
+	/// </summary>
+	[Fact]
+	public async Task CleanupMarksAnInventorThatRefusesTheConnection()
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero, isAutomation: static _ => true);
+		bridge.Selection.ChooseProcess(2025, Environment.ProcessId);
+		_ = await HangAsync(bridge);
+
+		StartedInventors started = new();
+		started.Add(Environment.ProcessId);
+		using HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+		// Each connection ends before the handshake.
+		Task refuse = RefuseConnectionsAsync(bridge.Server.PipeName, limit.Token);
+		Task stop = CleanupOf(bridge, started, jobs, static _ => TimeSpan.Zero).StopAsync(limit.Token);
+
+		await Task.Delay(500, TestContext.Current.CancellationToken);
+		Assert.False(stop.IsCompleted);
+
+		bridge.Time.Advance(HiddenInventorCleanup.OwnWork);
+		bridge.Time.Advance(HiddenInventorCleanup.OwnWork);
+		await limit.CancelAsync();
+		await stop;
+		await refuse;
+
+		Assert.True(started.IsHung(Environment.ProcessId));
+	}
+
+	/// <summary>
+	/// 	<see cref="HungCallWatch"/> marks an Inventor, which can then start to work before the server ends.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task CleanupTakesTheMarkFromAnInventorThatWorksAgain(bool worksAgain)
+	{
+		TimeSpan used = TimeSpan.Zero;
+		await using TestBridge bridge = new(isAutomation: static _ => true);
+		bridge.Selection.ChooseProcess(2025, Environment.ProcessId);
+
+		StartedInventors started = new();
+		started.Add(Environment.ProcessId);
+		started.MarkHung(Environment.ProcessId);
+		using HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+		bridge.Server.Listen();
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		Task stop = CleanupOf(bridge, started, jobs, _ => used).StopAsync(limit.Token);
+		_ = await (await accept).ReadRequestAsync();
+		bridge.Time.Advance(HiddenInventorCleanup.OwnWork);
+
+		if (worksAgain)
+			used += TimeSpan.FromSeconds(2);
+
+		bridge.Time.Advance(HiddenInventorCleanup.OwnWork);
+		await limit.CancelAsync();
+		await stop;
+
+		Assert.Equal(worksAgain is false, started.IsHung(Environment.ProcessId));
+	}
+
+	private static HiddenInventorCleanup CleanupOf(TestBridge bridge, StartedInventors started, HiddenInventorJobs jobs, Func<int, TimeSpan?> readProcessorTime) => new(
+		bridge.Client,
+		bridge.Selection,
+		started,
+		jobs,
+		new PendingConfirmations(Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N")), bridge.Time),
+		bridge.Time,
+		NullLogger<HiddenInventorCleanup>.Instance,
+		readProcessorTime);
+
+	private static async Task RefuseConnectionsAsync(string pipeName, CancellationToken cancellationToken)
+	{
+		try
+		{
+			while (true)
+			{
+				await using NamedPipeServerStream pipe = new(pipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+				await pipe.WaitForConnectionAsync(cancellationToken);
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			// The test ended.
+		}
+	}
+
+	/// <summary>
 	/// 	The client can leave after the message, and nobody can see a hidden Inventor that stays.
 	/// </summary>
 	/// <remarks>
@@ -104,7 +264,7 @@ public sealed class NotRespondingTests
 
 		// The cleanup closes the connection of the call that hangs, and opens a new one.
 		Task<TestConnection> accept = bridge.Server.AcceptAsync();
-		Task stop = new HiddenInventorCleanup(bridge.Client, bridge.Selection, started, jobs, bridge.Time, NullLogger<HiddenInventorCleanup>.Instance, _ => used).StopAsync(limit.Token);
+		Task stop = CleanupOf(bridge, started, jobs, _ => used).StopAsync(limit.Token);
 
 		TestConnection connection = await accept;
 		_ = await connection.ReadRequestAsync();
@@ -230,7 +390,7 @@ public sealed class NotRespondingTests
 	private static async Task<(TestConnection Connection, TestRequest Request)> HangAsync(TestBridge bridge)
 	{
 		(Task<string> call, TestConnection connection, TestRequest request) = await bridge.StartCallAsync();
-		await AdvanceAsync(bridge, call, _pastTheLimit);
+		await AdvanceAsync(bridge, call, PastTheLimit);
 		_ = await Assert.ThrowsAsync<InventorBridgeException>(() => call.WaitAsync(_limit, TestContext.Current.CancellationToken));
 
 		return (connection, request);
@@ -239,7 +399,7 @@ public sealed class NotRespondingTests
 	/// <summary>
 	/// 	Moves the fake time from check to check, and stops when the call ends.
 	/// </summary>
-	private static async Task AdvanceAsync(TestBridge bridge, Task call, TimeSpan total)
+	internal static async Task AdvanceAsync(TestBridge bridge, Task call, TimeSpan total)
 	{
 		for (TimeSpan moved = TimeSpan.Zero; moved < total && call.IsCompleted is false; moved += BridgeClient.DialogCheckInterval)
 		{

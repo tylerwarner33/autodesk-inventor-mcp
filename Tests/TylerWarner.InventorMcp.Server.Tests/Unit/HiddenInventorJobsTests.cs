@@ -154,7 +154,7 @@ public sealed class HiddenInventorJobsTests
 			Assert.True(jobs.Add(process));
 
 			await using TestBridge bridge = new();
-			HiddenInventorCleanup cleanup = new(bridge.Client, selection, started, jobs, TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance);
+			HiddenInventorCleanup cleanup = new(bridge.Client, selection, started, jobs, NoConfirmations(), TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance);
 			await cleanup.StopAsync(TestContext.Current.CancellationToken);
 			jobs.Dispose();
 
@@ -207,7 +207,7 @@ public sealed class HiddenInventorJobsTests
 
 			using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 			Task<TestConnection> accept = server.AcceptAsync();
-			Task stop = new HiddenInventorCleanup(client, selection, started, jobs, TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance).StopAsync(limit.Token);
+			Task stop = new HiddenInventorCleanup(client, selection, started, jobs, NoConfirmations(), TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance).StopAsync(limit.Token);
 			TestConnection connection = await accept;
 			TestRequest request = await connection.ReadRequestAsync();
 
@@ -226,6 +226,8 @@ public sealed class HiddenInventorJobsTests
 			EndIfRunning(process);
 		}
 	}
+
+	private static PendingConfirmations NoConfirmations() => new(Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N")), TimeProvider.System);
 
 	[Fact]
 	public void ProcessThatNoJobHoldsIsNotChanged()

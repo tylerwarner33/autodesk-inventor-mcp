@@ -322,7 +322,7 @@ internal static partial class InventorTool
 		bridge.OweILogicRulesRestore();
 
 		return $"iLogic rules are still turned off, because the server could not turn them back on ({cause}). The server " +
-			"turns them back on before its next call to Inventor. Tell the user that rules do not run until then.";
+			"turns them back on when Inventor answers a call that hangs, or before its next call to Inventor. Tell the user that rules do not run until then.";
 	}
 
 	[McpServerTool(Name = "inventor_run_ilogic", Title = "Run iLogic code", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = true)]

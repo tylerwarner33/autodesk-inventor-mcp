@@ -797,6 +797,12 @@ internal static class ToolPipeline
 	/// <param name="cancellationToken">
 	/// 	Cancels the question.
 	/// </param>
+	/// <param name="firstToken">
+	/// 	The token of the question that the user answered before this one, when the panel ran the call, else null.
+	/// </param>
+	/// <param name="canEnd">
+	/// 	True when the process that gave <paramref name="firstToken"/> can end the Inventor process by force.
+	/// </param>
 	/// <returns>
 	/// 	The result to return.
 	/// </returns>
@@ -805,7 +811,9 @@ internal static class ToolPipeline
 		SafetySettings settings,
 		CallToolResult result,
 		Func<Task<CallToolResult>> runAgain,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken,
+		string? firstToken = null,
+		bool canEnd = false)
 	{
 		if (context.Params is not { } call
 			|| settings.ConfirmWriteTools is false
@@ -869,7 +877,8 @@ internal static class ToolPipeline
 				bridge.ReleaseYear ?? selection.Chosen,
 				selection.ChosenProcessId,
 				PendingConfirmations.UnsavedChangesKind,
-				CanEndChosen(services, selection));
+				canEnd || CanEndChosen(services, selection),
+				firstToken);
 
 			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, pending, settings, canAlwaysAllow, document);
 		}

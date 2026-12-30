@@ -27,6 +27,9 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// <param name="jobs">
 /// 	Ends an Inventor with the server.
 /// </param>
+/// <param name="confirmations">
+/// 	Tells which Inventor did not respond to a call of the panel, which ran in another server process.
+/// </param>
 /// <param name="timeProvider">
 /// 	The clock of the check for work.
 /// </param>
@@ -41,6 +44,7 @@ internal sealed partial class HiddenInventorCleanup(
 	ReleaseSelection selection,
 	StartedInventors started,
 	HiddenInventorJobs jobs,
+	PendingConfirmations confirmations,
 	TimeProvider timeProvider,
 	ILogger<HiddenInventorCleanup> logger,
 	Func<int, TimeSpan?>? readProcessorTime = null) : IHostedService
@@ -65,7 +69,12 @@ internal sealed partial class HiddenInventorCleanup(
 	private readonly ILogger<HiddenInventorCleanup> _logger = logger;
 	private readonly Func<int, TimeSpan?> _readProcessorTime = readProcessorTime ?? ProcessorIdleTime.ReadProcessorTime;
 
-	private WorkSample? _sample;
+	/// <summary>
+	/// 	The pause between two attempts to reach an Inventor that did not respond.
+	/// </summary>
+	private static readonly TimeSpan _retryInterval = TimeSpan.FromSeconds(1);
+
+	private volatile Dictionary<int, WorkSample>? _samples;
 
 	public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -75,34 +84,29 @@ internal sealed partial class HiddenInventorCleanup(
 		HashSet<int> reached = ReachedInventors();
 		bool gotNoAnswer = false;
 
-		// A call that did not get an answer before.
-		int? notResponding = bridge.NotRespondingProcessId;
+		// The Inventors that did not answer a call before. Only these can end by force.
+		int[] suspects = [.. started.Running().Where(processId => started.IsHung(processId) || bridge.IsNotResponding(processId) || confirmations.DidNotRespond(processId))];
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		limit.CancelAfter(_limit);
 
 		await using ConfiguredAsyncDisposable afterOwnWork = timeProvider
-			.CreateTimer(_ => TakeSample(notResponding), null, notResponding is null ? Timeout.InfiniteTimeSpan : OwnWork, Timeout.InfiniteTimeSpan)
+			.CreateTimer(_ => TakeSamples(suspects), null, suspects.Length == 0 ? Timeout.InfiniteTimeSpan : OwnWork, Timeout.InfiniteTimeSpan)
 			.ConfigureAwait(false);
 
 		try
 		{
 			// The bridge sends nothing on the connection of a call that hangs, and Inventor can answer again now.
-			if (notResponding is not null)
+			if (bridge.NotRespondingProcessId is not null)
 				await bridge.CloseAsync().ConfigureAwait(false);
 
-			await InventorTool.CloseHiddenAsync(bridge, selection, started, limit.Token).ConfigureAwait(false);
+			await CloseHiddenAsync(suspects.Length > 0, limit.Token).ConfigureAwait(false);
 		}
 		catch (Exception exception) when (exception is InventorBridgeException or IOException or OperationCanceledException)
 		{
 			gotNoAnswer = exception is OperationCanceledException;
 
-			if (gotNoAnswer
-				&& notResponding is int hung
-				&& Volatile.Read(ref _sample) is { } sample
-				&& ProcessorIdleTime.Works(sample.Used, _readProcessorTime(hung), timeProvider.GetElapsedTime(sample.Taken)) is false)
-			{
-				started.MarkHung(hung);
-			}
+			if (gotNoAnswer)
+				MarkFromSamples();
 
 			LogCleanupFailed(exception);
 		}
@@ -113,8 +117,9 @@ internal sealed partial class HiddenInventorCleanup(
 			reached.UnionWith(ReachedInventors());
 
 			// No user can see or save a hidden Inventor that hangs, so its job ends it.
+			// One that answered the cleanup is no longer in the list of started ones.
 			if (gotNoAnswer)
-				_ = reached.RemoveWhere(started.IsHung);
+				_ = reached.RemoveWhere(processId => started.IsHung(processId) && started.Contains(processId));
 
 			jobs.Keep(reached);
 		}
@@ -135,10 +140,50 @@ internal sealed partial class HiddenInventorCleanup(
 		return reached;
 	}
 
-	private void TakeSample(int? processId)
+	/// <summary>
+	/// 	Closes the hidden Inventors, and tries again until the limit when one that did not respond cannot be reached.
+	/// </summary>
+	/// <remarks>
+	/// 	An add-in whose runtime is blocked fails the connection at once. Its Inventor needs the full time to work again.
+	/// </remarks>
+	private async Task CloseHiddenAsync(bool triesAgain, CancellationToken cancellationToken)
 	{
-		if (processId is int id)
-			Volatile.Write(ref _sample, new WorkSample(_readProcessorTime(id), timeProvider.GetTimestamp()));
+		while (true)
+		{
+			try
+			{
+				await InventorTool.CloseHiddenAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false);
+
+				return;
+			}
+			catch (Exception exception) when (triesAgain && BridgeClient.IsNoAnswer(exception))
+			{
+				await Task.Delay(_retryInterval, timeProvider, cancellationToken).ConfigureAwait(false);
+			}
+		}
+	}
+
+	private void TakeSamples(int[] processIds) =>
+		_samples = processIds.ToDictionary(static processId => processId, processId => new WorkSample(_readProcessorTime(processId), timeProvider.GetTimestamp()));
+
+	/// <summary>
+	/// 	Marks each Inventor that did no work since its sample as hung, and takes the mark from one that worked.
+	/// </summary>
+	/// <remarks>
+	/// 	With no sample, or with a process that cannot be read, the mark stays as it is.
+	/// </remarks>
+	private void MarkFromSamples()
+	{
+		foreach ((int processId, WorkSample sample) in _samples ?? [])
+		{
+			if (sample.Used is null || _readProcessorTime(processId) is not { } used)
+				continue;
+
+			if (ProcessorIdleTime.Works(sample.Used, used, timeProvider.GetElapsedTime(sample.Taken)))
+				started.ClearHung(processId);
+			else
+				started.MarkHung(processId);
+		}
 	}
 
 	private sealed record WorkSample(TimeSpan? Used, long Taken);

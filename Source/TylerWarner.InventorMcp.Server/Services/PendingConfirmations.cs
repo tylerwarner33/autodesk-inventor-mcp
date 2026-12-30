@@ -24,6 +24,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	settings file (see <see cref="AlwaysAllowList"/>). Only the token holder can write a grant that this process accepts.
 /// 	The same rule applies to an approval, which lets the process of the model run a call one time, and to the record of
 /// 	an Inventor that did not respond.
+/// 	No file holds the token. A record holds a code that only the token can make, because a snippet that the user allowed
+/// 	one time can read each file.
 /// 	An answer record tells a panel that shows again (see <see cref="StateOf"/>) what the user answered. It only changes
 /// 	what the panel shows: no call runs because of it.
 /// 	See <c>Docs/Tool-Settings.md</c>, "How the client asks you".
@@ -62,6 +64,15 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// 	How long a panel that shows again can show the answer of the user.
 	/// </summary>
 	public static readonly TimeSpan AnswerLifetime = TimeSpan.FromDays(30);
+
+	/// <summary>
+	/// 	How long this process accepts a record with a token that it gave.
+	/// </summary>
+	/// <remarks>
+	/// 	The user has <see cref="Lifetime"/> to answer, the panel waits 1 hour for the call (<c>ConfirmedCallTimeout</c> in
+	/// 	<c>panel.ts</c>), and the user then has <see cref="Lifetime"/> to end an Inventor that hangs.
+	/// </remarks>
+	public static readonly TimeSpan TokenLifetime = Lifetime + TimeSpan.FromHours(1) + Lifetime;
 
 	private const string Extension = ".json";
 
@@ -131,7 +142,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </param>
 	/// <param name="firstToken">
 	/// 	The token of the question whose call led to this one, when this process runs only the calls of the panel. The
-	/// 	process that gave that token then does what the user answers (see <see cref="RequestEnd"/>).
+	/// 	process that gave that token accepts records with that token only (see <see cref="RequestEnd"/>).
 	/// </param>
 	/// <returns>
 	/// 	The token, which goes only to the panel, and the digest of the call, which the panel sends back.
@@ -362,25 +373,15 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// <param name="token">
 	/// 	The token that the panel sent.
 	/// </param>
-	public void Grant(string token)
-	{
-		try
-		{
-			_ = Directory.CreateDirectory(Folder);
-			File.WriteAllText(Path.Combine(Folder, HashOf(token) + GrantExtension), token);
-		}
-		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-		{
-			// The process of the model then asks again, which is safe. The answer of the user still applies here.
-		}
-	}
+	public void Grant(string token) => WriteRecord(token, GrantExtension, string.Empty);
 
 	/// <summary>
 	/// 	Says if the user answered "Always allow" in a panel for a call that this process stored.
 	/// </summary>
 	/// <remarks>
-	/// 	A grant counts only when it holds the token that this process gave for the same tool and kind. A program that
-	/// 	writes files as the user does not know the token, so it cannot make a grant.
+	/// 	A grant counts only when it was made with the token that this process gave for the same tool and kind. A program
+	/// 	that writes files as the user does not know the token, so it cannot make a grant.
+	/// 	The token stays, because the call of the grant can still hang (see <see cref="TakeEndRequest"/>).
 	/// </remarks>
 	/// <param name="tool">
 	/// 	The tool, or null for any tool.
@@ -395,32 +396,19 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	{
 		foreach ((string hash, IssuedToken issued) in _issued)
 		{
-			if (string.Equals(issued.Kind, kind, StringComparison.Ordinal) is false
+			if (issued.GrantUsed
+				|| string.Equals(issued.Kind, kind, StringComparison.Ordinal) is false
 				|| (tool is not null && string.Equals(issued.Tool, tool, StringComparison.Ordinal) is false))
 			{
 				continue;
 			}
 
-			string path = Path.Combine(Folder, hash + GrantExtension);
-
-			try
+			if (ReadRecord(hash, issued.Token, GrantExtension) is not null
+				&& TakeRecord(hash, GrantExtension)
+				&& _issued.TryUpdate(hash, issued with { GrantUsed = true }, issued))
 			{
-				if (File.Exists(path) is false
-					|| CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(File.ReadAllText(path).Trim()), Encoding.ASCII.GetBytes(issued.Token)) is false)
-				{
-					continue;
-				}
-
-				File.Delete(path);
+				return true;
 			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-			{
-				continue;
-			}
-
-			_ = _issued.TryRemove(hash, out _);
-
-			return true;
 		}
 
 		return false;
@@ -591,7 +579,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 		foreach ((string hash, IssuedToken issued) in _issued)
 		{
-			if (now - issued.Created > Lifetime + Lifetime)
+			if (now - issued.Created > TokenLifetime)
 				_ = _issued.TryRemove(hash, out _);
 		}
 
@@ -664,7 +652,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 			// The other process must not read a half of the record.
 			string path = Path.Combine(Folder, HashOf(token) + extension);
 			string written = $"{path}.{Guid.NewGuid():N}.new";
-			File.WriteAllText(written, $"{token}\n{text}");
+			File.WriteAllText(written, $"{CodeOf(token, extension, text)}\n{text}");
 			File.Move(written, path, overwrite: true);
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -672,6 +660,13 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 			// The process of the model then asks again, or examines Inventor itself.
 		}
 	}
+
+	/// <summary>
+	/// 	The code that proves that the writer of a record knows the token. The extension is in it, so the code of one kind of
+	/// 	record does not work for another kind.
+	/// </summary>
+	private static string CodeOf(string token, string extension, string text) =>
+		Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.ASCII.GetBytes(token), Encoding.UTF8.GetBytes($"{extension}\n{text}")));
 
 	/// <summary>
 	/// 	Removes a record. A move is atomic, so of two calls at the same time only one gets the record.
@@ -695,7 +690,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	}
 
 	/// <summary>
-	/// 	Reads a record that holds the expected token, or null.
+	/// 	Reads a record that was made with the expected token, or null.
 	/// </summary>
 	private string? ReadRecord(string hash, string expected, string extension)
 	{
@@ -704,8 +699,8 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		try
 		{
 			return File.Exists(path)
-				&& File.ReadAllText(path).Split('\n') is [string token, string text]
-				&& CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(expected))
+				&& File.ReadAllText(path).Split('\n') is [string code, string text]
+				&& CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(code), Encoding.ASCII.GetBytes(CodeOf(expected, extension, text)))
 				? text
 				: null;
 		}
@@ -735,7 +730,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private static int? IntegerOf(JsonNode? node) =>
 		node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
-	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created);
+	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created, bool GrantUsed = false);
 }
 
 /// <summary>

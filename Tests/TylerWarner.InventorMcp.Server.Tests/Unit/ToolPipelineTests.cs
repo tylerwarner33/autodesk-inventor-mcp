@@ -1846,6 +1846,52 @@ public sealed class ToolPipelineTests
 		await AssertQuestionStateAsync(server, unsaved["token"]!.GetValue<string>(), waiting: false, "always-allow", saved: true);
 	}
 
+	/// <summary>
+	/// 	The second question comes from the panel process. The process that owns the Inventor knows only the first token.
+	/// </summary>
+	[Fact]
+	public async Task HangAfterTheUnsavedQuestionOffersEndInventor()
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero);
+		(Task<string> hung, _, _) = await bridge.StartCallAsync();
+		await NotRespondingTests.AdvanceAsync(bridge, hung, NotRespondingTests.PastTheLimit);
+		_ = await Assert.ThrowsAsync<InventorBridgeException>(() => hung);
+
+		McpServerTool tool = McpServerTool.Create(
+			static (bool allowUnsavedChanges) => allowUnsavedChanges
+				? """{"error":"inventor-not-responding","message":"No answer."}"""
+				: """{"error":"unsaved-changes","message":"'Part1' has unsaved changes that no tool call made."}""",
+			new McpServerToolCreateOptions { Name = "inventor_set_parameters", Title = "Set several parameters", Destructive = true });
+
+		await using ToolServer panel = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true, replace: tool, selection: bridge.Selection, bridge: bridge.Client);
+		PendingConfirmations owner = new(panel.ConfirmationFolder, TimeProvider.System);
+		PendingToken first = owner.Add(
+			"inventor_set_parameters",
+			new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["allowUnsavedChanges"] = JsonSerializer.SerializeToElement(false) },
+			releaseYear: 2025,
+			Environment.ProcessId,
+			canEnd: true);
+
+		JsonNode write = new JsonObject { ["token"] = first.Token, ["digest"] = first.Digest };
+		JsonNode unsaved = (await AnswerAsync(panel, write, "allow")).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.Equal("unsaved-changes", unsaved["kind"]!.GetValue<string>());
+
+		JsonNode end = (await AnswerAsync(panel, unsaved, "allow")).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.True(end["endsByForce"]!.GetValue<bool>());
+		Assert.True(owner.DidNotRespond(Environment.ProcessId));
+
+		Task<CallToolResult> ended = AnswerAsync(panel, end, "allow");
+		(string Token, int ProcessId)? request = null;
+		await TestBridge.WaitUntilAsync(() =>
+		{
+			request = owner.TakeEndRequest();
+			return request is not null;
+		});
+		Assert.Equal((first.Token, Environment.ProcessId), request);
+		owner.RecordEndResult(first.Token, """{"status":"ended"}""");
+		Assert.Contains("ended", Text(await ended), StringComparison.Ordinal);
+	}
+
 	[Fact]
 	public async Task NoQuestionAboutUnsavedChangesWhenTheConfirmationIsOff()
 	{

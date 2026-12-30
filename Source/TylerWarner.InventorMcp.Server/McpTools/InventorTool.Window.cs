@@ -255,10 +255,12 @@ internal static partial class InventorTool
 	{
 		while (FindHidden(selection, started, releaseYear: null) is { } hidden)
 		{
-			started.Remove(hidden.ProcessId);
 			selection.ChooseProcess(hidden.ReleaseYear, hidden.ProcessId);
 
 			await LeaveOrQuitAsync(bridge, cancellationToken).ConfigureAwait(false);
+
+			// Only after the answer, so the caller can try again.
+			started.Remove(hidden.ProcessId);
 		}
 	}
 

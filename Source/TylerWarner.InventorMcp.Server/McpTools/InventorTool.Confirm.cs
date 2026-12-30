@@ -119,13 +119,17 @@ internal static partial class InventorTool
 
 		// The process of the model owns the Inventor, so it runs the call. A saved "Always allow" needs no approval.
 		string? firstToken = confirmations.FirstTokenOf(token);
-		bool runsAgain = firstToken is null && ToolPipeline.RunsAgainAfterAnswer(call.Tool);
+		bool endsInOwner = firstToken is not null && ToolPipeline.EndsByForce(call.Tool, call.Arguments);
+		bool runsAgain = endsInOwner is false && ToolPipeline.RunsAgainAfterAnswer(call.Tool);
+
+		// The question about unsaved changes comes from this process, and the process of the model knows only the first token.
+		string ownerToken = firstToken ?? token;
 
 		if (runsAgain && (alwaysAllow is false || saveProblem is not null))
 			confirmations.Approve(token, call.Tool, call.Arguments);
 
-		async Task<CallToolResult> RunAsync() => firstToken is not null
-			? await EndInOwnerAsync(confirmations, context.Services!.GetRequiredService<TimeProvider>(), firstToken, call.ProcessId!.Value, cancellationToken).ConfigureAwait(false)
+		async Task<CallToolResult> RunAsync() => endsInOwner
+			? await EndInOwnerAsync(confirmations, context.Services!.GetRequiredService<TimeProvider>(), ownerToken, call.ProcessId!.Value, cancellationToken).ConfigureAwait(false)
 			: runsAgain
 			? PanelText(new { allowed = call.Tool, message = $"The user allowed the call. It did not run yet: call {call.Tool} again with the same arguments." })
 			: ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
@@ -141,24 +145,24 @@ internal static partial class InventorTool
 			result = await RunAsync().ConfigureAwait(false);
 
 			if (unsavedChanges is false)
-				result = await ToolPipeline.UnsavedChangesAsync(targetContext, settings, result, RunAsync, cancellationToken).ConfigureAwait(false);
+				result = await ToolPipeline.UnsavedChangesAsync(targetContext, settings, result, RunAsync, cancellationToken, ownerToken, call.CanEnd).ConfigureAwait(false);
 
-			// The second question has its own token, which a panel that shows again does not have.
+			// A panel that shows again gets the second question from the state of the first one.
 			if (result.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true)
 				confirmations.RecordAnswer(token, SecondQuestionAnswer, saved: alwaysAllow && saveProblem is null);
 
 			failed = result.IsError is true;
 
 			// The process of the model does not see this call, so it learns here that Inventor hangs.
-			if (failed && firstToken is null && context.Services?.GetService<BridgeClient>()?.NotRespondingProcessId is int hung)
+			if (failed && endsInOwner is false && context.Services?.GetService<BridgeClient>()?.NotRespondingProcessId is int hung)
 			{
 				notResponding = hung;
-				confirmations.RecordNotResponding(token, hung);
+				confirmations.RecordNotResponding(ownerToken, hung);
 				result.Meta ??= [];
 				result.Meta[ConfirmationPanel.NotRespondingKey] = hung;
 
 				if (call.CanEnd && call.ProcessId == hung)
-					result.Meta[ConfirmationPanel.ConfirmationKey] = EndQuestion(context, confirmations, token, call.ReleaseYear, hung);
+					result.Meta[ConfirmationPanel.ConfirmationKey] = EndQuestion(context, confirmations, ownerToken, call.ReleaseYear, hung);
 			}
 
 			nextQuestion = result.Meta?[ConfirmationPanel.ConfirmationKey]?.ToJsonString();

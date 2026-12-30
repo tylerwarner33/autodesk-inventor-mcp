@@ -13,7 +13,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - When a call hangs in a hidden Inventor, Claude Code asks you at once: keep waiting, or end Inventor. In Claude Desktop chat, the panel of the call asks. When that call had no panel, the panel of `inventor_stop` asks. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ### Changed
-- A tool call returns `inventor-not-responding` when Inventor does no work for 2 minutes and shows no dialog. Before, the call waited for all time. Nothing is ended, and later calls are not sent until Inventor answers. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- A tool call returns `inventor-not-responding` when Inventor does no work for 2 minutes and shows no dialog. Before, the call waited for all time. Nothing is ended, and later calls are not sent until Inventor answers. With `suppressRules`, the iLogic rules are turned on again when Inventor answers. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ### Fixed
 - `inventor_stop` works in Claude Desktop chat after you allow it in the panel. Before, it always failed with `not-started-here`. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
