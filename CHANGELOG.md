@@ -15,6 +15,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Fixed
 - The nuget.org page no longer shows a warning about a missing `server.json` file. The "MCP Server" tab now shows an entry for Visual Studio Code. That entry does not install the Inventor add-in, so run the `install` command first. See `Docs/Install-With-NuGet.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 
+### Removed
+- `Docs/Migrating-To-4.0.md`, the guide to move a 3.x install to 4.0. The 4.0.0 entry below links to the last copy. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+
 ## [5.2.2] - 2026-12-30
 
 ### Changed
@@ -184,7 +187,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [4.0.0] - 2026-12-18
 
 ### Breaking
-- The server is now `TylerWarner.InventorMcp`. To move a 3.x install, follow `Docs/Migrating-To-4.0.md`. No 4.0 code reads a 3.x name. The tools and the `INVENTORMCP_*` variables keep their names. ([PR #68](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/68))
+- The server is now `TylerWarner.InventorMcp`. To move a 3.x install, follow the [migration guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/6becb48/Docs/Migrating-To-4.0.md). No 4.0 code reads a 3.x name. The tools and the `INVENTORMCP_*` variables keep their names. ([PR #68](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/68))
 	- The package is `TylerWarner.InventorMcp.Server`. Change `InventorMcp.Server` in each client entry.
 	- The add-in is `TylerWarner.InventorMcp.AddIn`, "TylerWarner Inventor MCP Bridge". Remove the 3.x add-in, and deploy the add-in again.
 	- The settings, the logs and the local feed are in `%LOCALAPPDATA%\TylerWarner\InventorMcp`. Move your own `ToolSettings.json` and `DialogSettings.json` there.
