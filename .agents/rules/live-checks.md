@@ -84,7 +84,8 @@ that Inventor does not run. Open Inventor with a part, and ask again. **Expect:*
 
 ## A hidden Inventor that hangs
 
-Checked with Claude Code 2.1.358. Claude Desktop chat was checked only with a script and a stand-in page. Start Inventor hidden, and ask for a snippet
+Checked with Claude Code 2.1.358 and in Claude Desktop chat, on Inventor 2025. In Desktop, Keep It was checked only with a stand-in page.
+Start Inventor hidden, and ask for a snippet
 that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 
 - **Claude Code.** **Expect:** after 120 s, Claude says that the call runs in the background. Then one question with "Keep waiting" and "End Inventor". The second one ends
