@@ -1,6 +1,6 @@
 # Builds the package, publishes it to nuget.org after the tests, and makes the GitHub release. GitHub then makes the tag
 # (ex. v5.1.0) on the same commit. A tag starts no build, or each release would build two times.
-# The GitHub release of a preview stays a draft, which has no tag. A person deletes it after the test.
+# The GitHub release of a preview is a prerelease, which never becomes the "Latest" release.
 # A manual start publishes the version from master, or the next preview (ex. 5.1.0-preview.1) from any branch.
 # A push of a release branch (ex. releases/v5.1.0) also publishes the version.
 # A version on nuget.org cannot be deleted, so each test runs before the publishing. See .agents/rules/release-signing.md.
@@ -189,7 +189,7 @@ jobs:
           }
           $releases = gh release list --limit 1000 --json tagName | ConvertFrom-Json
           if ($releases.tagName -ccontains $env:TAG) {
-            throw "A release or a draft of $env:TAG exists. Delete the draft first, or release a new version."
+            throw "A release or a draft of $env:TAG exists. Delete a draft that a failed run left, or release a new version."
           }
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -226,8 +226,6 @@ jobs:
           }
           dotnet nuget push $package.FullName --api-key $env:NUGET_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
 
-      # Only a preview is a draft. Its draft also stops a second preview with the same number, while nuget.org does not list
-      # the first one yet.
       - name: Make the GitHub release
         shell: pwsh
         env:
@@ -238,4 +236,4 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           gh release create $env:TAG (Get-Item release/*.nupkg).FullName release/THIRD-PARTY-NOTICES.txt `
-            --target $env:GITHUB_SHA --draft=$env:PRERELEASE --prerelease=$env:PRERELEASE --title $env:TAG --notes-file release/release-notes.md
+            --target $env:GITHUB_SHA --prerelease=$env:PRERELEASE --title $env:TAG --notes-file release/release-notes.md

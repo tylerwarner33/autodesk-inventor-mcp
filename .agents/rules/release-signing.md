@@ -43,8 +43,9 @@ prerelease who does not ask for one.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-preview.<number> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
 	it. The exact version can still be installed, and its number stays used.
-4. Delete the draft on GitHub, which only people with write access can see. Do not publish it: its tag then stays, because the ruleset
-	of the tags blocks the delete. Do not delete it before nuget.org lists the package: it stops a second preview with the same number.
+
+The workflow also publishes a prerelease on GitHub, with the tag `v<version>-preview.<number>`. Keep it: it shows the source of a version
+that stays on nuget.org, and the ruleset blocks the delete of the tag. It never becomes the "Latest" release.
 
 Do not push a branch `releases/v<version>-preview.<number>`: the workflow refuses it, and the ruleset then keeps the branch.
 

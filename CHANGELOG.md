@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.2.1] - 2026-12-30
 
 ### Changed
-- An official release is published on GitHub at the same time as on nuget.org. Before, it was a draft until a person published it. A preview stays a draft.
+- An official release is published on GitHub at the same time as on nuget.org. Before, it was a draft until a person published it. A preview is published as a prerelease.
 
 ## [5.2.0] - 2026-12-30
 
