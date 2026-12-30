@@ -3,8 +3,8 @@
 The installer puts the server and the add-in on a PC with Autodesk Inventor 2025, 2026 or 2027.
 It needs no .NET SDK, no Node.js, no copy of this repository and no administrator rights.
 
-> **The installer is not signed yet.** Windows SmartScreen and security software can warn about it or block it. Use it for
-> testing only. To check a download first, see `SECURITY.md`, "Check a download".
+The installer is signed. Windows SmartScreen can still warn about a new version, until enough people have downloaded it. To check a
+download first, see `SECURITY.md`, "Check a download".
 
 ## Install
 

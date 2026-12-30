@@ -3,14 +3,15 @@
 .SYNOPSIS
 	Fails when an MSI, or one of our files in it, has no valid signature or a signature of another publisher.
 .DESCRIPTION
-	For a signed MSI. No workflow runs it yet.
+	For the release workflow, after the signing and before the attestation.
+	A signature is also valid when another trusted publisher made it, so this compares the publisher too.
 	It extracts the MSI to a temporary folder, and installs nothing.
 .PARAMETER Msi
 	The signed MSI.
-.PARAMETER ExpectedSubject
-	Text that the subject of each certificate must hold (ex. the publisher).
+.PARAMETER Publisher
+	The exact name (CN) in each certificate.
 .EXAMPLE
-	pwsh Installer/Test-Signature.ps1 -Msi <name>.msi -ExpectedSubject '<publisher>'
+	pwsh Installer/Test-Signature.ps1 -Msi <name>.msi -Publisher '<name in the certificate>'
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +19,7 @@ param(
 	[string] $Msi,
 
 	[Parameter(Mandatory)]
-	[string] $ExpectedSubject
+	[string] $Publisher
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,7 +48,7 @@ try {
 		if ($signature.Status -ne 'Valid') {
 			"${name}: $($signature.Status)"
 		}
-		elseif (-not $signature.SignerCertificate.Subject.Contains($ExpectedSubject, [StringComparison]::OrdinalIgnoreCase)) {
+		elseif ($signature.SignerCertificate.GetNameInfo('SimpleName', $false) -cne $Publisher) {
 			"${name}: signed by $($signature.SignerCertificate.Subject)"
 		}
 		elseif (-not $signature.TimeStamperCertificate) {
@@ -63,4 +64,4 @@ if ($failures) {
 	throw "$(@($failures).Count) of $($files.Count) files failed:`n$($failures -join "`n")"
 }
 
-Write-Host "$($files.Count) files have a valid signature of '$ExpectedSubject'."
+Write-Host "$($files.Count) files have a valid signature of '$Publisher'."

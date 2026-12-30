@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.9] - 2026-12-28
+
+### Changed
+- Azure Artifact Signing signs the installer and our files in it, with the name of the maintainer as the publisher. A release with no valid signature cannot be made. ([PR #83](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/83))
+
 ## [5.0.8] - 2026-12-28
 
 ### Changed

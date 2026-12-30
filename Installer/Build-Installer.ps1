@@ -7,7 +7,8 @@
 	staging folder, writes the notices, and checks the version metadata of our files.
 	Package: builds the MSI from the staging folder.
 	The 2 stages are separate, so a second MSI with a different version needs no second build of the files.
-	Nothing is signed here. See .agents/rules/release-signing.md.
+	Nothing is signed here. The release workflow signs our files between the 2 stages, and the MSI after them.
+	See .agents/rules/release-signing.md.
 	Changes nothing outside the output folder and the bin and obj folders. It does not touch a deployed add-in.
 .PARAMETER Stage
 	All (default), Stage or Package.
@@ -84,7 +85,7 @@ function New-Staging {
 }
 
 function Assert-Staging {
-	# A file of an earlier build must not get into a release.
+	# A file of an earlier build must not get into a signed release.
 	$files = @(Get-ChildItem $staging -Recurse -File -Include 'TylerWarner.*.exe', 'TylerWarner.*.dll')
 
 	if (-not $files) {
