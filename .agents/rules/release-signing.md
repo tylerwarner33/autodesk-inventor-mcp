@@ -23,9 +23,9 @@ a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then
 1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
 2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, and select **Official Release?**.
 	It releases the `<Version>` in `Directory.Build.props`.
-	**This publishes the package**, when the build and the tests pass. No approval comes after it.
-3. The workflow then makes a **draft** on GitHub, which only people with write access can see. Check it on the Releases page, and select
-	Publish. GitHub then makes the tag `v<version>` on the commit of the run.
+	**This publishes the package and the GitHub release**, when the build and the tests pass. No approval comes after it.
+3. Read the release on the Releases page. The notes come from `CHANGELOG.md`, and you can edit them there. GitHub makes the tag
+	`v<version>` on the commit of the run.
 4. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
 
 To release a commit of `master` that is not the newest, push the branch `releases/v<version>` instead. The version must be the
@@ -43,7 +43,9 @@ prerelease who does not ask for one.
 2. After nuget.org lists the package, test it: `dotnet tool exec TylerWarner.Inventor.Mcp@<version>-preview.<number> install`.
 3. Unlist the version by hand on nuget.org (Manage package, Listing). The workflow cannot do it, because its policy has no scope for
 	it. The exact version can still be installed, and its number stays used.
-4. Delete the draft on GitHub.
+
+The workflow also publishes a prerelease on GitHub, with the tag `v<version>-preview.<number>`. Keep it: it shows the source of a version
+that stays on nuget.org, and the ruleset blocks the delete of the tag. It never becomes the "Latest" release.
 
 Do not push a branch `releases/v<version>-preview.<number>`: the workflow refuses it, and the ruleset then keeps the branch.
 

@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.2.2] - 2026-12-30
+
+### Changed
+- An official release is published on GitHub at the same time as on nuget.org. Before, it was a draft until a person published it. A preview is published as a prerelease. ([PR #89](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/89))
+
 ## [5.2.1] - 2026-12-30
 
 ### Fixed

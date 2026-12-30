@@ -598,7 +598,7 @@ then stops the host after 5 minutes with no work, which cancels the call:
 	answer of the model.
 - **At a tool call, not at the start.** Claude Desktop runs a server for days, and a client starts servers that nobody uses.
 - **The registration of nuget.org**, because the shorter list of versions (the flat container) also has the unlisted ones. It is on the
-	same host as the package. GitHub is not used: its releases are drafts until a person publishes them.
+	same host as the package. GitHub is not used: a run can fail after the push to nuget.org and before the GitHub release.
 - **Only a text that is a version gets into the message**, so an answer from the internet cannot give the model an instruction.
 - **The server never updates itself.** The add-in needs Inventor closed, and a model must not install software.
 
