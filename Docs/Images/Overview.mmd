@@ -22,6 +22,6 @@ sequenceDiagram
     S->>A: Request (named pipe)
     note over A,I: The add-in works on<br/>the main thread of Inventor
     A->>I: API calls (COM)
-    I-->>A: Model data
+    I-->>A: Result
     A-->>S: Response
     S-->>C: Tool result
