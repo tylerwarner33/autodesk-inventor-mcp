@@ -44,6 +44,8 @@ dialog and no answer to `dotnet-stack`. The next start works. Two threads of Inv
 	`Uc.dll` load at the same time when the first document comes at once.
 - `ShieldSnippet` loads both DLLs on the main thread before the first work, so the two loads cannot meet. In 10 starts of 2027, no
 	`System.*` DLL loaded after `Fc.dll`, and none hung. The hang is rare, so this shows the order of the loads, not a rate.
+- The order was also correct in 4 starts each of 2025 and 2026. Without the snippet, 2025 loads `System.Net.Quic.dll` 2.7-2.9 s after
+	`Fc.dll`, and 2026 loaded neither DLL in 2 short runs. No hang was seen on these releases.
 - `Assembly.Load` alone is not sufficient: .NET lists the assembly, but calls `LoadLibraryExW` later. The module constructor
 	forces it.
 - Not selected: `DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP3SUPPORT=false`, because `System.Net.Quic.dll` still loads. Also not

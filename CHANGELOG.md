@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.2.1] - 2026-12-30
 
 ### Fixed
-- A hidden Inventor 2027 no longer starts its first document while .NET loads network DLLs in the background. The two could wait for each other, and Inventor then hung for all time.
+- A hidden Inventor 2027 no longer starts its first document while .NET loads network DLLs in the background. The two could wait for each other, and Inventor then hung for all time. ([PR #90](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/90))
 
 ## [5.2.0] - 2026-12-30
 
