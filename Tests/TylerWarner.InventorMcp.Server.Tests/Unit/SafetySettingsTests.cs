@@ -54,6 +54,7 @@ public sealed class SafetySettingsTests
 
 		Assert.False(settings.ReadOnlyTools);
 		Assert.True(settings.ConfirmWriteTools);
+		Assert.True(settings.CheckForUpdates);
 		Assert.Empty(settings.Problems);
 	}
 
@@ -315,4 +316,37 @@ public sealed class SafetySettingsTests
 		Assert.True(policy.LocksReadOnly);
 		Assert.True(policy.LocksConfirm);
 	}
+
+	[Theory]
+	[InlineData(null, null, true)]
+	[InlineData("""{ "checkForUpdates": false }""", null, false)]
+	[InlineData("""{ "checkForUpdates": false }""", "true", true)]
+	[InlineData(null, " False ", false)]
+	public void VariableAndFileTurnTheUpdateCheckOff(string? local, string? variable, bool expected)
+	{
+		SafetySettings settings = CreateForUpdates(local, variable);
+
+		Assert.Empty(settings.Problems);
+		Assert.Equal(expected, settings.CheckForUpdates);
+	}
+
+	[Theory]
+	[InlineData("""{ "checkForUpdates": "false" }""", null)]
+	[InlineData("""{ "checkForUpdate": false }""", null)]
+	[InlineData("""{ "checkForUpdates": false """, null)]
+	[InlineData(null, "no")]
+	public void WrongValueTurnsTheUpdateCheckOff(string? local, string? variable)
+	{
+		SafetySettings settings = CreateForUpdates(local, variable);
+
+		_ = Assert.Single(settings.Problems);
+		Assert.False(settings.CheckForUpdates);
+	}
+
+	private static SafetySettings CreateForUpdates(string? local, string? variable) => SafetySettings.Create(
+		"""{ "tools": "all", "confirmWriteTools": true, "checkForUpdates": true }""",
+		local,
+		localReadError: null,
+		name => name == SafetySettings.CheckForUpdatesVariable ? variable : null,
+		SafetyPolicy.None);
 }

@@ -1795,6 +1795,47 @@ public sealed class ToolPipelineTests
 		Assert.Null(result.Meta?["inventormcp/settings"]);
 	}
 
+	/// <summary>
+	/// 	A failed call does not give the message, because the model then has another problem to tell.
+	/// </summary>
+	[Fact]
+	public async Task FirstGoodResultHasTheUpdateMessageOneTime()
+	{
+		string stateFile = Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", $"{Guid.NewGuid():N}.UpdateCheck.json");
+		_ = Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
+		// Checked just now, so the server sends no request.
+		await File.WriteAllTextAsync(
+			stateFile,
+			JsonSerializer.Serialize(new { checkedAt = DateTimeOffset.UtcNow, latestStable = "5.3.0" }),
+			TestContext.Current.CancellationToken);
+
+		UpdateCheck updates = new("5.2.0", static () => "5.2.0", stateFile, TimeProvider.System, new HttpClientHandler(), NullLogger.Instance);
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, updates: updates);
+
+		CallToolResult failed = await SkillAsync("read", "no-such-skill");
+		CallToolResult first = await SkillAsync("list", name: null);
+		CallToolResult second = await SkillAsync("list", name: null);
+
+		Assert.True(failed.IsError);
+		Assert.DoesNotContain(failed.Content, IsUpdateMessage);
+		Assert.DoesNotContain(second.Content, IsUpdateMessage);
+
+		// Last, so the result of the tool stays the first text.
+		string text = Assert.IsType<TextContentBlock>(first.Content[^1]).Text;
+		Assert.Contains("\"available\":\"5.3.0\"", text, StringComparison.Ordinal);
+		Assert.Contains("dotnet tool exec TylerWarner.Inventor.Mcp@5.3.0 install", text, StringComparison.Ordinal);
+		Assert.Contains("Do not run it yourself", text, StringComparison.Ordinal);
+
+		File.Delete(stateFile);
+
+		static bool IsUpdateMessage(ContentBlock block) => block is TextContentBlock { Text: { } value } && value.Contains("serverUpdate", StringComparison.Ordinal);
+
+		async Task<CallToolResult> SkillAsync(string action, string? name) => await server.Client.CallToolAsync(
+			"inventor_skill",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["action"] = action, ["name"] = name },
+			cancellationToken: TestContext.Current.CancellationToken);
+	}
+
 	private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(result.Content[0]).Text;
 
 	/// <summary>
@@ -1897,7 +1938,8 @@ public sealed class ToolPipelineTests
 			ReleaseSelection? selection = null,
 			BridgeClient? bridge = null,
 			ClientSession? session = null,
-			bool inventorRuns = true)
+			bool inventorRuns = true,
+			UpdateCheck? updates = null)
 		{
 			// The server asks about a write call only when it can reach Inventor.
 			TestInventor? inventor = null;
@@ -1930,6 +1972,9 @@ public sealed class ToolPipelineTests
 
 			if (bridge is not null)
 				_ = builder.Services.AddSingleton(bridge);
+
+			if (updates is not null)
+				_ = builder.Services.AddSingleton(updates);
 
 			_ = builder.Services.AddMcpServer()
 				.WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream())

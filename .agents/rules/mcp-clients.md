@@ -44,6 +44,7 @@ Checked with 19.28495.1 and 19.39161.7:
 
 - `settingsProblems` in the result works in each client, because the model tells the user.
 - Desktop chat does not give the server `instructions` to the model, and does not show `notifications/message`.
+- The update message (`serverUpdate`) uses the same way. See `Docs/Architecture.md`, "The update message".
 
 ## Tool hints
 

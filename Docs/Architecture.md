@@ -514,6 +514,28 @@ no user can see.
 - Rejected: a new client entry for each version (each client that `install` does not know would break at an update), and an `.mcpb`
 	bundle or a Claude Code plugin (neither can install the add-in, but each can use `install` later).
 
+### The update message
+
+`Services/UpdateCheck.cs` asks nuget.org for a newer version, and the call tool filter adds the message to a tool result.
+`Docs/Tool-Settings.md`, "Update check", has what the user sees.
+
+- **In a tool result, for the model.** A client hides stderr of a stdio server, so the message that other servers write there (ex.
+	`chrome-devtools-mcp`) reaches a log and not the user. Claude Desktop chat shows no log message and does not give the server
+	instructions to the model. A question (elicitation) would stop the work, and a Windows notification goes away in seconds.
+- **One request each day**, as `gh`, the npm package `update-notifier` and `chrome-devtools-mcp` do. The time is in a file, because each
+	client starts its own server. The server writes it before the request, so a PC with no internet does not ask at each start.
+- **An answer is good for one day.** A new check removes the old answer first, because its version can be unlisted since then. With no
+	new answer, there is no message.
+- **One server at a time changes the file**, with a named mutex and a move of a complete file. A file that cannot be read stops the
+	check for that time. As an empty state, it would cause a second request and a second message.
+- **One message for each version, then one each week.** A command-line tool can print a line each day. Here each message is a part of an
+	answer of the model.
+- **At a tool call, not at the start.** Claude Desktop runs a server for days, and a client starts servers that nobody uses.
+- **The registration of nuget.org**, because the shorter list of versions (the flat container) also has the unlisted ones. It is on the
+	same host as the package. GitHub is not used: its releases are drafts until a person publishes them.
+- **Only a text that is a version gets into the message**, so an answer from the internet cannot give the model an instruction.
+- **The server never updates itself.** The add-in needs Inventor closed, and a model must not install software.
+
 ### The installer
 
 The MSI has no release. It stays in the repository for a PC with no .NET SDK, and CI builds and tests it. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is

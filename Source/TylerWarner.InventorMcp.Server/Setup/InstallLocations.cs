@@ -37,6 +37,37 @@ internal sealed record InstallLocations(string PackageFolder, string InstallRoot
 	public string CurrentLink => Path.Combine(InstallRoot, "Current");
 
 	/// <summary>
+	/// 	Tells if a folder is the server that <c>install</c> copied.
+	/// </summary>
+	/// <param name="folder">
+	/// 	The folder of a server.
+	/// </param>
+	/// <returns>
+	/// 	True for the link to the installed version, and for the folder of a version.
+	/// </returns>
+	public bool IsInstalledCopy(string folder) =>
+		folder.Equals(CurrentLink, StringComparison.OrdinalIgnoreCase)
+		|| folder.StartsWith($"{VersionsFolder}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase);
+
+	/// <summary>
+	/// 	The version that <see cref="CurrentLink"/> names.
+	/// </summary>
+	/// <returns>
+	/// 	The version, or null when none is installed.
+	/// </returns>
+	public string? InstalledVersion()
+	{
+		try
+		{
+			return Path.GetFileName(new DirectoryInfo(CurrentLink).LinkTarget);
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
+	}
+
+	/// <summary>
 	/// 	The server that the MSI installs.
 	/// </summary>
 	public string MsiServer => Path.Combine(InstallRoot, "Server", $"{ServerCommand.AssemblyName}.exe");
