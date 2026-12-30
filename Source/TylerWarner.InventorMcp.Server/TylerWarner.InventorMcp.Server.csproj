@@ -11,10 +11,37 @@
 		-->
 		<PackAsTool>true</PackAsTool>
 		<ToolCommandName>tylerwarner-inventor-mcp</ToolCommandName>
-		<PackageId>TylerWarner.InventorMcp.Server</PackageId>
+		<!-- Not a namespace: "Inventor" in a namespace hides the interop. See Docs/Architecture.md, "The install command". -->
+		<PackageId>TylerWarner.Inventor.Mcp</PackageId>
 		<PackageType>McpServer</PackageType>
-		<Description>MCP server for a live Autodesk Inventor session.</Description>
+		<Authors>TylerWarner</Authors>
+		<Description>MCP server and add-in that let an AI client (ex. Claude) read and change a live Autodesk Inventor session, 2025 through 2027.</Description>
+		<PackageTags>mcp;autodesk;inventor;autodesk-inventor;cad;claude;ai</PackageTags>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageProjectUrl>https://github.com/tylerwarner33/autodesk-inventor-mcp</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/tylerwarner33/autodesk-inventor-mcp</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageReleaseNotes>https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md</PackageReleaseNotes>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<PackageIcon>images/PackageIcon.png</PackageIcon>
+
+		<!-- The installed server starts with no SDK, so a later .NET must also start it when .NET 10 is gone. -->
+		<RollForward>Major</RollForward>
 	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="PackageReadme.md" Pack="true" PackagePath="README.md" />
+		<None Include="$(RepoRootDir).nuget\PackageIcon.png" Pack="true" PackagePath="images/" Visible="false" />
+	</ItemGroup>
+
+	<!--
+		The add-in and the notices for the install command. Installer/Build-Package.ps1 sets both properties for a release.
+		A development package has no add-in, or each Debug build would build the add-in for each release first.
+	-->
+	<ItemGroup Condition="'$(PackagedAddInDirectory)' != ''">
+		<Content Include="$(PackagedAddInDirectory)\**\*" Link="AddIn\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="Never" CopyToPublishDirectory="Always" Pack="false" />
+		<None Include="$(PackagedNoticesFile)" Pack="true" PackagePath="THIRD-PARTY-NOTICES.txt" />
+	</ItemGroup>
 
 	<!--
 		The server reads the registry and starts Inventor through Windows APIs, and already depends on a Windows named

@@ -76,6 +76,16 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// </summary>
 	public const string StartModeVariable = "INVENTORMCP_START_MODE";
 
+	/// <summary>
+	/// 	The key that lets the server ask nuget.org for a newer version (see <see cref="UpdateCheck"/>).
+	/// </summary>
+	public const string CheckForUpdatesKey = "checkForUpdates";
+
+	/// <summary>
+	/// 	The variable that replaces <see cref="CheckForUpdatesKey"/> for one client entry.
+	/// </summary>
+	public const string CheckForUpdatesVariable = "INVENTORMCP_CHECK_FOR_UPDATES";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.ToolSettings.json";
 
 	private static readonly JsonDocumentOptions _jsonOptions = new()
@@ -176,6 +186,14 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 	/// 	The value of <see cref="StartModeVariable"/>, or null when it is not set or not correct. It wins over the files.
 	/// </summary>
 	public string? VariableStartMode { get; init; }
+
+	/// <summary>
+	/// 	True when the server can ask nuget.org for a newer version.
+	/// </summary>
+	/// <remarks>
+	/// 	False while a settings problem exists: the user can have tried to turn it off.
+	/// </remarks>
+	public bool CheckForUpdates { get; init; }
 
 	/// <summary>
 	/// 	True when <see cref="AlwaysAllowKey"/> applies, and the user can answer "Always allow".
@@ -285,6 +303,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			StartMode = values.StartMode,
 			DefaultStartMode = defaultStartMode,
 			VariableStartMode = values.VariableStartMode,
+			CheckForUpdates = values.CheckForUpdates && problems.Count == 0,
 			CanAlwaysAllow = confirm && problems.Count == 0 && confirmVariableSet is false && policy.LocksConfirm is false,
 			LocalFileProblem = localFileProblem,
 			PolicyProblem = policyProblem
@@ -487,6 +506,13 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			}
 		}
 
+		string? updates = variable(CheckForUpdatesVariable)?.Trim();
+
+		if (bool.TryParse(updates, out bool check))
+			values.CheckForUpdates = check;
+		else if (string.IsNullOrEmpty(updates) is false)
+			problems.Add($"{CheckForUpdatesVariable} is '{updates}'. The values are \"true\" and \"false\".");
+
 		string? confirm = variable(ConfirmVariable)?.Trim();
 
 		if (string.IsNullOrEmpty(confirm))
@@ -577,8 +603,14 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 			case StartModeKey:
 				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{StartModeKey}\". The values are {Services.StartMode.Values}.");
 				break;
+			case CheckForUpdatesKey when entry.Value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+				values.CheckForUpdates = entry.Value.GetBoolean();
+				break;
+			case CheckForUpdatesKey:
+				problems.Add($"{where}: {entry.Value.GetRawText()} is not a value of \"{CheckForUpdatesKey}\". The values are true and false, with no quotation marks.");
+				break;
 			default:
-				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\", \"{AlwaysAllowKey}\", \"{AlwaysAllowUnsavedChangesKey}\" and \"{StartModeKey}\".");
+				problems.Add($"{where}: \"{entry.Name}\" is not a setting. The settings are \"{ToolsKey}\", \"{ConfirmKey}\", \"{AlwaysAllowKey}\", \"{AlwaysAllowUnsavedChangesKey}\", \"{StartModeKey}\" and \"{CheckForUpdatesKey}\".");
 				break;
 		}
 	}
@@ -626,5 +658,7 @@ internal sealed partial record SafetySettings(bool ReadOnlyTools, bool ConfirmWr
 		public string StartMode { get; set; } = Services.StartMode.Ask;
 
 		public string? VariableStartMode { get; set; }
+
+		public bool CheckForUpdates { get; set; }
 	}
 }

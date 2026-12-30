@@ -1,7 +1,7 @@
 # Tool settings
 
-These settings say which tools a model gets, when the server asks you before a tool writes, and how Inventor starts. No
-tool lets a model change them. Each tool also has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to
+These settings say which tools a model gets, when the server asks you before a tool writes, how Inventor starts, and if the
+server looks for updates. No tool lets a model change them. Each tool also has `readOnlyHint` or `destructiveHint`, which a client uses to decide when to
 ask you itself.
 
 | Setting | Values | Effect |
@@ -11,6 +11,7 @@ ask you itself.
 | `alwaysAllowTools` | A list of tool names (default `[]`) | The write tools that run with no question while `confirmWriteTools` is `true`. Always Allow adds a tool to it. See "Always Allow". |
 | `alwaysAllowUnsavedChanges` | `true` or `false` (default) | `true` lets each tool change a document with your own unsaved changes with no question. Always Allow in that question sets it. See "Your unsaved changes". |
 | `startMode` | `ask` (default), `visible` or `hidden` | How `inventor_start` starts Inventor when the request does not say. A preference, not a limit: no policy locks it. See "Start mode". |
+| `checkForUpdates` | `true` (default) or `false` | `true` lets the installed server ask nuget.org for a newer version. See "Update check". |
 
 The server reads the settings at start, and reads `alwaysAllowTools`, `alwaysAllowUnsavedChanges` and `startMode` again
 before it uses them. For the dialogs of Inventor, see `Docs/Dialog-Settings.md`.
@@ -24,7 +25,7 @@ wins, so a user can make a locked install stricter, never less strict.
 | --- | --- | --- |
 | 1. Shared default | `ToolSettings.json`, embedded in the server | This repository |
 | 2. Your own file | `%LOCALAPPDATA%\TylerWarner\InventorMcp\ToolSettings.json` | You. An installer never writes or removes it. |
-| 3. Variables | `INVENTORMCP_TOOLS`, `INVENTORMCP_CONFIRM_WRITE_TOOLS` and `INVENTORMCP_START_MODE` in the `env` of the MCP entry | You, for one client entry (ex. one project) |
+| 3. Variables | `INVENTORMCP_TOOLS`, `INVENTORMCP_CONFIRM_WRITE_TOOLS`, `INVENTORMCP_START_MODE` and `INVENTORMCP_CHECK_FOR_UPDATES` in the `env` of the MCP entry | You, for one client entry (ex. one project) |
 | 4. Policy | Values `Tools` (string) and `ConfirmWriteTools` (DWORD 0 or 1) in `HKLM\SOFTWARE\Policies\TylerWarner\InventorMcp` or `HKCU\SOFTWARE\Policies\TylerWarner\InventorMcp` | An IT department. Only `HKLM` is a lock: a standard user cannot write it. A user can delete a value in `HKCU` until Group Policy writes it again. A value in either key can only make the settings stricter. |
 
 Your own file has the same keys as the shared default, and comments are allowed:
@@ -180,6 +181,29 @@ itself. For the same release each time, name it in the prompt or set `INVENTORMC
 
 Another client that closes the question with no answer gets `start-mode-required`, and nothing starts. Set
 `INVENTORMCP_START_MODE` to `hidden` for such a run.
+
+## Update check
+
+When a newer version is on nuget.org, Claude tells you at the end of an answer, with the command that installs it. The server
+never installs an update, because Inventor must be closed for it.
+
+<details>
+<summary><b>Details</b> (when it asks, when it tells you, and how to turn it off)</summary>
+
+- **When it asks nuget.org:** at most one time each day for all clients together, in the background, and only while you use the
+	tools. With no internet, nothing happens, and it tries again the next day.
+- **When it tells you:** one time for each new version. If you do not update, again after a week at the earliest.
+- **Previews:** only when you installed a preview. It never offers an unlisted version.
+- **Only the server that `install` made.** A development build and the MSI do not look for updates, and a run with no person
+	(`claude -p`) does not either.
+- **What nuget.org sees:** a request for the public list of versions, and your IP address. The request does not say which version you
+	have.
+
+To turn it off, set `checkForUpdates` to `false` in your own `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false` in the
+`env` of the MCP entry. While a settings problem exists, it is off too. `UpdateCheck.json` in
+`%LOCALAPPDATA%\TylerWarner\InventorMcp` has the time of the last check and the last message.
+
+</details>
 
 ## A settings problem
 

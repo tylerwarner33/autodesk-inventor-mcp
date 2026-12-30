@@ -6,6 +6,18 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.2.0] - 2026-12-30
+
+### Added
+- Install with one command from nuget.org: `dotnet tool exec TylerWarner.Inventor.Mcp install`. It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude Desktop. `uninstall` removes all of it. It needs the .NET 10 SDK. See `Docs/Install-With-NuGet.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- Claude tells you when a newer version is on nuget.org, with the command that installs it. The installed server asks nuget.org at most one time each day, and tells you one time for each version, then at most one time each week. It never installs an update. To turn it off, set `checkForUpdates` to `false` in `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false`. See `Docs/Tool-Settings.md`. ([PR #87](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/87))
+
+### Changed
+- The package id is now `TylerWarner.Inventor.Mcp`. It was `TylerWarner.InventorMcp.Server`. A client entry that starts the package from a feed needs the new id. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- A release is now a package on nuget.org. The MSI gets no release, but you can build it from the source. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- `register` and `unregister` also work for a server from nuget.org. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- When the add-in is missing, `inventor_start` also names the `install` command. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+
 ## [5.1.0] - 2026-12-29
 
 ### Added

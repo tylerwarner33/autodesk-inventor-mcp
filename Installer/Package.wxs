@@ -95,7 +95,7 @@
 		<CustomAction Id="StopForInventor" Error="Autodesk Inventor is running. Save your work, close Inventor, and try again." />
 		<CustomAction Id="StopForServer" Error="The Inventor MCP server is running. Close the AI clients that use it (quit Claude Desktop from the tray), and try again." />
 		<CustomAction Id="StopForDevelopmentManifest" Error="A development copy of the add-in is deployed for a release that you selected. Remove TylerWarner.InventorMcp.AddIn.addin from the Addins folder of that release in %APPDATA%\Autodesk, and try again." />
-		<CustomAction Id="StopForOtherBundle" Error="A copy of the add-in that this installer did not install exists. Remove the folder %APPDATA%\Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn, and try again." />
+		<CustomAction Id="StopForOtherBundle" Error="A copy of the add-in that this installer did not install exists. If you installed it with the install command, run the uninstall command. If not, remove the folder %APPDATA%\Autodesk\ApplicationPlugins\TylerWarner.InventorMcp.AddIn, and try again." />
 		<CustomAction Id="StopForNoRelease" Error="Select the add-in for at least one Inventor release." />
 
 		<!-- The output of the server goes to the MSI log. A failed registration does not fail the install. -->

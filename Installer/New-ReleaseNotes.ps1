@@ -3,14 +3,18 @@
 .SYNOPSIS
 	Writes the text of the release page for the version in Directory.Build.props.
 .DESCRIPTION
-	Says what the program does, that the MSI is unsigned, and how to check it, with the changelog section of the version.
+	Says what the program does, how to install it and how to check it, with the changelog section of the version.
 .PARAMETER OutputPath
 	The markdown file to write.
+.PARAMETER PackageVersion
+	The version of the package, for a prerelease (ex. 5.1.0-preview.1). Default: the version of the repository.
 #>
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)]
-	[string] $OutputPath
+	[string] $OutputPath,
+
+	[string] $PackageVersion
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,27 +28,27 @@ if (-not $section.Success) {
 	throw "CHANGELOG.md has no section for $version."
 }
 
+$PackageVersion = $PackageVersion ? $PackageVersion : $version
 $site = 'https://github.com/tylerwarner33/autodesk-inventor-mcp'
+$source = "$site/blob/v$PackageVersion"
 
 # A relative link works in CHANGELOG.md, but not on a release page.
-$changes = $section.Groups[1].Value.Trim() -replace '\]\((?![a-z][a-z0-9+.-]*:|#|/)(?:\./)?([^)\s]+)\)', "]($site/blob/v$version/`$1)"
+$changes = $section.Groups[1].Value.Trim() -replace '\]\((?![a-z][a-z0-9+.-]*:|#|/)(?:\./)?([^)\s]+)\)', "]($source/`$1)"
 
 Set-Content $OutputPath -Encoding utf8 @"
 An MCP server that lets AI assistants read and change a live Autodesk Inventor session (2025, 2026 or 2027).
-The installer needs no .NET SDK and no administrator rights. See the [guide]($site/blob/v$version/Docs/Installer.md).
 
-> [!WARNING]
-> This MSI has no signature. It is for testing. Windows SmartScreen and security software can warn about it or block it.
-
-Check that GitHub built the file from this repository:
+To install or update it, close Inventor, and run this command. It needs the .NET 10 SDK. See the [guide]($source/Docs/Install-With-NuGet.md).
 
 ``````powershell
-gh attestation verify TylerWarner.InventorMcp-$version.msi --repo tylerwarner33/autodesk-inventor-mcp
+dotnet tool exec TylerWarner.Inventor.Mcp@$PackageVersion install
 ``````
 
-[Check a download]($site/blob/v$version/SECURITY.md#check-a-download) | [Privacy]($site/blob/v$version/README.md#privacy)
+The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$PackageVersion). The package below is a copy of it. The files are not signed.
 
-## Changes in $version
+[Check a download]($source/SECURITY.md#check-a-download) | [Privacy]($source/README.md#privacy)
+
+## Changes in $PackageVersion
 
 $changes
 "@

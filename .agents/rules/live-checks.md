@@ -43,8 +43,23 @@ globs:
 - **The "top face" prompt**, in Visual Studio Code. Ask for a hole in the top face. **Expect:** a `HoleFeature` on +Y,
 	not an extrude cut.
 
-## The installer on a clean PC
+## The install command on a PC with Inventor
 
+`Installer/Test-Package.ps1` covers the install, update and uninstall on a CI runner, which has no Inventor and no Claude Code. A person does
+the rest, before a release that changes `Setup/`, the add-in or the package. Build the package, and use the command of the guide with
+`--source <folder of the package>`. On a developer machine, remove the development manifests first.
+
+- **The add-in**, for each installed release. **Expect:** Inventor loads it one time with no question, and `addin.log` says that the
+	bridge started.
+- **The clients.** **Expect:** `claude mcp get tylerwarner-inventor-mcp` shows Connected and the path with `Current`, and Claude Desktop
+	shows the server as running.
+- **An update while Claude Code runs.** **Expect:** `/mcp`, Reconnect starts the new version.
+- **A crash of the client.** Start Inventor with `inventor_start`, and end the client by force. **Expect:** Inventor stays open.
+- **The terminal of Claude Desktop** (Store install), on a PC with no folder `%LOCALAPPDATA%\Programs`. **Expect:** the install stops with
+	the message about a private copy, and leaves no file.
+- **Endpoint security**, with the approval of the IT department. Record what it shows.
+
+## The installer on a clean PC
 `Installer/Test-Installer.ps1` covers the install, change, upgrade and uninstall on a CI runner, which has no Inventor, no
 Claude Code and no desktop. A person does the rest, before the first release and after a change of the installer. Use a Windows 11
 VM with a snapshot for each row, with no .NET, no Visual Studio and no Node.js, and a standard user.

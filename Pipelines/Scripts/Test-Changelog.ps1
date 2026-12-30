@@ -4,7 +4,7 @@
 	request adds a new version.
 
 .DESCRIPTION
-	Used by .github/workflows/changelog.yml. The format is in
+	Used by .github/workflows/Changelog.yml. The format is in
 	.agents/rules/changelog.md.
 
 	1. The format. The file starts with '# Changelog'. Each section heading is

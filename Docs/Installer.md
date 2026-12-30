@@ -3,14 +3,13 @@
 The installer puts the server and the add-in on a PC with Autodesk Inventor 2025, 2026 or 2027.
 It needs no .NET SDK, no Node.js, no copy of this repository and no administrator rights.
 
-> **The installer is not signed yet.** Windows SmartScreen and security software can warn about it or block it. Use it for
-> testing only. To check a download first, see `SECURITY.md`, "Check a download".
+> **The installer has no release.** Build it with the steps at the end of this page. It is not signed, so Windows SmartScreen and
+> security software can warn about it or block it. To install from nuget.org, see `Docs/Install-With-NuGet.md`.
 
 ## Install
 
 1. Close Inventor, and quit each AI client that uses the server (Claude Desktop: quit from the tray).
-2. Get `TylerWarner.InventorMcp-<version>.msi` from the
-	[releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases), and run it.
+2. Run `TylerWarner.InventorMcp-<version>.msi`. If you used the `install` command before, run its `uninstall` command first.
 3. Select the add-in for each Inventor release that you use. All are selected at the start.
 4. On the last page, keep **Add the server to Claude Code and Claude Desktop** selected, or add the entry by hand (see
 	`Docs/Connecting-Clients.md`, "The installed server"). A window shows the result for each client. If Claude Desktop runs, quit

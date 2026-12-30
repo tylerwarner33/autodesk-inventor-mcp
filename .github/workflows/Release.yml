@@ -1,0 +1,239 @@
+# Builds the package, publishes it to nuget.org after the tests, and makes a draft release. A person publishes the
+# draft, and GitHub then makes the tag (ex. v5.1.0) on the same commit. A tag starts no build, or each release would
+# build two times.
+# A manual start publishes the version from master, or the next preview (ex. 5.1.0-preview.1) from any branch.
+# A push of a release branch (ex. releases/v5.1.0) also publishes the version.
+# A version on nuget.org cannot be deleted, so each test runs before the publishing. See .agents/rules/release-signing.md.
+name: Release
+
+on:
+  push:
+    branches: ["releases/v*"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Official Release?"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One group for all branches, because two branches can publish the same version.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  # No cache in this job: another workflow can write to a cache, and its files would then be in a release.
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The full history, to find the commit on master.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Get and check the version
+        id: version
+        shell: pwsh
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          $version = "$(dotnet msbuild Source/TylerWarner.InventorMcp.Server/TylerWarner.InventorMcp.Server.csproj -nologo -getProperty:Version)".Trim()
+          $manual = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
+          $prerelease = $manual -and $env:RELEASE -ne 'true'
+          # The list also has the unlisted versions, because their numbers stay used.
+          $index = Invoke-WebRequest https://api.nuget.org/v3-flatcontainer/tylerwarner.inventor.mcp/index.json -SkipHttpErrorCheck
+          if ($index.StatusCode -notin 200, 404) {
+            throw "nuget.org answered with status $($index.StatusCode)."
+          }
+          $used = $index.StatusCode -eq 200 ? @(($index.Content | ConvertFrom-Json).versions) : @()
+          if ($prerelease) {
+            $pattern = "\A$([regex]::Escape($version))-preview\.(\d+)\z"
+            $last = ($used | Where-Object { $_ -match $pattern } | ForEach-Object { [int] $Matches[1] } | Measure-Object -Maximum).Maximum
+            $version = "$version-preview.$($last + 1)"
+          }
+          elseif ($manual) {
+            if ($env:GITHUB_REF -cne 'refs/heads/master') {
+              throw "An official release comes only from master, not from $env:GITHUB_REF."
+            }
+          }
+          else {
+            if ($env:GITHUB_REF_NAME -cne "releases/v$version") {
+              throw "The branch is $env:GITHUB_REF_NAME, but <Version> in Directory.Build.props is $version."
+            }
+            git merge-base --is-ancestor $env:GITHUB_SHA origin/master
+            if ($LASTEXITCODE -ne 0) {
+              throw "The commit $env:GITHUB_SHA is not on master. A release holds only merged work."
+            }
+          }
+          # The push skips a version that exists, so without this check a used version would look published.
+          if ($used -contains $version) {
+            throw "nuget.org already has $version. An unlisted version also counts. Release a new version."
+          }
+          Add-Content $env:GITHUB_OUTPUT "version=$version"
+          Add-Content $env:GITHUB_OUTPUT "tag=v$version"
+          Add-Content $env:GITHUB_OUTPUT "prerelease=$("$prerelease".ToLowerInvariant())"
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build TylerWarner.InventorMcp.slnx -c Release
+          dotnet test TylerWarner.InventorMcp.slnx -c Release --no-build --filter-trait Level=Unit
+
+      - name: Build the package
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $null = New-Item artifacts/release -ItemType Directory -Force
+          ./Installer/Build-Package.ps1 -PackageVersion $env:VERSION
+          ./Installer/New-ReleaseNotes.ps1 -PackageVersion $env:VERSION -OutputPath artifacts/release/release-notes.md
+          Move-Item artifacts/installer/*.nupkg artifacts/release
+          Copy-Item artifacts/installer/staging/Server/THIRD-PARTY-NOTICES.txt artifacts/release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: artifacts/release
+          if-no-files-found: error
+
+      - name: Build a newer version for the update test
+        shell: pwsh
+        run: ./Installer/Build-Package.ps1 -SkipStage -PackageVersion 99.0.0
+
+      # Its own artifact, so it can never be published.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-test
+          path: artifacts/installer/*.99.0.0.nupkg
+          retention-days: 7
+          if-no-files-found: error
+
+  # A separate job, because the unit tests make the data folder of the server, and the install test needs a clean PC.
+  # It installs the same package that the next job publishes.
+  test-package:
+    name: Install, update and uninstall
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: update-test
+          path: artifacts/update
+
+      - name: Test the package
+        shell: pwsh
+        run: ./Installer/Test-Package.ps1 -Package artifacts/release/*.nupkg -UpgradePackage artifacts/update/*.nupkg
+
+  # A separate job, so the build steps and the packages that they run never hold a token that can write or publish.
+  # nuget.org trusts only this workflow. No person approves this job: the start of the workflow is the decision to publish.
+  publish:
+    name: Publish to nuget.org and draft the release
+    needs: [build, test-package]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the settings and the draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUGET_USER: ${{ vars.NUGET_USER }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not $env:NUGET_USER) {
+            throw "The repository has no variable NUGET_USER. See .agents/rules/release-signing.md."
+          }
+          $releases = gh release list --limit 1000 --json tagName | ConvertFrom-Json
+          if ($releases.tagName -ccontains $env:TAG) {
+            throw "A release or a draft of $env:TAG exists. Delete the draft first, or release a new version."
+          }
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Attest the package
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*.nupkg
+
+      # Gives a key that is valid for one hour. No key is stored.
+      - name: Sign in to nuget.org
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # skip-duplicate, so the failed job can run again after the push.
+      - name: Publish the package
+        shell: pwsh
+        env:
+          NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = @(Get-Item release/*.nupkg)
+          if ($package.Count -ne 1) {
+            throw "Expected 1 package, and found $($package.Count)."
+          }
+          dotnet nuget push $package.FullName --api-key $env:NUGET_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Draft the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gh release create $env:TAG (Get-Item release/*.nupkg).FullName release/THIRD-PARTY-NOTICES.txt `
+            --target $env:GITHUB_SHA --draft --prerelease=$env:PRERELEASE --title $env:TAG --notes-file release/release-notes.md

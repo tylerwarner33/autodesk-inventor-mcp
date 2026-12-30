@@ -4,7 +4,7 @@
 	Dependabot pull request.
 
 .DESCRIPTION
-	Used by .github/workflows/dependabot-changelog.yml. The format is in
+	Used by .github/workflows/DependabotChangelog.yml. The format is in
 	.agents/rules/changelog.md.
 
 	A Dependabot update adds only Changed and Security entries, so the new version

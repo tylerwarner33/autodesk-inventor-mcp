@@ -14,7 +14,7 @@ on:
       - Source/TylerWarner.InventorMcp.UI/**
       - Directory.Packages.props
       - global.json
-      - .github/workflows/telemetry-stack.yml
+      - .github/workflows/TelemetryStack.yml
   push:
     branches: [master]
     paths: *stack-paths
