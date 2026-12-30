@@ -27,6 +27,13 @@ Behavior of `ModelContextProtocol.Core` 2.4.0:
 | The SDK runs the requests of one connection at the same time | A queue for each connection in the add-in | `TheAddInRunsTheRequestsOfOneConnectionOneAtATime` |
 | `RequestContext.Server` is not one object for each connection | `BridgeServer` makes the queue for each connection and gives it to the handlers | The same test |
 
+## A question to the user
+
+Ask with `McpServer.ElicitAsync`. The tool waits in memory, and the SDK sends the question in the form of the protocol version.
+Do not throw `InputRequiredException` with a `requestState`: the client can change that text, the SDK does not sign it (2.4.1 and
+2.5.0), and its documentation shows plain text. The specification says that a state which influences the work must have a
+signature, an expiry and a digest of the call. A server on stateless HTTP needs that way, because `ElicitAsync` does not work there.
+
 ## The protocol version
 
 - With `McpClientOptions.ProtocolVersion` set, the client asks for exactly that version and does not fall back. With

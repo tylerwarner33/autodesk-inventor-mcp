@@ -150,7 +150,7 @@ public sealed class PendingConfirmationsTests : IDisposable
 
 		// A program that writes files as the user knows the file name, but not the token.
 		File.WriteAllText(Path.Combine(_folder, pending + ".grant"), pending);
-		new PendingConfirmations(_folder, _time).Grant(Guid.NewGuid().ToString("D"));
+		new PendingConfirmations(_folder, _time).Grant(new string('a', 64));
 
 		Assert.False(model.HasGrant("inventor_set_parameter", PendingConfirmations.WriteKind));
 	}
@@ -221,7 +221,7 @@ public sealed class PendingConfirmationsTests : IDisposable
 		_time.Advance(PendingConfirmations.Lifetime + TimeSpan.FromSeconds(1));
 
 		Assert.Equal(QuestionState.Closed, confirmations.StateOf(pending.Token));
-		Assert.Equal(QuestionState.Closed, confirmations.StateOf(Guid.NewGuid().ToString("D")));
+		Assert.Equal(QuestionState.Closed, confirmations.StateOf(new string('a', 64)));
 		Assert.Equal(QuestionState.Closed, confirmations.StateOf(@"..\..\ToolSettings"));
 		Assert.Equal(QuestionState.Closed, confirmations.StateOf(null));
 	}

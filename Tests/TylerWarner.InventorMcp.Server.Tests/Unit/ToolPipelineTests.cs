@@ -1581,6 +1581,78 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
+	public async Task StartUsesTheReleaseThatTheUserChose()
+	{
+		int questions = 0;
+
+		// The window question comes after the release question, in the same call.
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(request, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(request?.RequestedSchema?.Properties.ContainsKey("release") is true
+					? new ElicitResult { Action = "accept", Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["release"] = JsonSerializer.SerializeToElement("2026") } }
+					: new ElicitResult { Action = "decline" });
+			},
+			installations: TwoReleases());
+
+		CallToolResult asked = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(asked), StringComparison.Ordinal);
+		Assert.Equal(2, questions);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_start",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["hidden"] = true },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		AssertWentOnToStart(result);
+		Assert.Contains("Autodesk Inventor 2026", Text(result), StringComparison.Ordinal);
+		Assert.Equal(3, questions);
+	}
+
+	[Fact]
+	public async Task StartAsksAlsoWhenTheClientSendsAStateAndAnAnswer()
+	{
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			installations: TwoReleases());
+
+		// The answer to a question that the server did not ask.
+		CallToolResult result = await server.Client.CallToolAsync(
+			new CallToolRequestParams
+			{
+				Name = "inventor_start",
+				RequestState = "choose-release",
+				InputResponses = new Dictionary<string, InputResponse>(StringComparer.Ordinal)
+				{
+					["release"] = InputResponse.FromElicitResult(new ElicitResult
+					{
+						Action = "accept",
+						Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["release"] = JsonSerializer.SerializeToElement("2026") }
+					})
+				}
+			},
+			TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(result), StringComparison.Ordinal);
+		Assert.Equal(1, questions);
+	}
+
+	private static InventorInstallations TwoReleases() =>
+		FakeInstallations([_fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }]);
+
+	[Fact]
 	public async Task StartWithNoPersonDoesNotStopForAnInventorWithNoBridge()
 	{
 		InventorInstallations installations = FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: true, 2025)]);

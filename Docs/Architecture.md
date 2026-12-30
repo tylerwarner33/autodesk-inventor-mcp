@@ -426,8 +426,8 @@ The user decides, not the server: both modes are right for different work, so ne
 layers of the other tool settings, so a project can set its own mode with `INVENTORMCP_START_MODE`. Its default is
 `ask`, and the question comes only when a new process must start.
 
-- The question uses `ElicitAsync`, the path of the write confirmation. The release choice uses a Multi Round-Trip
-	Request. Claude Code shows both, one after the other.
+- The question uses `ElicitAsync`, the path of the write confirmation and of the release choice. Claude Code shows both
+	questions of a start, one after the other.
 - Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
 	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
 	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
@@ -597,8 +597,10 @@ to wait with `waitSeconds`, never with a shell loop, because a pipe name in a sh
 add-in accepts calls.
 
 The release is resolved before anything starts. The tool offers only installed releases with a deployed manifest. When
-several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool
-throws `InputRequiredException`, the client retries with the answer, and the retry repeats each check. Read the
+several qualify, it asks through MCP elicitation with `ElicitAsync`, as each other question of the server does. The call waits
+in memory for the answer, so no state goes through the client, and nothing needs a signature. Not selected:
+`InputRequiredException`, which works on a stateless HTTP server, but the tool must then sign its `requestState`, and this
+server uses only stdio. Read the
 client's capabilities from the request's server, because 2026-07-28 declares them per request. A client without
 elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see `.agents/rules/mcp-clients.md`).
 
@@ -1000,7 +1002,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
 	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
-	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
+	random value of 256 bits in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
 	"Always allow" answer leaves a grant with the token, which is how the model's process learns of it. The write tools
 	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm`,

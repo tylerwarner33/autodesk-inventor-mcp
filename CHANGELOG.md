@@ -21,6 +21,9 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - The confirmation panel shows how long a call runs. When you leave the chat while the call runs and come back, the panel shows how the call ended, or the next question. Before, that was lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 - The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
+### Security
+- The secret token of a confirmation panel is a random value of 256 bits, not a GUID. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
 ## [5.0.8] - 2026-12-28
 
 ### Changed

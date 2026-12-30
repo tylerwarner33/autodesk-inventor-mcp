@@ -480,8 +480,8 @@ internal static class ToolPipeline
 	/// </summary>
 	/// <remarks>
 	/// 	An empty elicitation capability means form mode. A client that declares only URL mode cannot show a form.
-	/// 	The confirmation sends the question with <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
-	/// 	which works on 2025-11-25, so it does not need multi round-trip requests as <c>inventor_start</c> does.
+	/// 	Each question of the server uses <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
+	/// 	which waits in memory, so no state goes through the client. See <c>.agents/rules/mcp-sdk.md</c>.
 	/// </remarks>
 	internal static bool CanAskUser(McpServer server) =>
 		server.ClientCapabilities?.Elicitation is { } elicitation

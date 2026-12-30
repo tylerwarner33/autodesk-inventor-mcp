@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,9 +17,9 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// <remarks>
 /// 	Claude Desktop starts the server two times: one process gets the model's calls and the other gets the panel's
 /// 	calls. So a pending call is a file that both processes see, not an entry in memory.
-/// 	The token is a GUID that only this process and the panel know. The file name is a hash of the token, so a program
-/// 	that lists the folder cannot learn a token. A token works one time only: the first process that moves the file away
-/// 	owns it. A token expires after <see cref="Lifetime"/>.
+/// 	The token is a random value of 256 bits that only this process and the panel know. The file name is a hash of the
+/// 	token, so a program that lists the folder cannot learn a token. A token works one time only: the first process that
+/// 	moves the file away owns it. A token expires after <see cref="Lifetime"/>.
 /// 	The digest binds the answer to the call that the panel showed: a call that changed on disk does not run.
 /// 	A grant records an "Always allow" answer, with its token, so the process of the model trusts the new entry in the
 /// 	settings file (see <see cref="AlwaysAllowList"/>). Only the token holder can write a grant that this process accepts.
@@ -73,6 +74,11 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// 	<c>panel.ts</c>), and the user then has <see cref="Lifetime"/> to end an Inventor that hangs.
 	/// </remarks>
 	public static readonly TimeSpan TokenLifetime = Lifetime + TimeSpan.FromHours(1) + Lifetime;
+
+	/// <summary>
+	/// 	The hexadecimal characters of a token, which are the 256 bits of an HMAC-SHA256 key.
+	/// </summary>
+	private const int TokenLength = 64;
 
 	private const string Extension = ".json";
 
@@ -159,7 +165,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		_ = Directory.CreateDirectory(Folder);
 		RemoveExpired();
 
-		string token = Guid.NewGuid().ToString("D", CultureInfo.InvariantCulture);
+		string token = RandomNumberGenerator.GetHexString(TokenLength, lowercase: true);
 		string argumentsJson = JsonSerializer.Serialize(arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal));
 		string digest = DigestOf(tool, argumentsJson);
 
@@ -199,11 +205,10 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </returns>
 	public PendingCall? Take(string? token, string? digest)
 	{
-		// Only a GUID, so a token cannot name another file.
-		if (Guid.TryParseExact(token, "D", out Guid parsed) is false)
+		if (IsToken(token) is false)
 			return null;
 
-		string path = Path.Combine(Folder, HashOf(parsed.ToString("D", CultureInfo.InvariantCulture)) + Extension);
+		string path = Path.Combine(Folder, HashOf(token) + Extension);
 		string taken = $"{path}.{Environment.ProcessId}.taken";
 
 		try
@@ -294,10 +299,10 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </returns>
 	public QuestionState StateOf(string? token)
 	{
-		if (Guid.TryParseExact(token, "D", out Guid parsed) is false)
+		if (IsToken(token) is false)
 			return QuestionState.Closed;
 
-		string path = Path.Combine(Folder, HashOf(parsed.ToString("D", CultureInfo.InvariantCulture)));
+		string path = Path.Combine(Folder, HashOf(token));
 
 		if (ReadObject(path + Extension) is { } call)
 			return IsInTime(call) ? QuestionState.Waiting : QuestionState.Closed;
@@ -623,6 +628,9 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </returns>
 	internal static string DigestOf(string tool, string argumentsJson) =>
 		Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{tool}\n{argumentsJson}")));
+
+	private static bool IsToken([NotNullWhen(true)] string? token) =>
+		token is { Length: TokenLength } && token.All(char.IsAsciiHexDigitLower);
 
 	private static string HashOf(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
 
