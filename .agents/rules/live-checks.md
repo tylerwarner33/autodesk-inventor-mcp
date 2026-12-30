@@ -82,6 +82,20 @@ The unit tests and a script over stdio cover both kinds of client. After a chang
 Claude Code, with Inventor closed, to set the Description of the active part. **Expect:** no question, and Claude says
 that Inventor does not run. Open Inventor with a part, and ask again. **Expect:** the question.
 
+## A hidden Inventor that hangs
+
+Checked with Claude Code 2.1.358 and in Claude Desktop chat, on Inventor 2025. In Desktop, Keep It was checked only with a stand-in page.
+Start Inventor hidden, and ask for a snippet
+that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
+
+- **Claude Code.** **Expect:** after 120 s, Claude says that the call runs in the background. Then one question with "Keep waiting" and "End Inventor". The second one ends
+	the process, and Claude says so.
+- **Claude Desktop chat, with the confirmation on** (`INVENTORMCP_CONFIRM_WRITE_TOOLS=true`). Click Allow Once, look at another chat,
+	and come back. **Expect:** the panel counts the time. After about 2 minutes, the same panel shows End Inventor and Keep It.
+	After End Inventor, the process ends in about 12 s, and Claude says that it ended. Claude asks nothing.
+- **Claude Desktop chat, with the confirmation off.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end
+	it, the panel of `inventor_stop` shows End Inventor and Keep It.
+
 ## Not covered by a test yet
 
 These are built, and no live run has shown them. Each can be a test of the `Live` level that makes and closes its own
@@ -116,4 +130,3 @@ Do one of these when its topic changes, and record the answer in the file on the
 | If the add-in loads in the oldest update of each release. **Expect:** no `FileLoadException` for `Autodesk.Inventor.Interop` in `addin-startup.log` | `.agents/rules/addin-isolation.md` |
 | `dev.watch` of Visual Studio Code: what the client shows when the server restarts during a tool call | `.agents/rules/mcp-clients.md` |
 | If Copilot in Visual Studio Code reads `AGENTS.md` | `Docs/Development.md` |
-| Why a new hidden Inventor 2027 sometimes hangs in its first `Documents.Add`. The main thread waits with no CPU use and no dialog, `dotnet-stack` gets no answer, and the next start works. Read a native stack when it occurs again | `.agents/rules/hidden-inventor.md` |

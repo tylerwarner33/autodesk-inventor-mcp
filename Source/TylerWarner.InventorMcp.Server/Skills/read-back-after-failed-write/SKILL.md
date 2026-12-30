@@ -11,6 +11,8 @@ can then do the work twice.
 
 1. **Check for a dialog.** If the result is `blocked-by-dialog`, or has `blockingDialogs`, read the text. An iLogic
    error dialog gives the rule and the line that failed. A question dialog needs the user: see `inventor_dialogs`.
+   If the result is `inventor-not-responding`, stop here: Inventor probably hangs. Do not retry. Ask the user to wait or
+   to end that Inventor, unless the message says that the server already asked. If it answers again, go on with the next step, because the first call can have finished.
 2. **Read the session.** `inventor_session`: is Inventor there, which documents are open, which are changed, and are
    they modifiable? A write to a document that is not modifiable fails with E_FAIL.
 3. **Read what the call was to change.** Ex. `inventor_parameters` after a parameter write, `inventor_features` or

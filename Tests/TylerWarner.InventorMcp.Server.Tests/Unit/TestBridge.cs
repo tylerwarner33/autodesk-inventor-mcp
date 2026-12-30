@@ -306,15 +306,23 @@ internal sealed class TestBridge : IAsyncDisposable
 	/// <param name="findRunning">
 	/// 	The process list as a function, for a test that needs the time of the fake clock. It wins over <paramref name="running"/>.
 	/// </param>
+	/// <param name="readProcessorTime">
+	/// 	The processor time of Inventor, or null for one that cannot be read, so no call counts as hung.
+	/// </param>
+	/// <param name="isAutomation">
+	/// 	Tells if a process was started hidden, or null to read it from the process.
+	/// </param>
 	public TestBridge(
 		Func<int, string?>? checkHost = null,
 		IReadOnlyList<RunningInventor>? running = null,
 		Func<int, bool>? processRuns = null,
 		Func<int, bool>? isAddInDeployed = null,
 		ILogger<BridgeClient>? logger = null,
-		Func<int?, IReadOnlyList<RunningInventor>>? findRunning = null)
+		Func<int?, IReadOnlyList<RunningInventor>>? findRunning = null,
+		Func<int, TimeSpan?>? readProcessorTime = null,
+		Func<int, bool>? isAutomation = null)
 	{
-		Selection = new ReleaseSelection(Server.Prefix, environmentValue: string.Empty);
+		Selection = new ReleaseSelection(Server.Prefix, environmentValue: string.Empty, isAutomation: isAutomation);
 		Selection.Choose(2025);
 		// The defaults only, so a user's own settings file does not change the tests.
 		Client = new BridgeClient(
@@ -326,7 +334,8 @@ internal sealed class TestBridge : IAsyncDisposable
 			checkHost ?? (static _ => null),
 			findRunning ?? (_ => running ?? []),
 			isAddInDeployed ?? (static _ => true),
-			processRuns ?? (static _ => true));
+			processRuns ?? (static _ => true),
+			readProcessorTime ?? (static _ => null));
 	}
 
 	/// <summary>

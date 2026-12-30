@@ -87,6 +87,11 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string QuestionStateKey = "inventormcp/question-state";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that names the Inventor process that did not respond to a confirmed call.
+	/// </summary>
+	public const string NotRespondingKey = "inventormcp/not-responding";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Panel.html";
 
 	private static readonly Lazy<string> _html = new(ReadHtml);
@@ -149,7 +154,8 @@ internal static class ConfirmationPanel
 				if (IsAppOnly(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.App] });
 				// The start question shows in the panel. A start that asks nothing shows one line there.
-				else if (tool.ProtocolTool.Name == StartTool)
+				// The end by force asks with each setting.
+				else if (tool.ProtocolTool.Name == StartTool || ToolPipeline.RunsAgainAfterAnswer(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model] });
 				// Only the model calls a write tool. A panel that called one (ex. the viewer, which runs a script of Autodesk)
 				// would get the token of the confirmation in the result.
@@ -190,6 +196,50 @@ internal static class ConfirmationPanel
 	};
 
 	/// <summary>
+	/// 	The question that the panel shows for a call.
+	/// </summary>
+	/// <param name="call">
+	/// 	The call.
+	/// </param>
+	/// <param name="title">
+	/// 	The title of the tool, or null.
+	/// </param>
+	/// <param name="pending">
+	/// 	The token and the digest of the pending call.
+	/// </param>
+	/// <param name="canAlwaysAllow">
+	/// 	True to show "Always allow".
+	/// </param>
+	/// <param name="unsavedDocument">
+	/// 	The document with unsaved changes of the user, or null.
+	/// </param>
+	/// <param name="notResponding">
+	/// 	The Inventor process, when the server asks to end it because a call of the panel hangs. Null when the model asks.
+	/// </param>
+	internal static JsonObject Question(
+		CallToolRequestParams call,
+		string? title,
+		PendingToken pending,
+		bool canAlwaysAllow,
+		string? unsavedDocument = null,
+		int? notResponding = null) => new()
+		{
+			["token"] = pending.Token,
+			["digest"] = pending.Digest,
+			["tool"] = call.Name,
+			["title"] = title,
+			// All of the arguments: the caller refuses a call that is too long to show (see ToolPipeline.TooLongToConfirm).
+			["arguments"] = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented)),
+			["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
+			["endsByForce"] = ToolPipeline.EndsByForce(call.Name, call.Arguments),
+			["runsAgain"] = notResponding is null && ToolPipeline.RunsAgainAfterAnswer(call.Name),
+			["canAlwaysAllow"] = canAlwaysAllow,
+			["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
+			["document"] = unsavedDocument,
+			["notResponding"] = notResponding
+		};
+
+	/// <summary>
 	/// 	The result of a write call that waits for the user's answer in the panel.
 	/// </summary>
 	/// <remarks>
@@ -219,24 +269,10 @@ internal static class ConfirmationPanel
 	/// </returns>
 	public static CallToolResult WaitingResult(CallToolRequestParams call, string? title, PendingToken pending, SafetySettings settings, bool canAlwaysAllow, string? unsavedDocument = null)
 	{
-		// All of the arguments: the caller refuses a call that is too long to show (see ToolPipeline.TooLongToConfirm).
-		string arguments = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented));
-
 		JsonObject meta = new()
 		{
 			["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
-			[ConfirmationKey] = new JsonObject
-			{
-				["token"] = pending.Token,
-				["digest"] = pending.Digest,
-				["tool"] = call.Name,
-				["title"] = title,
-				["arguments"] = arguments,
-				["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
-				["canAlwaysAllow"] = canAlwaysAllow,
-				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
-				["document"] = unsavedDocument
-			}
+			[ConfirmationKey] = Question(call, title, pending, canAlwaysAllow, unsavedDocument)
 		};
 
 		string message = unsavedDocument is null
@@ -245,6 +281,16 @@ internal static class ConfirmationPanel
 
 		// The model tells the user which button to click, so the text names only the buttons that the panel shows.
 		string allowButtons = canAlwaysAllow ? "Allow Once or Always Allow" : "Allow Once";
+
+		if (ToolPipeline.EndsByForce(call.Name, call.Arguments))
+			allowButtons = "End Inventor";
+
+		string next = ToolPipeline.RunsAgainAfterAnswer(call.Name)
+			? $"Tell the user to answer in the panel, and stop. When the user clicks {allowButtons}, a message comes to you from the panel. " +
+				$"Then call {call.Name} again with the same arguments, which runs it. Do not call it before the answer."
+			: $"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
+				"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
+				"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health).";
 
 		if (SettingsMeta(settings) is { } settingsMeta)
 			meta[SettingsKey] = settingsMeta;
@@ -259,10 +305,7 @@ internal static class ConfirmationPanel
 						new
 						{
 							status = "waiting-for-user",
-							message = message +
-								$"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
-								"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
-								"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health)."
+							message = message + next
 						},
 						ToolPipeline.ResultSerializerOptions)
 				}

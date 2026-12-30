@@ -21,6 +21,7 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 	private readonly Func<int, DateTime?> _readStartTime = readStartTime ?? ReadStartTime;
 	private readonly Dictionary<int, DateTime> _started = [];
 	private readonly HashSet<int> _shielded = [];
+	private readonly HashSet<int> _hung = [];
 	private readonly Lock _gate = new();
 
 	/// <summary>
@@ -38,6 +39,7 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 		{
 			_started[processId] = startTime;
 			_ = _shielded.Remove(processId);
+			_ = _hung.Remove(processId);
 		}
 	}
 
@@ -66,6 +68,45 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 	{
 		lock (_gate)
 			return _shielded.Contains(processId);
+	}
+
+	/// <summary>
+	/// 	Records that a call to the process never returned.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void MarkHung(int processId)
+	{
+		lock (_gate)
+			_ = _hung.Add(processId);
+	}
+
+	/// <summary>
+	/// 	Takes the record of <see cref="MarkHung"/> back, for a process that works again.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void ClearHung(int processId)
+	{
+		lock (_gate)
+			_ = _hung.Remove(processId);
+	}
+
+	/// <summary>
+	/// 	Tells if <see cref="MarkHung"/> recorded the process.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	/// <returns>
+	/// 	True when it did.
+	/// </returns>
+	public bool IsHung(int processId)
+	{
+		lock (_gate)
+			return _hung.Contains(processId);
 	}
 
 	/// <summary>

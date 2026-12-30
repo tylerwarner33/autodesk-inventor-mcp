@@ -6,6 +6,24 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.1.0] - 2026-12-29
+
+### Added
+- `inventor_stop` with `endNotResponding` ends a hidden Inventor that hangs, by force. It asks you each time, because the unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- When a call hangs in a hidden Inventor, Claude Code asks you at once: keep waiting, or end Inventor. In Claude Desktop chat, the panel of the call asks. When that call had no panel, the panel of `inventor_stop` asks. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Changed
+- A tool call returns `inventor-not-responding` when Inventor does no work for 2 minutes and shows no dialog. Before, the call waited for all time. Nothing is ended, and later calls are not sent until Inventor answers. With `suppressRules`, the iLogic rules are turned on again when Inventor answers. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Fixed
+- `inventor_stop` works in Claude Desktop chat after you allow it in the panel. Before, it always failed with `not-started-here`. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel waits for a call that takes more than 1 minute. Before, it showed an error while the call still ran. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel shows how long a call runs. When you leave the chat while the call runs and come back, the panel shows how the call ended, or the next question. Before, that was lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Security
+- The secret token of a confirmation panel is a random value of 256 bits, not a GUID. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
 ## [5.0.8] - 2026-12-28
 
 ### Changed

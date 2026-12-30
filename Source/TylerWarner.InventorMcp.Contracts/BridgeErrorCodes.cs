@@ -16,6 +16,7 @@ public static class BridgeErrorCodes
 	public const string AmbiguousDocument = "ambiguous-document";
 	public const string Busy = "inventor-busy";
 	public const string BlockedByDialog = "blocked-by-dialog";
+	public const string NotResponding = "inventor-not-responding";
 	public const string UnsavedChanges = "unsaved-changes";
 	public const string ExecutionFailed = "execution-failed";
 	public const string UnknownOperation = "unknown-operation";

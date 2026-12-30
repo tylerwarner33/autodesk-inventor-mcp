@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 
@@ -17,12 +16,7 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 internal static partial class InventorTool
 {
 	/// <summary>
-	/// 	The <c>requestState</c> of a call that asked the user to choose a release.
-	/// </summary>
-	private const string ChooseReleaseState = "choose-release";
-
-	/// <summary>
-	/// 	Key of the elicitation in <c>inputRequests</c>, and of the field inside its form.
+	/// 	The field in the form that asks for a release.
 	/// </summary>
 	private const string ReleaseField = "release";
 
@@ -139,24 +133,7 @@ internal static partial class InventorTool
 		InventorRelease release;
 		string? releaseNote = null;
 
-		if (TryReadChosenRelease(context.Params, out ElicitResult? answer))
-		{
-			if (answer.IsAccepted is false)
-				return new { status = "canceled", message = "The user did not choose a release. Nothing was started." };
-
-			if (ReadChosenYear(answer) is not int chosenYear || deployed.Find(candidate => candidate.Year == chosenYear) is not InventorRelease chosen)
-			{
-				return new
-				{
-					error = "version-not-offered",
-					message = "The answer names a release that was not offered. Nothing was started.",
-					releases = deployed.Select(static candidate => candidate.DisplayName)
-				};
-			}
-
-			release = chosen;
-		}
-		else if (requested is int year)
+		if (requested is int year)
 		{
 			if (installed.FirstOrDefault(candidate => candidate.Year == year) is not InventorRelease named)
 			{
@@ -185,22 +162,38 @@ internal static partial class InventorTool
 		{
 			(release, releaseNote) = ChooseReleaseWithNoPerson(deployed, installations.DefaultYear());
 		}
-		else if (CanAskUser(context.Server))
-		{
-			throw new InputRequiredException(
-				new Dictionary<string, InputRequest>(StringComparer.Ordinal) { [ReleaseField] = InputRequest.ForElicitation(ChooseReleaseForm(deployed)) },
-				ChooseReleaseState);
-		}
 		else
 		{
-			return new
+			if (await AskReleaseAsync(context.Server, deployed, cancellationToken).ConfigureAwait(false) is not { } answer)
 			{
-				error = "version-required",
-				message = "More than one Inventor release has the MCP bridge add-in, and this client cannot show a choice. " +
-					"Ask the user which release to start, then call inventor_start again with version set to its year.",
-				releases = deployed.Select(static candidate => candidate.DisplayName),
-				notDeployed
-			};
+				return new
+				{
+					error = "version-required",
+					message = "More than one Inventor release has the MCP bridge add-in, and this client cannot show a choice. " +
+						"Ask the user which release to start, then call inventor_start again with version set to its year.",
+					releases = deployed.Select(static candidate => candidate.DisplayName),
+					notDeployed
+				};
+			}
+
+			if (answer.IsAccepted is false)
+				return new { status = "canceled", message = "The user did not choose a release. Nothing was started." };
+
+			if (ReadChosenYear(answer) is not int chosenYear || deployed.Find(candidate => candidate.Year == chosenYear) is not InventorRelease chosen)
+			{
+				return new
+				{
+					error = "version-not-offered",
+					message = "The answer names a release that was not offered. Nothing was started.",
+					releases = deployed.Select(static candidate => candidate.DisplayName)
+				};
+			}
+
+			// An Inventor can start while the question is open.
+			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, jobs, chosen.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedMeanwhile)
+				return startedMeanwhile;
+
+			release = chosen;
 		}
 
 		string modeSource = StartMode.FromArgument;
@@ -225,8 +218,8 @@ internal static partial class InventorTool
 			saved = choice.Saved;
 
 			// An Inventor can start while the question is open.
-			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, jobs, release.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedMeanwhile)
-				return startedMeanwhile;
+			if (newInstance is false && await ReportRunningAsync(bridge, selection, installations, started, jobs, release.Year, hidden, cancellationToken).ConfigureAwait(false) is object startedDuringQuestion)
+				return startedDuringQuestion;
 		}
 
 		bool startHidden = hidden is true;
@@ -686,17 +679,29 @@ internal static partial class InventorTool
 			.Where(processId => existing?.Contains(processId) is not true)];
 
 	/// <summary>
-	/// 	True when the client can show a form for this request.
+	/// 	Asks the user which release to start, the same way as the other questions of the server.
 	/// </summary>
 	/// <remarks>
-	/// 	Must be the request's server. On 2026-07-28 the client declares its capabilities with each request, and the
-	/// 	root server's are null.
+	/// 	The server must be the server of the request. On 2026-07-28 the client declares its capabilities with each
+	/// 	request, and the capabilities of the root server are null.
 	/// </remarks>
-	private static bool CanAskUser(McpServer server) =>
-		server.IsMrtrSupported
-		&& server.ClientCapabilities?.Elicitation is { } elicitation
-		// An empty elicitation capability means form mode. Only a client that declares URL mode alone cannot show a form.
-		&& (elicitation.Form is not null || elicitation.Url is null);
+	/// <returns>
+	/// 	The answer, or null when the client cannot show the question.
+	/// </returns>
+	private static async Task<ElicitResult?> AskReleaseAsync(McpServer server, IReadOnlyList<InventorRelease> releases, CancellationToken cancellationToken)
+	{
+		if (ToolPipeline.CanAskUser(server) is false)
+			return null;
+
+		try
+		{
+			return await server.ElicitAsync(ChooseReleaseForm(releases), cancellationToken).ConfigureAwait(false);
+		}
+		catch (McpException)
+		{
+			return null;
+		}
+	}
 
 	private static ElicitRequestParams ChooseReleaseForm(IReadOnlyList<InventorRelease> releases) => new()
 	{
@@ -721,24 +726,6 @@ internal static partial class InventorTool
 			Required = [ReleaseField]
 		}
 	};
-
-	/// <summary>
-	/// 	Reads the user's answer when this call is the retry after the form.
-	/// </summary>
-	private static bool TryReadChosenRelease(CallToolRequestParams? parameters, [NotNullWhen(true)] out ElicitResult? answer)
-	{
-		answer = null;
-
-		if (parameters?.RequestState != ChooseReleaseState
-			|| parameters.InputResponses?.TryGetValue(ReleaseField, out InputResponse? response) is not true)
-		{
-			return false;
-		}
-
-		answer = response.Deserialize(InputResponse.ElicitResultJsonTypeInfo);
-
-		return answer is not null;
-	}
 
 	private static int? ReadChosenYear(ElicitResult answer)
 	{

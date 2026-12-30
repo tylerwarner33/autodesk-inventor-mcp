@@ -222,6 +222,7 @@ before the model loads a tool. A rule that matters with one tool goes where the 
 | `suppressRules` and `runRuleAfter` for several parameters | The descriptions of `inventor_set_parameter` and `inventor_set_parameters`, and the `ilogic-tools` skill |
 | Look a member up with `inventor_api_lookup` | The description of `inventor_eval_csharp` |
 | `blocked-by-dialog`, read it with `inventor_dialogs` | The `blocked-by-dialog` result |
+| `inventor-not-responding`, do not retry and ask the user | The `inventor-not-responding` result |
 | What the server did with a dialog, and what to tell the user | `blockingDialogsNote` next to `blockingDialogs` in the result |
 | Never answer a question dialog for the user | The `blocked-by-dialog` result, and the description of `inventor_dialog_click` |
 | Keep each call under about 10 s | The descriptions of `inventor_eval_csharp` and `inventor_run_ilogic`, and the warning on a result over 10 s |
@@ -390,7 +391,8 @@ connections, so the tool does only what the server knows for certain:
 	started process exited.
 - The process must be the one this session uses, because the check for unsaved changes (a canned snippet that reads
 	`Dirty`) runs through the session's bridge.
-- The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. There is no force option.
+- The close is `Process.CloseMainWindow` (`WM_CLOSE`), so Inventor runs its own shutdown. The only end by force is
+	`endNotResponding`, for a hidden Inventor that hangs. See "A call that hangs does not wait for all time".
 - `confirmWriteTools` confirms it, and the read-only tool set does not have it.
 
 Not selected: `Application.Quit()` over the bridge for an Inventor with a window, because it would end the add-in that
@@ -424,8 +426,8 @@ The user decides, not the server: both modes are right for different work, so ne
 layers of the other tool settings, so a project can set its own mode with `INVENTORMCP_START_MODE`. Its default is
 `ask`, and the question comes only when a new process must start.
 
-- The question uses `ElicitAsync`, the path of the write confirmation. The release choice uses a Multi Round-Trip
-	Request. Claude Code shows both, one after the other.
+- The question uses `ElicitAsync`, the path of the write confirmation and of the release choice. Claude Code shows both
+	questions of a start, one after the other.
 - Esc and a decline start nothing. `claude -p` starts hidden. Both Esc and `claude -p` answer `cancel`, so
 	`ClientSession` needs two signals: `CLAUDE_CODE_ENTRYPOINT` is `sdk-cli`, and the answer came in less than 500 ms. The
 	variable alone is not safe, because an interactive session can inherit it. The variable is not documented: with an
@@ -480,6 +482,8 @@ no user can see.
 	Inventor with a window.
 - At a normal end, the flag goes off after the cleanup for each Inventor whose add-in answered. The cleanup can leave it
 	open with unsaved changes, or reach its time limit, and the job must not end that Inventor.
+- An Inventor that `HungCallWatch` marked, and that does not answer the cleanup, keeps its flag, so its job ends it. See the
+	next section.
 - An Inventor that still loads at a normal end keeps its flag, so its job ends it. No tool call reached it, so it holds no work
 	of the session, and no later server could find it.
 - The flag also goes off when another program got the hidden Inventor through COM (`inventor-taken`). That program works in
@@ -487,6 +491,68 @@ no user can see.
 - A failed assignment is a warning in the log. The start continues.
 - The server is never in a job of its own, and Inventor keeps its normal start. Windows nests jobs, so this works when a client
 	or `dotnet tool exec` already has the server in a job.
+
+### A call that hangs does not wait for all time
+
+A deadlock in Inventor gives no dialog and no answer. The processor time of Inventor tells it from a long call: less than
+5 % of one core in each 10 s, and no open dialog, is no work (`ProcessorIdleTime`). A call that works (ex. a large rebuild)
+has no limit, because an early end can lose work. A total time limit was rejected for this reason.
+
+**While the client is connected**, the call returns `inventor-not-responding` after 2 minutes with no work
+(`BridgeClient.NotRespondingAfter`), and the user decides:
+
+- Nothing ends, and the request is not canceled. A call can also wait with no work (ex. for a network drive, or for a selection
+	in the window), and then gets this message although nothing is wrong.
+- Until Inventor answers that request, each later call that uses the main thread returns the same error and is not sent. If not,
+	a retry of a write would run after the first one, when nobody expects it.
+- This also applies to the other server processes of the Windows session, because Claude Desktop runs two. The process whose call
+	hangs holds a named Windows object (`HungInventorSignal`). Not selected: a file, which stays after a crash and would then refuse
+	the calls to an Inventor that works.
+- A call with `suppressRules` cannot turn the iLogic rules on again while Inventor hangs. The bridge does it when Inventor answers.
+- `inventor_stop` with `endNotResponding` ends the process by force. It must be a hidden Inventor that this server started, with no
+	window, and it must show no work for 10 s more after the user confirmed.
+- That call always asks the user, also with "Always Allow" or `confirmWriteTools` off, because the unsaved changes are lost. A
+	client that can show neither a question nor a panel gets a refusal.
+
+How the user gets the question:
+
+- **A client that can show a form** (ex. Claude Code) asks at the call that hangs, one time: keep waiting, or end Inventor
+	(`HungInventorQuestion`). It asks only when the server can end that Inventor. Only the explicit choice ends it. Decline keeps
+	waiting, and cancel (Esc, or `claude -p`) gives the error to the model.
+- **Claude Desktop chat** asks in the panel of the call that hangs, when the user confirmed that call in a panel. Else the panel of
+	`inventor_stop` asks, after the user tells the model to end Inventor. Not selected: a panel at each call that hangs, because
+	Desktop reads from `tools/list` which tools have a panel, so each tool would need one.
+- Desktop runs a confirmed call in a second server process, which did not start the Inventor. So the panel only records the answer
+	(`PendingConfirmations.Approve`), and the model calls `inventor_stop` again in the first process. The approval holds the token
+	that only the first process gave, and works one time, for the same arguments. This applies to each `inventor_stop`.
+- A confirmed call can also hang in the second process. It leaves a record with the same token (`RecordNotResponding`). The first
+	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s. A lost or refused connection
+	is no answer.
+- No record holds the token itself, only a code that the token makes (HMAC). A snippet that the user allowed one time can read the
+	files, and with a token it could give itself "Always Allow". The first process accepts a token for 80 minutes, because the panel
+	waits 1 hour for a call.
+- The question about unsaved changes comes from the second process and has its own token. The records of that call still use the first
+	token, because the first process knows no other.
+- The second process does not know if the server can end that Inventor, so the first process writes it in the pending call
+	(`canEnd`). The second process asks. After End Inventor, it leaves a request with the token of the first question, because the
+	first process trusts only a token that it gave. The first process (`HungInventorEnder`) runs `inventor_stop` with all of its
+	checks, and writes the result back. Not selected: a message that tells the model to call `inventor_stop`. The model did not
+	propose that call, and Claude refused it, because a message of a panel is not text of the user.
+- Desktop can build the panel again while a call runs, and the result then goes to a page that is gone. So the second process keeps
+	the run and its next question in memory, and the new page asks for them. Only one page sends the message to the model.
+
+**When the client closes stdin or crashes**, the MCP library lets the running calls finish, with no time limit. `HungCallWatch`
+then stops the host after 5 minutes with no work, which cancels the call:
+
+- `HiddenInventorCleanup` still asks the Inventor for 20 s. One that answers closes, or shows its window with unsaved changes. One
+	that does not answer ends with its job, because nobody can see it or save its work.
+- When the call already returned `inventor-not-responding`, no call runs, so the host stops at once. The cleanup then ends the
+	Inventor after 20 s more with no answer and with no work in the last 10 s. It tries again when the connection fails, because an
+	add-in whose runtime is blocked answers no handshake. An Inventor that worked in the last 10 s stays, also when `HungCallWatch`
+	found it hung before. Without this, the hidden process stays for all
+	time. The first 10 s do not count, because the add-in works for the new connection also when the main thread hangs.
+- The risk: a call that waits that long with no work and then does not answer loses its unsaved changes.
+- An Inventor with a window stays in each case. Only the server ends.
 
 ### The installer
 
@@ -531,8 +597,10 @@ to wait with `waitSeconds`, never with a shell loop, because a pipe name in a sh
 add-in accepts calls.
 
 The release is resolved before anything starts. The tool offers only installed releases with a deployed manifest. When
-several qualify, it asks through MCP elicitation, which 2026-07-28 carries as a Multi Round-Trip Request: the tool
-throws `InputRequiredException`, the client retries with the answer, and the retry repeats each check. Read the
+several qualify, it asks through MCP elicitation with `ElicitAsync`, as each other question of the server does. The call waits
+in memory for the answer, so no state goes through the client, and nothing needs a signature. Not selected:
+`InputRequiredException`, which works on a stateless HTTP server, but the tool must then sign its `requestState`, and this
+server uses only stdio. Read the
 client's capabilities from the request's server, because 2026-07-28 declares them per request. A client without
 elicitation gets `version-required`. Claude Code 2.1.355 shows the form (see `.agents/rules/mcp-clients.md`).
 
@@ -934,7 +1002,7 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	calls. The panel is the TypeScript project `Source/TylerWarner.InventorMcp.UI` (the `App` class of `@modelcontextprotocol/ext-apps`),
 	which Vite builds into one HTML file because the host reads a single resource. So a call that waits for the panel is a file in `%LOCALAPPDATA%\TylerWarner\InventorMcp\Confirmations\`
 	(`PendingConfirmations`), and the panel's process runs it, with the release of the model's session. The token is a
-	GUID in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
+	random value of 256 bits in the result `_meta`, which the model does not see, and works one time. The file name is a hash of the token,
 	so a program that lists the folder cannot answer. A digest binds the answer to the call that the panel showed. An
 	"Always allow" answer leaves a grant with the token, which is how the model's process learns of it. The write tools
 	declare the visibility `model` only, so a panel (ex. the viewer) cannot start a write and get its token. `inventor_confirm`,
