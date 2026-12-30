@@ -343,7 +343,8 @@ async function claimMessage(questionToken: string, otherwise: boolean): Promise<
 /** Shows that the call runs, with the time after 10 s, so a long call does not look like a click that did nothing. */
 function showRunning(seconds: number): void {
 	const shown = Math.floor(seconds / 10) * 10;
-	showStatus(shown === 0 ? "Running the call..." : `Running the call... ${shown} s. Inventor did not answer yet.`);
+	const what = hungProcess === null ? "Running the call..." : "Ending Inventor...";
+	showStatus(shown === 0 ? what : hungProcess === null ? `${what} ${shown} s. Inventor did not answer yet.` : `${what} ${shown} s.`);
 }
 
 const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -460,9 +461,9 @@ function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>
 		return "Inventor does not respond. The call was not canceled, so it can still change the model. Tell Claude to wait, or to end Inventor.";
 	}
 
-	const first = failed ? "The call did not run, or it failed." : hungProcess !== null
-		? "Allowed. Claude must call inventor_stop to end Inventor."
-		: runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
+	const first = hungProcess !== null
+		? failed ? "Inventor was not ended." : "Inventor was ended. Its unsaved changes are lost."
+		: failed ? "The call did not run, or it failed." : runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
 	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
 
 	if (choice !== "always-allow") {
@@ -643,9 +644,11 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, hun
 					: "Nothing was ended. Do not end Inventor another way."
 				: "Nothing changed. Continue without this change, and do not make it another way."
 		: runsAgain && failed === false
-			? hungProcess !== null
-				? `Inventor (process ${hungProcess}) does not respond to the call that I allowed before. Nothing was ended yet. Call inventor_stop with processId ${hungProcess} and endNotResponding true to end it.`
-				: `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
+			? `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
+		: hungProcess !== null
+			? failed
+				? `Inventor (process ${hungProcess}) did not respond to the call that I allowed before. I clicked End Inventor, but the server did not end it. Read the state with inventor_session.`
+				: `Inventor (process ${hungProcess}) did not respond to the call that I allowed before. I clicked End Inventor, and the server ended it. That call did not finish, and unsaved changes are lost. This session uses no Inventor now, and there is nothing to end.`
 		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
@@ -694,7 +697,12 @@ async function answer(choice: Answer): Promise<void> {
 	const started = Date.now();
 	answeredHere = true;
 	setConfirmButtons(false);
-	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
+
+	if (choice === "deny") {
+		showStatus("Sending your answer...");
+	} else {
+		showRunning(0);
+	}
 
 	const progress = choice === "deny" ? undefined : setInterval(() => showRunning((Date.now() - started) / 1000), 10000);
 
@@ -719,7 +727,7 @@ async function answer(choice: Answer): Promise<void> {
 		showStatus(doneText(choice, failed, result._meta ?? {}));
 
 		// The status line says all that the result of an accepted Deny says.
-		if (text !== "" && ((choice !== "deny" && runsAgain === false) || failed)) {
+		if (text !== "" && ((choice !== "deny" && runsAgain === false && hungProcess === null) || failed)) {
 			page.result.hidden = false;
 			showResult(formatResult(text));
 		}

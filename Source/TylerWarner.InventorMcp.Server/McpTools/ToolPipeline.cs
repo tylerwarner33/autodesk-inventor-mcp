@@ -139,7 +139,21 @@ internal static class ToolPipeline
 			.AddSingleton(static _ => new StartedInventors())
 			.AddSingleton<HiddenInventorJobs>()
 			.AddHostedService<HiddenInventorCleanup>()
-			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
+			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()))
+			.AddHostedService(static provider => new HungInventorEnder(
+				provider.GetRequiredService<PendingConfirmations>(),
+				(processId, cancellationToken) => InventorTool.StopAsync(
+					provider.GetRequiredService<BridgeClient>(),
+					provider.GetRequiredService<ReleaseSelection>(),
+					provider.GetRequiredService<StartedInventors>(),
+					provider.GetRequiredService<IBlockingDialogs>(),
+					provider.GetRequiredService<TimeProvider>(),
+					provider.GetRequiredService<PendingConfirmations>(),
+					processId,
+					endNotResponding: true,
+					cancellationToken),
+				provider.GetRequiredService<TimeProvider>(),
+				provider.GetRequiredService<ILogger<HungInventorEnder>>()));
 
 	/// <summary>
 	/// 	Registers the tools that the settings permit.

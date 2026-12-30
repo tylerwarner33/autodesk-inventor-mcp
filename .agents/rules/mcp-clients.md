@@ -39,6 +39,9 @@ Checked with 19.28495.1 and 19.39161.7:
 	can take longer. Desktop let a panel call run for 124 s.
 - **Desktop stops a call of the model after 180 s** with `Request timed out`, and cancels it in the server. So the time after
 	which the server reports that Inventor hangs must stay well below 3 minutes.
+- **Claude can refuse what a panel message asks.** The model reads it as a message of the app, not of the user. It continued a call
+	that it proposed itself (`inventor_stop`), but it did not make a new call that ends a process. So a button must do its work in
+	the server, and the message only says what happened.
 - **Desktop builds the panel again while a confirmed call runs**, ex. when the user looks at another chat. The call goes on, but
 	its result goes to the page that is gone. So the server keeps the run of the call in memory, and the new page asks for it.
 - Desktop hides an app-only tool (`visibility: ["app"]`) from the model. The model does not see the `_meta` of a result.

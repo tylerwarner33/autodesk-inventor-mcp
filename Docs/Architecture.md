@@ -524,8 +524,10 @@ How the user gets the question:
 - A confirmed call can also hang in the second process. It leaves a record with the same token (`RecordNotResponding`). The first
 	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s.
 - The second process does not know if the server can end that Inventor, so the first process writes it in the pending call
-	(`canEnd`). The second process asks, and writes the approval with the token of the first question, because the first process
-	trusts only a token that it gave.
+	(`canEnd`). The second process asks. After End Inventor, it leaves a request with the token of the first question, because the
+	first process trusts only a token that it gave. The first process (`HungInventorEnder`) runs `inventor_stop` with all of its
+	checks, and writes the result back. Not selected: a message that tells the model to call `inventor_stop`. The model did not
+	propose that call, and Claude refused it, because a message of a panel is not text of the user.
 - Desktop can build the panel again while a call runs, and the result then goes to a page that is gone. So the second process keeps
 	the run and its next question in memory, and the new page asks for them. Only one page sends the message to the model.
 

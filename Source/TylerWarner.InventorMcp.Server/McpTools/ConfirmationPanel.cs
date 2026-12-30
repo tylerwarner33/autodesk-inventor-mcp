@@ -232,7 +232,7 @@ internal static class ConfirmationPanel
 			["arguments"] = ToolPipeline.Visible(JsonSerializer.Serialize(call.Arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal), _indented)),
 			["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
 			["endsByForce"] = ToolPipeline.EndsByForce(call.Name, call.Arguments),
-			["runsAgain"] = ToolPipeline.RunsAgainAfterAnswer(call.Name),
+			["runsAgain"] = notResponding is null && ToolPipeline.RunsAgainAfterAnswer(call.Name),
 			["canAlwaysAllow"] = canAlwaysAllow,
 			["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
 			["document"] = unsavedDocument,

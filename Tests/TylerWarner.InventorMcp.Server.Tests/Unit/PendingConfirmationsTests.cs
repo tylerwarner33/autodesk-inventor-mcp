@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using TylerWarner.InventorMcp.Server.Services;
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
@@ -293,34 +294,82 @@ public sealed class PendingConfirmationsTests : IDisposable
 	}
 
 	/// <summary>
-	/// 	The panel process asks to end the Inventor that a confirmed call hangs in. The process of the model knows only the
-	/// 	token of the first question.
+	/// 	The panel process asks to end the Inventor that a confirmed call hangs in. The process of the model owns it, and
+	/// 	knows only the token of the first question.
 	/// </summary>
 	[Fact]
-	public void EndQuestionOfThePanelProcessApprovesTheCallInTheProcessOfTheModel()
+	public async Task ClickOnEndInventorReachesTheProcessThatOwnsIt()
 	{
-		const string Stop = """{"processId":5,"endNotResponding":true}""";
 		PendingConfirmations model = new(_folder, _time);
 		PendingConfirmations panel = new(_folder, _time);
 		PendingToken write = model.Add("inventor_eval_csharp", arguments: null, releaseYear: 2025, processId: 5, canEnd: true);
 		Assert.True(panel.Take(write.Token, write.Digest)!.CanEnd);
-		panel.RecordNotResponding(write.Token, 5);
+		Assert.Null(panel.FirstTokenOf(write.Token));
 
-		PendingToken end = panel.Add("inventor_stop", StopArguments(Stop), releaseYear: 2025, processId: 5, firstToken: write.Token);
-		Assert.False(model.TakeApproval("inventor_stop", StopArguments(Stop)));
+		PendingToken question = panel.Add("inventor_stop", StopArguments("""{"processId":5,"endNotResponding":true}"""), releaseYear: 2025, processId: 5, firstToken: write.Token);
+		Assert.False(panel.Take(question.Token, question.Digest)!.CanEnd);
+		string first = panel.FirstTokenOf(question.Token)!;
+		Assert.Equal(write.Token, first);
 
-		PendingCall call = panel.Take(end.Token, end.Digest)!;
-		Assert.False(call.CanEnd);
-		panel.Approve(end.Token, call.Tool, call.Arguments);
+		List<int> ended = [];
+		using HungInventorEnder ender = new(
+			model,
+			(processId, _) =>
+			{
+				ended.Add(processId);
+				return ended.Count == 1 ? Task.FromResult<object>(new { status = "ended" }) : throw new InvalidOperationException("No access.");
+			},
+			_time,
+			NullLogger<HungInventorEnder>.Instance);
+		await ender.StartAsync(TestContext.Current.CancellationToken);
 
-		Assert.False(panel.TakeApproval("inventor_stop", StopArguments(Stop)));
-		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":6,"endNotResponding":true}""")));
-		Assert.False(model.TakeApproval("inventor_eval_csharp", arguments: null));
-		Assert.True(model.TakeApproval("inventor_stop", StopArguments(Stop)));
-		Assert.False(model.TakeApproval("inventor_stop", StopArguments(Stop)));
+		panel.RequestEnd(first, 5);
+		Assert.Contains("ended", await ResultAsync(), StringComparison.Ordinal);
+		Assert.False(panel.WithdrawEnd(first));
+		Assert.Equal([5], ended);
 
-		// inventor_stop still needs to know that this Inventor did not respond.
-		Assert.True(model.DidNotRespond(5));
+		// An error does not stop the server.
+		File.Delete(Assert.Single(Directory.GetFiles(_folder, "*.ended")));
+		panel.RequestEnd(first, 5);
+		Assert.Contains("not-ended", await ResultAsync(), StringComparison.Ordinal);
+
+		await ender.StopAsync(TestContext.Current.CancellationToken);
+
+		async Task<string> ResultAsync()
+		{
+			await TestBridge.WaitUntilAsync(() =>
+			{
+				_time.Advance(HungInventorEnder.CheckInterval);
+				return panel.ReadEndResult(first) is not null;
+			});
+
+			return panel.ReadEndResult(first)!;
+		}
+	}
+
+	[Fact]
+	public void OldWithdrawnOrForgedEndRequestDoesNotCount()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		string token = model.Add("inventor_eval_csharp", arguments: null, releaseYear: 2025, processId: 5, canEnd: true).Token;
+
+		panel.RequestEnd(token, 5);
+		Assert.True(panel.WithdrawEnd(token));
+		Assert.Null(model.TakeEndRequest());
+
+		panel.RequestEnd(token, 5);
+		Assert.Null(panel.TakeEndRequest());
+		_time.Advance(PendingConfirmations.EndRequestLifetime + TimeSpan.FromSeconds(1));
+		Assert.Null(model.TakeEndRequest());
+
+		string file = Path.GetFileNameWithoutExtension(Assert.Single(Directory.GetFiles(_folder, "*.json")));
+		File.WriteAllText(Path.Combine(_folder, file + ".end"), $"{Guid.NewGuid():D}\n5 {_time.GetUtcNow():O}");
+		Assert.Null(model.TakeEndRequest());
+
+		panel.RequestEnd(token, 5);
+		Assert.Equal((token, 5), model.TakeEndRequest());
+		Assert.Null(model.TakeEndRequest());
 	}
 
 	private static Dictionary<string, JsonElement> StopArguments(string json) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;

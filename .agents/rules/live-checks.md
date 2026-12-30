@@ -91,7 +91,7 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 	the process, and Claude says so.
 - **Claude Desktop chat, with the confirmation on** (`INVENTORMCP_CONFIRM_WRITE_TOOLS=true`). Click Allow Once, look at another chat,
 	and come back. **Expect:** the panel counts the time. After about 2 minutes, the same panel shows End Inventor and Keep It.
-	After End Inventor, Claude calls `inventor_stop`, and the process ends.
+	After End Inventor, the process ends in about 12 s, and Claude says that it ended. Claude asks nothing.
 - **Claude Desktop chat, with the confirmation off.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end
 	it, the panel of `inventor_stop` shows End Inventor and Keep It.
 

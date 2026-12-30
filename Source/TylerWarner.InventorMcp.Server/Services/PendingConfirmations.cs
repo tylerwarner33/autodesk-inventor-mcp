@@ -73,6 +73,15 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 	private const string HungExtension = ".hung";
 
+	private const string EndRequestExtension = ".end";
+
+	private const string EndResultExtension = ".ended";
+
+	/// <summary>
+	/// 	How long a request to end an Inventor is valid. Short, because the process that owns the Inventor looks each second.
+	/// </summary>
+	public static readonly TimeSpan EndRequestLifetime = TimeSpan.FromSeconds(15);
+
 	/// <summary>
 	/// 	The tokens that this process gave, by the hash of the token, for the grants.
 	/// </summary>
@@ -121,8 +130,8 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// 	True when this process can end the Inventor process by force (see <c>InventorTool.CanEndByForce</c>).
 	/// </param>
 	/// <param name="firstToken">
-	/// 	The token of the question whose call led to this one, when this process runs only the calls of the panel. An
-	/// 	approval then goes to the process that gave that token.
+	/// 	The token of the question whose call led to this one, when this process runs only the calls of the panel. The
+	/// 	process that gave that token then does what the user answers (see <see cref="RequestEnd"/>).
 	/// </param>
 	/// <returns>
 	/// 	The token, which goes only to the panel, and the digest of the call, which the panel sends back.
@@ -433,7 +442,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// 	The arguments that the panel showed.
 	/// </param>
 	public void Approve(string token, string tool, IDictionary<string, JsonElement>? arguments) => WriteRecord(
-		_firstTokens.TryGetValue(HashOf(token), out string? first) ? first : token,
+		token,
 		ApprovalExtension,
 		$"{ApprovalOf(tool, arguments)} {time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)}");
 
@@ -455,27 +464,14 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 		foreach ((string hash, IssuedToken issued) in _issued)
 		{
-			if (ReadRecord(hash, issued, ApprovalExtension)?.Split(' ') is not [string approved, string text]
+			if (ReadRecord(hash, issued.Token, ApprovalExtension)?.Split(' ') is not [string approved, string text]
 				|| string.Equals(approved, approval, StringComparison.Ordinal) is false)
 			{
 				continue;
 			}
 
-			string path = Path.Combine(Folder, hash + ApprovalExtension);
-			string taken = $"{path}.{Guid.NewGuid():N}.taken";
-
-			try
-			{
-				// A move is atomic, so of two calls at the same time only one gets the approval.
-				File.Move(path, taken);
-				File.Delete(taken);
-			}
-			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-			{
-				continue;
-			}
-
-			if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset answered)
+			if (TakeRecord(hash, ApprovalExtension)
+				&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset answered)
 				&& time.GetUtcNow() - answered <= Lifetime)
 			{
 				return true;
@@ -508,9 +504,81 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	/// </param>
 	public bool DidNotRespond(int processId) =>
 		_issued.Any(entry => string.Equals(
-			ReadRecord(entry.Key, entry.Value, HungExtension),
+			ReadRecord(entry.Key, entry.Value.Token, HungExtension),
 			processId.ToString(CultureInfo.InvariantCulture),
 			StringComparison.Ordinal));
+
+	/// <summary>
+	/// 	The token of the question that led to this one, when this process asked it after a call of the panel.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
+	/// </param>
+	public string? FirstTokenOf(string token) => _firstTokens.TryGetValue(HashOf(token), out string? first) ? first : null;
+
+	/// <summary>
+	/// 	Asks the process that owns an Inventor to end it, after the user clicked End Inventor.
+	/// </summary>
+	/// <param name="firstToken">
+	/// 	The token that the owner gave (see <see cref="FirstTokenOf"/>).
+	/// </param>
+	/// <param name="processId">
+	/// 	The Inventor process.
+	/// </param>
+	public void RequestEnd(string firstToken, int processId) => WriteRecord(
+		firstToken,
+		EndRequestExtension,
+		string.Create(CultureInfo.InvariantCulture, $"{processId} {time.GetUtcNow():O}"));
+
+	/// <summary>
+	/// 	Takes a request of <see cref="RequestEnd"/> back.
+	/// </summary>
+	/// <returns>
+	/// 	True when the owner did not take the request, so it ends nothing.
+	/// </returns>
+	public bool WithdrawEnd(string firstToken) => TakeRecord(HashOf(firstToken), EndRequestExtension);
+
+	/// <summary>
+	/// 	Takes a request to end an Inventor, for a token that this process gave.
+	/// </summary>
+	/// <returns>
+	/// 	The token and the Inventor process, or null when there is no request.
+	/// </returns>
+	public (string Token, int ProcessId)? TakeEndRequest()
+	{
+		foreach ((string hash, IssuedToken issued) in _issued)
+		{
+			if (ReadRecord(hash, issued.Token, EndRequestExtension)?.Split(' ') is [string process, string text]
+				&& TakeRecord(hash, EndRequestExtension)
+				&& int.TryParse(process, NumberStyles.None, CultureInfo.InvariantCulture, out int processId)
+				&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset asked)
+				&& time.GetUtcNow() - asked <= EndRequestLifetime)
+			{
+				return (issued.Token, processId);
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// 	Records what happened to the Inventor of <see cref="TakeEndRequest"/>, for the process of the panel.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token of the request.
+	/// </param>
+	/// <param name="json">
+	/// 	The result of <c>inventor_stop</c>, on one line.
+	/// </param>
+	public void RecordEndResult(string token, string json) => WriteRecord(token, EndResultExtension, json);
+
+	/// <summary>
+	/// 	Reads the result of a request of <see cref="RequestEnd"/>.
+	/// </summary>
+	/// <returns>
+	/// 	The JSON, or null when the owner has no result yet.
+	/// </returns>
+	public string? ReadEndResult(string firstToken) => ReadRecord(HashOf(firstToken), firstToken, EndResultExtension);
 
 	/// <summary>
 	/// 	Removes the files of calls that nobody answered, the grants that nobody used, and the old answers.
@@ -592,7 +660,12 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		try
 		{
 			_ = Directory.CreateDirectory(Folder);
-			File.WriteAllText(Path.Combine(Folder, HashOf(token) + extension), $"{token}\n{text}");
+
+			// The other process must not read a half of the record.
+			string path = Path.Combine(Folder, HashOf(token) + extension);
+			string written = $"{path}.{Guid.NewGuid():N}.new";
+			File.WriteAllText(written, $"{token}\n{text}");
+			File.Move(written, path, overwrite: true);
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 		{
@@ -601,9 +674,30 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	}
 
 	/// <summary>
-	/// 	Reads a record that holds the token of this process, or null.
+	/// 	Removes a record. A move is atomic, so of two calls at the same time only one gets the record.
 	/// </summary>
-	private string? ReadRecord(string hash, IssuedToken issued, string extension)
+	private bool TakeRecord(string hash, string extension)
+	{
+		string path = Path.Combine(Folder, hash + extension);
+		string taken = $"{path}.{Guid.NewGuid():N}.taken";
+
+		try
+		{
+			File.Move(path, taken);
+			File.Delete(taken);
+
+			return true;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// 	Reads a record that holds the expected token, or null.
+	/// </summary>
+	private string? ReadRecord(string hash, string expected, string extension)
 	{
 		string path = Path.Combine(Folder, hash + extension);
 
@@ -611,7 +705,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 		{
 			return File.Exists(path)
 				&& File.ReadAllText(path).Split('\n') is [string token, string text]
-				&& CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(issued.Token))
+				&& CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(expected))
 				? text
 				: null;
 		}

@@ -21,6 +21,12 @@ internal static partial class InventorTool
 	private const string SecondQuestionAnswer = "second-question";
 
 	/// <summary>
+	/// 	How long the panel waits for the process that ends the Inventor. That process waits 10 s for a sign of work, and up
+	/// 	to 30 s for the end.
+	/// </summary>
+	private static readonly TimeSpan _endWaitLimit = TimeSpan.FromSeconds(60);
+
+	/// <summary>
 	/// 	Runs or drops a write call with the answer that the user gave in the confirmation panel.
 	/// </summary>
 	/// <remarks>
@@ -112,12 +118,15 @@ internal static partial class InventorTool
 		}
 
 		// The process of the model owns the Inventor, so it runs the call. A saved "Always allow" needs no approval.
-		bool runsAgain = ToolPipeline.RunsAgainAfterAnswer(call.Tool);
+		string? firstToken = confirmations.FirstTokenOf(token);
+		bool runsAgain = firstToken is null && ToolPipeline.RunsAgainAfterAnswer(call.Tool);
 
 		if (runsAgain && (alwaysAllow is false || saveProblem is not null))
 			confirmations.Approve(token, call.Tool, call.Arguments);
 
-		async Task<CallToolResult> RunAsync() => runsAgain
+		async Task<CallToolResult> RunAsync() => firstToken is not null
+			? await EndInOwnerAsync(confirmations, context.Services!.GetRequiredService<TimeProvider>(), firstToken, call.ProcessId!.Value, cancellationToken).ConfigureAwait(false)
+			: runsAgain
 			? PanelText(new { allowed = call.Tool, message = $"The user allowed the call. It did not run yet: call {call.Tool} again with the same arguments." })
 			: ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
 
@@ -141,7 +150,7 @@ internal static partial class InventorTool
 			failed = result.IsError is true;
 
 			// The process of the model does not see this call, so it learns here that Inventor hangs.
-			if (failed && context.Services?.GetService<BridgeClient>()?.NotRespondingProcessId is int hung)
+			if (failed && firstToken is null && context.Services?.GetService<BridgeClient>()?.NotRespondingProcessId is int hung)
 			{
 				notResponding = hung;
 				confirmations.RecordNotResponding(token, hung);
@@ -175,8 +184,37 @@ internal static partial class InventorTool
 	}
 
 	/// <summary>
-	/// 	The question to end the Inventor that a call of the panel hangs in. The answer approves <c>inventor_stop</c>, which
-	/// 	the process of the model runs and which examines the Inventor again.
+	/// 	Asks the process that started the Inventor to end it, and waits for the result.
+	/// </summary>
+	private static async Task<CallToolResult> EndInOwnerAsync(PendingConfirmations confirmations, TimeProvider time, string firstToken, int processId, CancellationToken cancellationToken)
+	{
+		long began = time.GetTimestamp();
+		confirmations.RequestEnd(firstToken, processId);
+
+		try
+		{
+			while (time.GetElapsedTime(began) < _endWaitLimit)
+			{
+				if (confirmations.ReadEndResult(firstToken) is { } json)
+					return ToolPipeline.MarkFailure(new CallToolResult { Content = [new TextContentBlock { Text = json }] });
+
+				await Task.Delay(TimeSpan.FromMilliseconds(500), time, cancellationToken).ConfigureAwait(false);
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			_ = confirmations.WithdrawEnd(firstToken);
+			throw;
+		}
+
+		return confirmations.WithdrawEnd(firstToken)
+			? PanelFailure("not-ended", $"The server that started the Inventor process {processId} did not answer. Nothing was ended. End that Inventor.exe in Task Manager (tab Details, column PID).")
+			: PanelFailure("end-not-known", $"The server did not say if the Inventor process {processId} ended. Look in Task Manager (tab Details, column PID).");
+	}
+
+	/// <summary>
+	/// 	The question to end the Inventor that a call of the panel hangs in. The process of the model started that Inventor,
+	/// 	so it does the end (see <see cref="HungInventorEnder"/>).
 	/// </summary>
 	private static JsonObject EndQuestion(RequestContext<CallToolRequestParams> context, PendingConfirmations confirmations, string firstToken, int? releaseYear, int processId)
 	{
