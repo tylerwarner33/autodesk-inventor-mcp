@@ -169,6 +169,50 @@ public sealed class PendingConfirmationsTests : IDisposable
 	}
 
 	[Fact]
+	public void OnePageTellsTheModelHowACallEnded()
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		string token = confirmations.Add("inventor_eval_csharp", null, releaseYear: null, processId: null).Token;
+
+		Assert.Null(confirmations.RunOf(token));
+		Assert.Null(confirmations.RunOf(null));
+		Assert.False(confirmations.ClaimMessage(token));
+
+		confirmations.StartRun(token);
+		Assert.Null(confirmations.RunOf(token)!.Ended);
+		Assert.False(confirmations.ClaimMessage(token));
+
+		confirmations.EndRun(token, failed: true, notResponding: 42);
+		ConfirmedRun run = confirmations.RunOf(token)!;
+		_ = Assert.NotNull(run.Ended);
+		Assert.True(run.Failed);
+		Assert.Equal(42, run.NotResponding);
+		Assert.True(confirmations.ClaimMessage(token));
+		Assert.False(confirmations.ClaimMessage(token));
+	}
+
+	[Fact]
+	public void MessageAboutAnOldCallIsNotSent()
+	{
+		PendingConfirmations confirmations = new(_folder, _time);
+		string token = confirmations.Add("inventor_eval_csharp", null, releaseYear: null, processId: null).Token;
+		confirmations.StartRun(token);
+
+		// A call can run longer than the time to answer.
+		_time.Advance(PendingConfirmations.Lifetime * 3);
+		confirmations.RemoveExpired();
+		Assert.NotNull(confirmations.RunOf(token));
+
+		confirmations.EndRun(token, failed: false, notResponding: null);
+		_time.Advance(PendingConfirmations.Lifetime + TimeSpan.FromSeconds(1));
+		Assert.False(confirmations.ClaimMessage(token));
+
+		_time.Advance(PendingConfirmations.Lifetime);
+		confirmations.RemoveExpired();
+		Assert.Null(confirmations.RunOf(token));
+	}
+
+	[Fact]
 	public void ExpiredOrUnknownQuestionIsClosed()
 	{
 		PendingConfirmations confirmations = new(_folder, _time);

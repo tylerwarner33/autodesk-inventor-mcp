@@ -68,6 +68,9 @@ const NotRespondingKey = "inventormcp/not-responding";
  */
 const ConfirmedCallTimeout = 60 * 60 * 1000;
 
+/** How often a panel that shows again asks if the confirmed call ended. */
+const RunningCheckInterval = 3000;
+
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
 
@@ -261,6 +264,13 @@ let answeredHere = false;
 interface ClosedQuestion {
 	answer: string | null;
 	saved: boolean;
+	/** How long the confirmed call runs. Null when it does not run. */
+	runningSeconds: number | null;
+	/** True when the server knows that the confirmed call ended. False after a restart of the server. */
+	ended: boolean;
+	failed: boolean;
+	/** The Inventor process that did not respond to the call, or null. */
+	notResponding: number | null;
 }
 
 /**
@@ -278,22 +288,80 @@ async function readClosedQuestion(questionToken: string): Promise<ClosedQuestion
 			return null;
 		}
 
-		return { answer: typeof state.answer === "string" ? state.answer : null, saved: state.saved === true };
+		return {
+			answer: typeof state.answer === "string" ? state.answer : null,
+			saved: state.saved === true,
+			runningSeconds: typeof state.runningSeconds === "number" ? state.runningSeconds : null,
+			ended: state.ended === true,
+			failed: state.failed === true,
+			notResponding: typeof state.notResponding === "number" ? state.notResponding : null,
+		};
 	} catch {
 		// The buttons stay on. The server refuses an answer to a closed question.
 		return null;
 	}
 }
 
+/**
+ * Asks the server for the right to tell Claude how the call ended. The host can build the panel again while the call
+ * runs, so two pages can know the end, and only one of them must send the message.
+ *
+ * @param otherwise The result when the server knows no such call (ex. it refused the answer), or gives no answer.
+ */
+async function claimMessage(questionToken: string, otherwise: boolean): Promise<boolean> {
+	try {
+		const result = await app.callServerTool({ name: QuestionStateTool, arguments: { token: questionToken, claimMessage: true } });
+		const state = result._meta?.[QuestionStateKey];
+
+		return isRecord(state) && state.ended === true ? state.messageClaimed === true : otherwise;
+	} catch {
+		return otherwise;
+	}
+}
+
+/** Shows that the call runs, with the time after 10 s, so a long call does not look like a click that did nothing. */
+function showRunning(seconds: number): void {
+	const shown = Math.floor(seconds / 10) * 10;
+	showStatus(shown === 0 ? "Running the call..." : `Running the call... ${shown} s. Inventor did not answer yet.`);
+}
+
+const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
 /** Shows the earlier answer to a write call, with the buttons off. */
 async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
-	const closed = await readClosedQuestion(questionToken);
+	let closed = await readClosedQuestion(questionToken);
 
 	if (closed === null) {
 		return;
 	}
 
 	setConfirmButtons(false);
+
+	while (closed.runningSeconds !== null) {
+		showRunning(closed.runningSeconds);
+		await wait(RunningCheckInterval);
+		const next = await readClosedQuestion(questionToken);
+
+		// The server is gone, so nothing more comes about this call.
+		closed = next ?? { ...closed, runningSeconds: null };
+	}
+
+	// The page that sent the answer is gone, so this page tells Claude.
+	if (closed.ended && (closed.answer === "allow" || closed.answer === "always-allow") && await claimMessage(questionToken, false)) {
+		const meta: Record<string, unknown> = { [AlwaysAllowKey]: { saved: closed.saved } };
+
+		if (closed.notResponding !== null) {
+			meta[NotRespondingKey] = closed.notResponding;
+		}
+
+		await tellClaude(closed.answer, closed.failed, meta);
+		return;
+	}
+
+	if (closed.notResponding !== null) {
+		showStatus("Inventor did not respond to this call. Tell Claude to wait, or to end Inventor.");
+		return;
+	}
 
 	const savedText = closed.saved ? " Always Allow was saved." : "";
 
@@ -557,6 +625,23 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean, hun
 	}
 }
 
+/**
+ * Shows how the call ended, and sends the message to the chat. The host can answer before the user allows its own prompt
+ * for the message, so the status does not say that Claude continues.
+ */
+async function tellClaude(choice: Answer, failed: boolean, meta: Record<string, unknown>): Promise<void> {
+	const saved = meta[AlwaysAllowKey];
+	const hung = meta[NotRespondingKey];
+	const done = doneText(choice, failed, meta);
+	showStatus(done);
+
+	if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, typeof hung === "number" ? hung : null)) {
+		showStatus(done.replace(
+			/ Tell Claude( to continue)?\.$/,
+			" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+	}
+}
+
 /** Shows a result in a box that shows 5 lines until the user clicks Show all. */
 function showResult(shown: string): void {
 	const box = document.createElement("pre");
@@ -569,12 +654,17 @@ async function answer(choice: Answer): Promise<void> {
 		return;
 	}
 
+	const answeredToken = token;
+	const started = Date.now();
 	answeredHere = true;
 	setConfirmButtons(false);
 	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
+	const progress = choice === "deny" ? undefined : setInterval(() => showRunning((Date.now() - started) / 1000), 10000);
+
 	try {
 		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } }, { timeout: ConfirmedCallTimeout });
+		clearInterval(progress);
 		const text = firstText(result);
 		const next = readConfirmation(result._meta?.[ConfirmationKey]);
 
@@ -606,18 +696,14 @@ async function answer(choice: Answer): Promise<void> {
 			// The host has no model context. The message to the chat tells the model to check the result.
 		});
 
-		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
-		const saved = result._meta?.[AlwaysAllowKey];
-
-		const hung = result._meta?.[NotRespondingKey];
-
-		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, typeof hung === "number" ? hung : null)) {
-			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
-				/ Tell Claude( to continue)?\.$/,
-				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+		// A deny runs no call, so there is nothing to claim.
+		if (choice === "deny" || await claimMessage(answeredToken, true)) {
+			await tellClaude(choice, failed, result._meta ?? {});
 		}
 	} catch (error) {
 		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	} finally {
+		clearInterval(progress);
 	}
 }
 

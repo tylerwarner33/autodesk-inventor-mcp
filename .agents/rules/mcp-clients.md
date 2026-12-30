@@ -36,7 +36,11 @@ Checked with 19.28495.1 and 19.39161.7:
 	in memory is lost between them, so it is in files. A tool that needs the state of the first process (ex. `inventor_stop`) must
 	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`.
 - **`callServerTool` of the panel library stops after 60 s**, and the call still runs in the server. Give a `timeout` for a call that
-	can take longer. The time limit of Desktop itself was not checked.
+	can take longer. Desktop let a panel call run for 124 s.
+- **Desktop stops a call of the model after 180 s** with `Request timed out`, and cancels it in the server. So the time after
+	which the server reports that Inventor hangs must stay well below 3 minutes.
+- **Desktop builds the panel again while a confirmed call runs**, ex. when the user looks at another chat. The call goes on, but
+	its result goes to the page that is gone. So the server keeps the run of the call in memory, and the new page asks for it.
 - Desktop hides an app-only tool (`visibility: ["app"]`) from the model. The model does not see the `_meta` of a result.
 - `ui/update-model-context` answers `ok`, but the model did not know about the click. So the panel sends a message to
 	the chat, and that text does not say that the model has the result. Desktop asks the user before it sends it.

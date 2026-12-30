@@ -79,6 +79,12 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private readonly ConcurrentDictionary<string, IssuedToken> _issued = new(StringComparer.Ordinal);
 
 	/// <summary>
+	/// 	The confirmed calls that this process runs or ran, by the hash of the token. In memory only: a file would still
+	/// 	say that a call runs after the process ended.
+	/// </summary>
+	private readonly ConcurrentDictionary<string, ConfirmedRun> _runs = new(StringComparer.Ordinal);
+
+	/// <summary>
 	/// 	The folder of the pending calls.
 	/// </summary>
 	public string Folder { get; } = folder;
@@ -258,6 +264,62 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	}
 
 	/// <summary>
+	/// 	Records that the confirmed call of a token starts, for a panel that shows again while it runs.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
+	/// </param>
+	public void StartRun(string token) => _runs[HashOf(token)] = new ConfirmedRun(time.GetUtcNow());
+
+	/// <summary>
+	/// 	Records how the confirmed call of a token ended.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token of <see cref="StartRun"/>.
+	/// </param>
+	/// <param name="failed">
+	/// 	True when the call failed.
+	/// </param>
+	/// <param name="notResponding">
+	/// 	The Inventor process that did not respond, or null.
+	/// </param>
+	public void EndRun(string token, bool failed, int? notResponding)
+	{
+		if (_runs.TryGetValue(HashOf(token), out ConfirmedRun? run))
+			_runs[HashOf(token)] = run with { Ended = time.GetUtcNow(), Failed = failed, NotResponding = notResponding };
+	}
+
+	/// <summary>
+	/// 	The confirmed call of a token.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token from the panel.
+	/// </param>
+	/// <returns>
+	/// 	The call, or null when this process did not run it.
+	/// </returns>
+	public ConfirmedRun? RunOf(string? token) =>
+		token is not null && _runs.TryGetValue(HashOf(token), out ConfirmedRun? run) ? run : null;
+
+	/// <summary>
+	/// 	Gives one page of the panel the right to tell the model how the call of a token ended.
+	/// </summary>
+	/// <remarks>
+	/// 	The host can build the panel again while the call runs, so the page that sent the answer can be gone, or two pages
+	/// 	can exist. After <see cref="Lifetime"/> the message is too late to start a turn of the model.
+	/// </remarks>
+	/// <param name="token">
+	/// 	The token from the panel.
+	/// </param>
+	/// <returns>
+	/// 	True for the first page that asks after the end of the call.
+	/// </returns>
+	public bool ClaimMessage(string? token) =>
+		RunOf(token) is { Ended: { } ended, MessageClaimed: false } run
+		&& time.GetUtcNow() - ended <= Lifetime
+		&& _runs.TryUpdate(HashOf(token!), run with { MessageClaimed = true }, run);
+
+	/// <summary>
 	/// 	Records that the user answered "Always allow" for the call of a token, so the process that gave the token trusts
 	/// 	the new entry in the settings file.
 	/// </summary>
@@ -424,6 +486,12 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 				_ = _issued.TryRemove(hash, out _);
 		}
 
+		foreach ((string hash, ConfirmedRun run) in _runs)
+		{
+			if (now - run.Ended > Lifetime + Lifetime)
+				_ = _runs.TryRemove(hash, out _);
+		}
+
 		if (Directory.Exists(Folder) is false)
 			return;
 
@@ -542,6 +610,26 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 /// 	The digest of the call, which the panel sends back with the answer.
 /// </param>
 internal sealed record PendingToken(string Token, string Digest);
+
+/// <summary>
+/// 	A call that the user confirmed in a panel, and that this process runs or ran.
+/// </summary>
+/// <param name="Started">
+/// 	When the call started.
+/// </param>
+/// <param name="Ended">
+/// 	When the call ended, or null while it runs.
+/// </param>
+/// <param name="Failed">
+/// 	True when the call failed.
+/// </param>
+/// <param name="NotResponding">
+/// 	The Inventor process that did not respond to the call, or null.
+/// </param>
+/// <param name="MessageClaimed">
+/// 	True when a page of the panel took the right to tell the model.
+/// </param>
+internal sealed record ConfirmedRun(DateTimeOffset Started, DateTimeOffset? Ended = null, bool Failed = false, int? NotResponding = null, bool MessageClaimed = false);
 
 /// <summary>
 /// 	The state of a question that a panel shows.

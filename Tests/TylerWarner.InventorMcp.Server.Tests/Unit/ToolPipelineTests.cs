@@ -430,6 +430,15 @@ public sealed class ToolPipelineTests
 		Assert.NotEqual(true, allowed.IsError);
 		Assert.Contains("did not run yet", Text(allowed), StringComparison.Ordinal);
 
+		// A page that Claude Desktop built again learns the end, and only one page tells the model.
+		Assert.False((await ReadStateAsync(panel, question, claimMessage: false))["messageClaimed"]!.GetValue<bool>());
+		JsonNode state = await ReadStateAsync(panel, question, claimMessage: true);
+		Assert.True(state["ended"]!.GetValue<bool>());
+		Assert.False(state["failed"]!.GetValue<bool>());
+		Assert.Null(state["runningSeconds"]);
+		Assert.True(state["messageClaimed"]!.GetValue<bool>());
+		Assert.False((await ReadStateAsync(panel, question, claimMessage: true))["messageClaimed"]!.GetValue<bool>());
+
 		// The approval is for the arguments that the user saw. The panel process cannot use it.
 		Assert.Contains("waiting-for-user", Text(await StopAsync(model, endNotResponding, processId: 2)), StringComparison.Ordinal);
 		Assert.Contains("waiting-for-user", Text(await StopAsync(panel, endNotResponding)), StringComparison.Ordinal);
@@ -462,6 +471,16 @@ public sealed class ToolPipelineTests
 		_ = await AnswerAsync(server, question, "always-allow");
 
 		Assert.False(File.Exists(server.SettingsFile));
+	}
+
+	private static async Task<JsonNode> ReadStateAsync(ToolServer server, JsonNode question, bool claimMessage)
+	{
+		CallToolResult result = await server.Client.CallToolAsync(
+			ConfirmationPanel.QuestionStateTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = question["token"]!.GetValue<string>(), ["claimMessage"] = claimMessage },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		return result.Meta![ConfirmationPanel.QuestionStateKey]!;
 	}
 
 	private static async Task<CallToolResult> AnswerAsync(ToolServer server, JsonNode question, string answer) =>

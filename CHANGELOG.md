@@ -18,6 +18,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Fixed
 - `inventor_stop` works in Claude Desktop chat after you allow it in the panel. Before, it always failed with `not-started-here`. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 - The confirmation panel waits for a call that takes more than 1 minute. Before, it showed an error while the call still ran. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel shows how long a call runs. When you leave the chat while the call runs and come back, the panel shows how the call ended and tells Claude. Before, that result was lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 - The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ## [5.0.8] - 2026-12-28
