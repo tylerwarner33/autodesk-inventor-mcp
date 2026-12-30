@@ -33,7 +33,7 @@ Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The 
 msiexec /i TylerWarner.InventorMcp-<version>.msi
 ```
 
-Needs no .NET. The MSI has no download yet, so first [build it](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md#build-the-installer) from the source on a development PC.
+Needs no .NET. Download the MSI from the [releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases) first.
 
 ## Uninstall
 

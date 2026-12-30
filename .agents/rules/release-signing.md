@@ -15,15 +15,16 @@ globs:
 
 ## Make a release
 
-A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub release with a copy of it.
+A release is the package `TylerWarner.Inventor.Mcp` on nuget.org, and a GitHub release with a copy of it and the MSI.
 
 **A version on nuget.org can be hidden, but not deleted or replaced.** So test everything before you start a release. For a test version, use
 a local feed: `pwsh Installer/Build-Package.ps1 -PackageVersion <version>`, then the `install` command with `--source <folder>`.
 
-1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor".
+1. Do the checks in `.agents/rules/live-checks.md`, "The install command on a PC with Inventor". After a
+	change of the installer, also do those in "The installer on a clean PC".
 2. On GitHub, select Actions, Release, **Run workflow**. Keep the branch `master`, and select **Official Release?**.
 	It releases the `<Version>` in `Directory.Build.props`.
-	**This publishes the package and the GitHub release**, when the build and the tests pass. No approval comes after it.
+	**This publishes the package, the MSI and the GitHub release**, when the build and the tests pass. No approval comes after it.
 3. Read the release on the Releases page. The notes come from `CHANGELOG.md`, and you can edit them there. GitHub makes the tag
 	`v<version>` on the commit of the run.
 4. After nuget.org lists the package (some minutes), run the `install` command from the guide on one PC.
@@ -50,6 +51,8 @@ that stays on nuget.org, and the ruleset blocks the delete of the tag. It never 
 Do not push a branch `releases/v<version>-preview.<number>`: the workflow refuses it, and the ruleset then keeps the branch.
 
 ### Facts about a release
+
+The MSI includes the .NET runtime of the SDK that built it. Make a release after a security fix of .NET 10.
 
 If you change a draft through the API, send `tag_name` in the same request. Without it, GitHub replaces the tag of the draft with a
 placeholder (`untagged-...`), and publishing then makes the wrong tag.

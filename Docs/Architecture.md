@@ -609,7 +609,7 @@ then stops the host after 5 minutes with no work, which cancels the call:
 
 ### The installer
 
-The MSI has no release. It stays in the repository for a PC with no .NET SDK, and CI builds and tests it. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
+Each GitHub release has the MSI, for a PC with no .NET SDK. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
 `Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
 - **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
@@ -634,8 +634,10 @@ The MSI has no release. It stays in the repository for a PC with no .NET SDK, an
 	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
 - **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
 - **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
-- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The test needs a
-	runner with no data folder, and tests the package that the last job publishes. A version on nuget.org cannot be deleted, so the
+- **The MSI of a preview has the version with no preview number**, because Windows Installer has only numbers. The file name has the
+	preview number. The final version then installs over the preview, because the same version is an upgrade.
+- **The release has 4 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The package and the
+	MSI each have a test job, because each needs a runner with no data folder, and they test the files that the last job publishes. A version on nuget.org cannot be deleted, so the
 	publishing comes after the test.
 
 ### The server waits for Inventor, not the model
