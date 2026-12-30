@@ -62,6 +62,9 @@ internal static partial class InventorTool
 
 		confirmations.RecordAnswer(token, answer);
 
+		// The end by force asks each time.
+		alwaysAllow = alwaysAllow && ToolPipeline.EndsByForce(call.Tool, call.Arguments) is false;
+
 		if (allow is false)
 			return PanelText(new { denied = call.Tool, message = "The user denied the call. Nothing changed." });
 
@@ -108,8 +111,15 @@ internal static partial class InventorTool
 			}
 		}
 
-		async Task<CallToolResult> RunAsync() =>
-			ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
+		// The process of the model owns the Inventor, so it runs the call. A saved "Always allow" needs no approval.
+		bool runsAgain = ToolPipeline.RunsAgainAfterAnswer(call.Tool);
+
+		if (runsAgain && (alwaysAllow is false || saveProblem is not null))
+			confirmations.Approve(token);
+
+		async Task<CallToolResult> RunAsync() => runsAgain
+			? PanelText(new { allowed = call.Tool, message = $"The user allowed the call. It did not run yet: call {call.Tool} again with the same arguments." })
+			: ToolPipeline.MarkFailure(await target.InvokeAsync(targetContext, cancellationToken).ConfigureAwait(false), call.Tool);
 
 		CallToolResult result = await RunAsync().ConfigureAwait(false);
 
@@ -119,6 +129,14 @@ internal static partial class InventorTool
 		// The second question has its own token, which a panel that shows again does not have.
 		if (result.Meta?.ContainsKey(ConfirmationPanel.ConfirmationKey) is true)
 			confirmations.RecordAnswer(token, SecondQuestionAnswer, saved: alwaysAllow && saveProblem is null);
+
+		// The process of the model does not see this call, so it learns here that Inventor hangs.
+		if (result.IsError is true && context.Services?.GetService<BridgeClient>()?.NotRespondingProcessId is int hung)
+		{
+			confirmations.RecordNotResponding(token, hung);
+			result.Meta ??= [];
+			result.Meta[ConfirmationPanel.NotRespondingKey] = hung;
+		}
 
 		if (alwaysAllow)
 		{

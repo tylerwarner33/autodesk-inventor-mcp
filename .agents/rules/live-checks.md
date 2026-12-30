@@ -82,6 +82,17 @@ The unit tests and a script over stdio cover both kinds of client. After a chang
 Claude Code, with Inventor closed, to set the Description of the active part. **Expect:** no question, and Claude says
 that Inventor does not run. Open Inventor with a part, and ask again. **Expect:** the question.
 
+## A hidden Inventor that hangs
+
+A script over stdio covers both kinds of client. No real client was checked. Start Inventor hidden, and ask for a snippet
+that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
+
+- **Claude Code.** **Expect:** after about 2 minutes, one question with "Keep waiting" and "End Inventor". The second one ends
+	the process, and Claude says so.
+- **Claude Desktop chat.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end it, the panel
+	shows End Inventor and Keep It. After End Inventor, Claude calls `inventor_stop` again, and the process ends. If the call
+	fails before the 2 minutes, record the time limit in `mcp-clients.md`.
+
 ## Not covered by a test yet
 
 These are built, and no live run has shown them. Each can be a test of the `Live` level that makes and closes its own

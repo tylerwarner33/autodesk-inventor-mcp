@@ -197,4 +197,56 @@ public sealed class PendingConfirmationsTests : IDisposable
 		confirmations.RemoveExpired();
 		Assert.Equal(QuestionState.Closed, confirmations.StateOf(pending.Token));
 	}
+
+	[Fact]
+	public void ApprovalWorksOneTimeAndOnlyInTheProcessThatGaveTheToken()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = model.Add("inventor_stop", StopArguments("""{"processId":5,"endNotResponding":false}"""), releaseYear: 2025, processId: 5);
+
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":5}""")));
+		panel.Approve(pending.Token);
+
+		Assert.False(panel.TakeApproval("inventor_stop", StopArguments("""{"processId":5}""")));
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":6}""")));
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":5,"endNotResponding":true}""")));
+
+		// An argument that is false is the same as one that is absent.
+		Assert.True(model.TakeApproval("inventor_stop", StopArguments("""{"processId":5}""")));
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":5}""")));
+	}
+
+	[Fact]
+	public void OldApprovalAndForgedRecordsDoNotCount()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingToken old = model.Add("inventor_stop", StopArguments("""{"processId":5}"""), releaseYear: 2025, processId: 5);
+		model.Approve(old.Token);
+		_time.Advance(PendingConfirmations.Lifetime + TimeSpan.FromSeconds(1));
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":5}""")));
+
+		_ = model.Add("inventor_stop", StopArguments("""{"processId":7}"""), releaseYear: 2025, processId: 7);
+		string file = Path.GetFileNameWithoutExtension(Directory.GetFiles(_folder, "*.json").Last(path => File.ReadAllText(path).Contains('7', StringComparison.Ordinal)));
+		File.WriteAllText(Path.Combine(_folder, file + ".approval"), $"{Guid.NewGuid():D}\n{_time.GetUtcNow():O}");
+		File.WriteAllText(Path.Combine(_folder, file + ".hung"), $"{Guid.NewGuid():D}\n7");
+
+		Assert.False(model.TakeApproval("inventor_stop", StopArguments("""{"processId":7}""")));
+		Assert.False(model.DidNotRespond(7));
+	}
+
+	[Fact]
+	public void HungInventorOfThePanelProcessIsKnownInTheProcessThatGaveTheToken()
+	{
+		PendingConfirmations model = new(_folder, _time);
+		PendingConfirmations panel = new(_folder, _time);
+		PendingToken pending = model.Add("inventor_eval_csharp", arguments: null, releaseYear: 2025, processId: 5);
+		panel.RecordNotResponding(pending.Token, 5);
+
+		Assert.True(model.DidNotRespond(5));
+		Assert.False(model.DidNotRespond(6));
+		Assert.False(panel.DidNotRespond(5));
+	}
+
+	private static Dictionary<string, JsonElement> StopArguments(string json) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!;
 }

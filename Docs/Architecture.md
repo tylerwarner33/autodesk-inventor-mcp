@@ -508,8 +508,20 @@ has no limit, because an early end can lose work. A total time limit was rejecte
 - `inventor_stop` with `endNotResponding` ends the process by force. It must be a hidden Inventor that this server started, with no
 	window, and it must show no work for 10 s more after the user confirmed.
 - That call always asks the user, also with "Always Allow" or `confirmWriteTools` off, because the unsaved changes are lost. A
-	client that cannot ask gets a refusal. This includes Claude Desktop chat: its panel runs a call in a second server process,
-	which does not know the Inventors of the first one.
+	client that can show neither a question nor a panel gets a refusal.
+
+How the user gets the question:
+
+- **A client that can show a form** (ex. Claude Code) asks at the call that hangs, one time: keep waiting, or end Inventor
+	(`HungInventorQuestion`). It asks only when the server can end that Inventor. Only the explicit choice ends it. Decline keeps
+	waiting, and cancel (Esc, or `claude -p`) gives the error to the model.
+- **Claude Desktop chat** asks in the panel of `inventor_stop`. Not selected: a panel at the call that hangs, because Desktop reads
+	from `tools/list` which tools have a panel, so each tool would need one.
+- Desktop runs a confirmed call in a second server process, which did not start the Inventor. So the panel only records the answer
+	(`PendingConfirmations.Approve`), and the model calls `inventor_stop` again in the first process. The approval holds the token
+	that only the first process gave, and works one time, for the same arguments. This applies to each `inventor_stop`.
+- A confirmed call can also hang in the second process. It leaves a record with the same token (`RecordNotResponding`). The first
+	process then asks Inventor again, and ends it only when it gives no answer and does no work for 10 s.
 
 **When the client closes stdin or crashes**, the MCP library lets the running calls finish, with no time limit. `HungCallWatch`
 then stops the host after 5 minutes with no work, which cancels the call:

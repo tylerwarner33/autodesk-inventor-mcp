@@ -36,7 +36,7 @@ internal static class ToolPipeline
 	/// 	A dialog can block an Inventor that does not host the bridge yet, <c>inventor_test_copy</c> uses Apprentice in its own
 	/// 	process, and <c>inventor_stop</c> first says if this server started the process.
 	/// </remarks>
-	private static readonly HashSet<string> _toolsWithoutBridge = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_test_copy", "inventor_stop" };
+	private static readonly HashSet<string> _toolsWithoutBridge = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_test_copy", StopTool };
 
 	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
@@ -58,6 +58,8 @@ internal static class ToolPipeline
 	/// 	The argument that removes the guard for unsaved changes.
 	/// </summary>
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
+
+	private const string StopTool = "inventor_stop";
 
 	private const string EndNotRespondingArgument = "endNotResponding";
 
@@ -271,6 +273,8 @@ internal static class ToolPipeline
 					},
 					context.MatchedPrimitive is null ? null : context.Params?.Name,
 					() => (bridge.ReleaseYear, bridge.ClientName, selection.Source)).ConfigureAwait(false);
+
+				result = await HungInventorQuestion.AskAsync(context, result, cancellationToken).ConfigureAwait(false);
 
 				AddSettingsProblems(result, context, settings);
 
@@ -591,8 +595,9 @@ internal static class ToolPipeline
 
 		if (CanAskUser(context.Server) is false)
 		{
-			// The panel runs a call in another server process, which does not know the Inventors of this one.
-			if (endsByForce)
+			bool showsPanels = ConfirmationPanel.ClientShowsPanels(context.Server);
+
+			if (endsByForce && showsPanels is false)
 			{
 				return Refusal(new
 				{
@@ -602,22 +607,27 @@ internal static class ToolPipeline
 				});
 			}
 
-			if (ConfirmationPanel.ClientShowsPanels(context.Server))
+			if (showsPanels)
 			{
 				if (TooLongToConfirm(context.Params.Arguments))
 					return ArgumentsTooLong(name);
 
 				IServiceProvider services = context.Services!;
+				PendingConfirmations confirmations = services.GetRequiredService<PendingConfirmations>();
+
+				if (RunsAgainAfterAnswer(name) && confirmations.TakeApproval(name, context.Params.Arguments))
+					return null;
+
 				BridgeClient bridge = services.GetRequiredService<BridgeClient>();
 				ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
 
-				PendingToken pending = services.GetRequiredService<PendingConfirmations>().Add(
+				PendingToken pending = confirmations.Add(
 					name,
 					context.Params.Arguments,
 					bridge.ReleaseYear ?? selection.Chosen,
 					selection.ChosenProcessId);
 
-				bool panelCanAlwaysAllow = services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+				bool panelCanAlwaysAllow = endsByForce is false && services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
 				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, pending, settings, panelCanAlwaysAllow);
 			}
@@ -929,10 +939,19 @@ internal static class ToolPipeline
 	}
 
 	/// <summary>
+	/// 	Says if the model calls a tool again after the user allowed it in the panel.
+	/// </summary>
+	/// <remarks>
+	/// 	Claude Desktop runs a call of the panel in a second server process. <c>inventor_stop</c> works only in the process
+	/// 	that started the Inventor.
+	/// </remarks>
+	internal static bool RunsAgainAfterAnswer(string? tool) => string.Equals(tool, StopTool, StringComparison.Ordinal);
+
+	/// <summary>
 	/// 	Says if a call can end an Inventor by force: <c>inventor_stop</c> with <c>endNotResponding</c>.
 	/// </summary>
 	internal static bool EndsByForce(string? tool, IDictionary<string, JsonElement>? arguments) =>
-		string.Equals(tool, "inventor_stop", StringComparison.Ordinal)
+		string.Equals(tool, StopTool, StringComparison.Ordinal)
 		&& arguments is not null
 		&& arguments.TryGetValue(EndNotRespondingArgument, out JsonElement end)
 		&& end.ValueKind is not JsonValueKind.False;

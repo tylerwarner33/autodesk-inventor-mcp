@@ -29,7 +29,10 @@ Checked with 19.28495.1 and 19.39161.7:
 
 - **Desktop decides from `tools/list` whether a tool has a panel.** `_meta.ui` only in a result shows none.
 - **Desktop starts the server two times.** One process gets the model's calls, and the other gets the panel's calls. State
-	in memory is lost between them, so it is in files.
+	in memory is lost between them, so it is in files. A tool that needs the state of the first process (ex. `inventor_stop`) must
+	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`.
+- **`callServerTool` of the panel library stops after 60 s**, and the call still runs in the server. Give a `timeout` for a call that
+	can take longer. The time limit of Desktop itself was not checked.
 - Desktop hides an app-only tool (`visibility: ["app"]`) from the model. The model does not see the `_meta` of a result.
 - `ui/update-model-context` answers `ok`, but the model did not know about the click. So the panel sends a message to
 	the chat, and that text does not say that the model has the result. Desktop asks the user before it sends it.

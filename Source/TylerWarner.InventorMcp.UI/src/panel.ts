@@ -26,6 +26,10 @@ interface Confirmation {
 	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
 	kind: "write" | "unsaved-changes";
 	document: string | null;
+	/** True when the call ends an Inventor that does not respond, by force. */
+	endsByForce: boolean;
+	/** True when the answer runs no call: the model calls the tool again, in the process that started the Inventor. */
+	runsAgain: boolean;
 	/** True when the call closes documents and throws away their unsaved changes. */
 	discardsUnsavedChanges: boolean;
 }
@@ -56,6 +60,13 @@ const StartSavedKey = "inventormcp/start-saved";
 const ChooseStartTool = "inventor_choose_start";
 const QuestionStateTool = "inventor_question_state";
 const QuestionStateKey = "inventormcp/question-state";
+const NotRespondingKey = "inventormcp/not-responding";
+
+/**
+ * How long the panel waits for a confirmed call. The library stops after 60 s, but a write can work longer, and the
+ * server needs 2 minutes to find that Inventor hangs.
+ */
+const ConfirmedCallTimeout = 60 * 60 * 1000;
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -81,6 +92,7 @@ const page = {
 	tool: element("tool"),
 	toolTitle: element("tool-title"),
 	questionWrite: element("question-write"),
+	questionEnd: element("question-end"),
 	questionUnsaved: element("question-unsaved"),
 	document: element("document"),
 	unsavedTool: element("unsaved-tool"),
@@ -89,6 +101,7 @@ const page = {
 	allow: element<HTMLButtonElement>("allow"),
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
+	denyLabel: element("deny-label"),
 	result: element("result"),
 	start: element("start"),
 	remember: element<HTMLInputElement>("remember"),
@@ -119,6 +132,8 @@ function readConfirmation(value: unknown): Confirmation | null {
 		canAlwaysAllow: value.canAlwaysAllow === true,
 		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
 		document: typeof value.document === "string" ? value.document : null,
+		endsByForce: value.endsByForce === true,
+		runsAgain: value.runsAgain === true,
 		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
 	};
 }
@@ -201,9 +216,17 @@ function showSettings(settings: SettingsNotice): void {
 function showConfirmation(confirmation: Confirmation): void {
 	const unsaved = confirmation.kind === "unsaved-changes";
 
-	page.title.textContent = unsaved ? "TylerWarner Inventor MCP · Your unsaved changes" : "TylerWarner Inventor MCP · Confirm a change";
+	endsByForce = confirmation.endsByForce;
+	runsAgain = confirmation.runsAgain;
+	page.title.textContent = unsaved
+		? "TylerWarner Inventor MCP · Your unsaved changes"
+		: endsByForce ? "TylerWarner Inventor MCP · Inventor does not respond" : "TylerWarner Inventor MCP · Confirm a change";
 	page.confirm.hidden = false;
-	page.questionWrite.hidden = unsaved;
+	page.questionWrite.hidden = unsaved || endsByForce;
+	page.questionEnd.hidden = endsByForce === false;
+	page.allow.textContent = endsByForce ? "End Inventor" : "Allow Once";
+	page.denyLabel.textContent = endsByForce ? "Keep It" : "Deny";
+	page.deny.title = `${page.denyLabel.textContent} (Esc)`;
 	page.questionUnsaved.hidden = unsaved === false;
 	page.tool.textContent = confirmation.tool;
 	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
@@ -226,6 +249,8 @@ let digest = "";
 let toolName = "";
 let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
+let endsByForce = false;
+let runsAgain = false;
 
 type Answer = "allow" | "always-allow" | "deny";
 
@@ -274,10 +299,10 @@ async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
 
 	switch (closed.answer) {
 		case "deny":
-			showStatus("You denied this call. It did not run.");
+			showStatus(endsByForce ? "You chose Keep It. This question ended nothing." : "You denied this call. It did not run.");
 			break;
 		case "allow":
-			showStatus("You answered Allow Once to this call. Ask Claude for the result.");
+			showStatus(`You answered ${endsByForce ? "End Inventor" : "Allow Once to this call"}. Ask Claude for the result.`);
 			break;
 		case "always-allow":
 			showStatus(`You answered Always Allow to this call.${savedText} Ask Claude for the result.`);
@@ -330,10 +355,14 @@ function setConfirmButtons(enabled: boolean): void {
  */
 function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>): string {
 	if (choice === "deny") {
-		return failed ? "The call did not run, or it failed. Tell Claude." : "Denied. Nothing was changed.";
+		return failed ? "The call did not run, or it failed. Tell Claude." : endsByForce ? "Nothing was ended." : "Denied. Nothing was changed.";
 	}
 
-	const first = failed ? "The call did not run, or it failed." : "Done.";
+	if (meta[NotRespondingKey] !== undefined) {
+		return "Inventor does not respond. The call was not canceled, so it can still change the model. Tell Claude to wait, or to end Inventor.";
+	}
+
+	const first = failed ? "The call did not run, or it failed." : runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
 	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
 
 	if (choice !== "always-allow") {
@@ -486,14 +515,15 @@ function collapsible(box: HTMLElement): HTMLElement {
  * The answer and the tool are first, because the host shows this text to the user for approval. The text has no
  * Markdown, because the host shows it as plain text.
  *
+ * @param hung The Inventor process that did not respond, or null.
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, saved: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean, hung: number | null): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
 
-	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
+	const label = endsByForce ? (choice === "deny" ? "Chose Keep It" : "Chose End Inventor") : choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
 	const title = toolTitle === null ? "" : ` (${toolTitle})`;
 	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
 
@@ -502,10 +532,16 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean): Pr
 	const where = "Check the result with a read tool.";
 
 	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
-	const next = choice === "deny"
+	const next = hung !== null
+		? `Inventor (process ${hung}) does not respond, and the call was not canceled. Do not retry. Ask me if I want to wait. Only if I choose to end it, call inventor_stop with processId ${hung} and endNotResponding.`
+		: choice === "deny"
 		? failed
 			? `The server did not accept this answer. ${where}`
-			: "Nothing changed. Continue without this change, and do not make it another way."
+			: endsByForce
+				? "Nothing was ended. Do not end Inventor another way."
+				: "Nothing changed. Continue without this change, and do not make it another way."
+		: runsAgain && failed === false
+			? `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
 		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
@@ -538,7 +574,7 @@ async function answer(choice: Answer): Promise<void> {
 	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
 
 	try {
-		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } });
+		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } }, { timeout: ConfirmedCallTimeout });
 		const text = firstText(result);
 		const next = readConfirmation(result._meta?.[ConfirmationKey]);
 
@@ -558,7 +594,7 @@ async function answer(choice: Answer): Promise<void> {
 		showStatus(doneText(choice, failed, result._meta ?? {}));
 
 		// The status line says all that the result of an accepted Deny says.
-		if (text !== "" && (choice !== "deny" || failed)) {
+		if (text !== "" && ((choice !== "deny" && runsAgain === false) || failed)) {
 			page.result.hidden = false;
 			showResult(formatResult(text));
 		}
@@ -573,7 +609,9 @@ async function answer(choice: Answer): Promise<void> {
 		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
 		const saved = result._meta?.[AlwaysAllowKey];
 
-		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true)) {
+		const hung = result._meta?.[NotRespondingKey];
+
+		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, typeof hung === "number" ? hung : null)) {
 			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
 				/ Tell Claude( to continue)?\.$/,
 				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));

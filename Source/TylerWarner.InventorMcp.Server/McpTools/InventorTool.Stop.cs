@@ -58,6 +58,7 @@ internal static partial class InventorTool
 		StartedInventors started,
 		IBlockingDialogs dialogs,
 		TimeProvider timeProvider,
+		PendingConfirmations confirmations,
 		[Description("The id of the Inventor process to close, from inventor_start or inventor_session.")] int processId,
 		[Description("True to end a hidden Inventor that does not respond, by force. Its unsaved changes are lost.")] bool endNotResponding = false,
 		CancellationToken cancellationToken = default)
@@ -89,10 +90,77 @@ internal static partial class InventorTool
 
 		return await UnlessBlockedAsync(
 			bridge,
-			() => endNotResponding && bridge.NotRespondingProcessId == processId
-				? EndNotRespondingAsync(() => bridge.NotRespondingProcessId == processId, selection, timeProvider, processId, ProcessorIdleTime.ReadProcessorTime, cancellationToken)
-				: CloseIfSavedAsync(bridge, selection, dialogs, processId, cancellationToken),
+			async () =>
+			{
+				bool hangs = endNotResponding && bridge.NotRespondingProcessId == processId;
+
+				if (endNotResponding && hangs is false && confirmations.DidNotRespond(processId))
+					return await EndUnlessItAnswersAsync(bridge, selection, timeProvider, processId, cancellationToken).ConfigureAwait(false);
+
+				if (hangs is false)
+				{
+					object closed = await CloseIfSavedAsync(bridge, selection, dialogs, processId, cancellationToken).ConfigureAwait(false);
+
+					// The close itself can find that Inventor hangs, and the user already confirmed the end.
+					if (endNotResponding is false || bridge.NotRespondingProcessId != processId)
+						return closed;
+				}
+
+				return await EndNotRespondingAsync(
+					() => bridge.NotRespondingProcessId == processId,
+					selection,
+					timeProvider,
+					processId,
+					ProcessorIdleTime.ReadProcessorTime,
+					cancellationToken).ConfigureAwait(false);
+			},
 			cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	Says if <see cref="EndNotRespondingAsync"/> can end a process: this server started it hidden, and it has no window.
+	/// </summary>
+	internal static bool CanEndByForce(StartedInventors started, int processId)
+	{
+		using Process? inventor = OpenProcess(processId);
+
+		return inventor is not null
+			&& started.Contains(processId)
+			&& AutomationProcess.IsAutomation(processId)
+			&& inventor.MainWindowHandle == IntPtr.Zero;
+	}
+
+	/// <summary>
+	/// 	Ends a hidden process that did not respond to the process of the panel, unless it answers this process.
+	/// </summary>
+	private static async Task<object> EndUnlessItAnswersAsync(
+		BridgeClient bridge,
+		ReleaseSelection selection,
+		TimeProvider timeProvider,
+		int processId,
+		CancellationToken cancellationToken)
+	{
+		// A new connection makes the add-in work, so it comes before the check for work.
+		_ = await bridge.TryConnectAsync(cancellationToken).ConfigureAwait(false);
+
+		using CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		Task answer = bridge.InvokeAsync<Contracts.Models.SessionInfo>(Contracts.BridgeOperations.Session, null, end.Token);
+
+		try
+		{
+			return await EndNotRespondingAsync(
+				() => answer.IsCompleted is false,
+				selection,
+				timeProvider,
+				processId,
+				ProcessorIdleTime.ReadProcessorTime,
+				cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			await end.CancelAsync().ConfigureAwait(false);
+			await answer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+		}
 	}
 
 	/// <summary>

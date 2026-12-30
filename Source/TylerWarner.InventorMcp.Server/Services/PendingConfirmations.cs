@@ -22,6 +22,8 @@ namespace TylerWarner.InventorMcp.Server.Services;
 /// 	The digest binds the answer to the call that the panel showed: a call that changed on disk does not run.
 /// 	A grant records an "Always allow" answer, with its token, so the process of the model trusts the new entry in the
 /// 	settings file (see <see cref="AlwaysAllowList"/>). Only the token holder can write a grant that this process accepts.
+/// 	The same rule applies to an approval, which lets the process of the model run a call one time, and to the record of
+/// 	an Inventor that did not respond.
 /// 	An answer record tells a panel that shows again (see <see cref="StateOf"/>) what the user answered. It only changes
 /// 	what the panel shows: no call runs because of it.
 /// 	See <c>Docs/Tool-Settings.md</c>, "How the client asks you".
@@ -66,6 +68,10 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private const string AnswerExtension = ".answer";
 
 	private const string GrantExtension = ".grant";
+
+	private const string ApprovalExtension = ".approval";
+
+	private const string HungExtension = ".hung";
 
 	/// <summary>
 	/// 	The tokens that this process gave, by the hash of the token, for the grants.
@@ -124,7 +130,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 		string hash = HashOf(token);
 		File.WriteAllText(Path.Combine(Folder, hash + Extension), call.ToJsonString());
-		_issued[hash] = new IssuedToken(token, tool, kind, time.GetUtcNow());
+		_issued[hash] = new IssuedToken(token, tool, kind, time.GetUtcNow(), ApprovalOf(tool, arguments));
 
 		return new PendingToken(token, digest);
 	}
@@ -323,6 +329,87 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	}
 
 	/// <summary>
+	/// 	Records that the user allowed the call of a token, for the process that gave the token.
+	/// </summary>
+	/// <remarks>
+	/// 	For a call that only the process of the model can run (see <see cref="McpTools.ToolPipeline.RunsAgainAfterAnswer"/>).
+	/// </remarks>
+	/// <param name="token">
+	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
+	/// </param>
+	public void Approve(string token) => WriteRecord(token, ApprovalExtension, time.GetUtcNow().ToString("O", CultureInfo.InvariantCulture));
+
+	/// <summary>
+	/// 	Says if the user allowed this call in a panel. The approval is used up.
+	/// </summary>
+	/// <param name="tool">
+	/// 	The tool name.
+	/// </param>
+	/// <param name="arguments">
+	/// 	The arguments of the call, which must be those that the panel showed.
+	/// </param>
+	/// <returns>
+	/// 	True when the panel approved the same call not longer than <see cref="Lifetime"/> ago.
+	/// </returns>
+	public bool TakeApproval(string tool, IDictionary<string, JsonElement>? arguments)
+	{
+		string approval = ApprovalOf(tool, arguments);
+
+		foreach ((string hash, IssuedToken issued) in _issued)
+		{
+			if (string.Equals(issued.Approval, approval, StringComparison.Ordinal) is false || ReadRecord(hash, issued, ApprovalExtension) is not { } text)
+				continue;
+
+			try
+			{
+				File.Delete(Path.Combine(Folder, hash + ApprovalExtension));
+			}
+			catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+			{
+				// An approval that stays could run a second call.
+				continue;
+			}
+
+			// Two calls at the same time can read one approval, and only one of them removes the entry.
+			if (_issued.TryRemove(hash, out _)
+				&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset answered)
+				&& time.GetUtcNow() - answered <= Lifetime)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// 	Records that Inventor did not respond to the call of a token, for the process that gave the token.
+	/// </summary>
+	/// <param name="token">
+	/// 	The token that the panel sent, after <see cref="Take"/> accepted it.
+	/// </param>
+	/// <param name="processId">
+	/// 	The Inventor process.
+	/// </param>
+	public void RecordNotResponding(string token, int processId) =>
+		WriteRecord(token, HungExtension, processId.ToString(CultureInfo.InvariantCulture));
+
+	/// <summary>
+	/// 	Says if a call that this process stored for a panel got no answer from Inventor.
+	/// </summary>
+	/// <remarks>
+	/// 	Inventor can answer again after the record, so the caller must examine the process.
+	/// </remarks>
+	/// <param name="processId">
+	/// 	The Inventor process.
+	/// </param>
+	public bool DidNotRespond(int processId) =>
+		_issued.Any(entry => string.Equals(
+			ReadRecord(entry.Key, entry.Value, HungExtension),
+			processId.ToString(CultureInfo.InvariantCulture),
+			StringComparison.Ordinal));
+
+	/// <summary>
 	/// 	Removes the files of calls that nobody answered, the grants that nobody used, and the old answers.
 	/// </summary>
 	public void RemoveExpired()
@@ -371,6 +458,57 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 
 	private static string HashOf(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
 
+	/// <summary>
+	/// 	The call that an approval is for. An argument that is false or null is the same as one that is absent, and the
+	/// 	order of the arguments does not count, because the model writes the call again.
+	/// </summary>
+	private static string ApprovalOf(string tool, IDictionary<string, JsonElement>? arguments)
+	{
+		SortedDictionary<string, JsonElement> given = new(StringComparer.Ordinal);
+
+		foreach ((string name, JsonElement value) in arguments ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal))
+		{
+			if (value.ValueKind is not (JsonValueKind.False or JsonValueKind.Null or JsonValueKind.Undefined))
+				given[name] = value;
+		}
+
+		return DigestOf(tool, JsonSerializer.Serialize(given));
+	}
+
+	private void WriteRecord(string token, string extension, string text)
+	{
+		try
+		{
+			_ = Directory.CreateDirectory(Folder);
+			File.WriteAllText(Path.Combine(Folder, HashOf(token) + extension), $"{token}\n{text}");
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			// The process of the model then asks again, or examines Inventor itself.
+		}
+	}
+
+	/// <summary>
+	/// 	Reads a record that holds the token of this process, or null.
+	/// </summary>
+	private string? ReadRecord(string hash, IssuedToken issued, string extension)
+	{
+		string path = Path.Combine(Folder, hash + extension);
+
+		try
+		{
+			return File.Exists(path)
+				&& File.ReadAllText(path).Split('\n') is [string token, string text]
+				&& CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(issued.Token))
+				? text
+				: null;
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
+	}
+
 	private bool IsInTime(JsonNode call) =>
 		call["created"] is JsonValue value && value.TryGetValue(out string? text)
 		&& DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset created)
@@ -391,7 +529,7 @@ internal sealed class PendingConfirmations(string folder, TimeProvider time)
 	private static int? IntegerOf(JsonNode? node) =>
 		node is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
-	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created);
+	private sealed record IssuedToken(string Token, string Tool, string Kind, DateTimeOffset Created, string Approval);
 }
 
 /// <summary>

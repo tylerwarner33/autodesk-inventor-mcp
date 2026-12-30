@@ -87,6 +87,11 @@ internal static class ConfirmationPanel
 	/// </summary>
 	public const string QuestionStateKey = "inventormcp/question-state";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that names the Inventor process that did not respond to a confirmed call.
+	/// </summary>
+	public const string NotRespondingKey = "inventormcp/not-responding";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Panel.html";
 
 	private static readonly Lazy<string> _html = new(ReadHtml);
@@ -149,7 +154,8 @@ internal static class ConfirmationPanel
 				if (IsAppOnly(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.App] });
 				// The start question shows in the panel. A start that asks nothing shows one line there.
-				else if (tool.ProtocolTool.Name == StartTool)
+				// The end by force asks with each setting.
+				else if (tool.ProtocolTool.Name == StartTool || ToolPipeline.RunsAgainAfterAnswer(tool.ProtocolTool.Name))
 					_ = McpApps.SetAppUi(tool, new McpUiToolMeta { ResourceUri = ResourceUri, Visibility = [McpUiToolVisibility.Model] });
 				// Only the model calls a write tool. A panel that called one (ex. the viewer, which runs a script of Autodesk)
 				// would get the token of the confirmation in the result.
@@ -233,6 +239,8 @@ internal static class ConfirmationPanel
 				["title"] = title,
 				["arguments"] = arguments,
 				["discardsUnsavedChanges"] = ToolPipeline.DiscardsUnsavedChanges(call.Name, call.Arguments),
+				["endsByForce"] = ToolPipeline.EndsByForce(call.Name, call.Arguments),
+				["runsAgain"] = ToolPipeline.RunsAgainAfterAnswer(call.Name),
 				["canAlwaysAllow"] = canAlwaysAllow,
 				["kind"] = unsavedDocument is null ? PendingConfirmations.WriteKind : PendingConfirmations.UnsavedChangesKind,
 				["document"] = unsavedDocument
@@ -245,6 +253,16 @@ internal static class ConfirmationPanel
 
 		// The model tells the user which button to click, so the text names only the buttons that the panel shows.
 		string allowButtons = canAlwaysAllow ? "Allow Once or Always Allow" : "Allow Once";
+
+		if (ToolPipeline.EndsByForce(call.Name, call.Arguments))
+			allowButtons = "End Inventor";
+
+		string next = ToolPipeline.RunsAgainAfterAnswer(call.Name)
+			? $"Tell the user to answer in the panel, and stop. When the user clicks {allowButtons}, a message comes to you from the panel. " +
+				$"Then call {call.Name} again with the same arguments, which runs it. Do not call it before the answer."
+			: $"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
+				"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
+				"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health).";
 
 		if (SettingsMeta(settings) is { } settingsMeta)
 			meta[SettingsKey] = settingsMeta;
@@ -259,10 +277,7 @@ internal static class ConfirmationPanel
 						new
 						{
 							status = "waiting-for-user",
-							message = message +
-								$"Tell the user to answer in the panel, and stop. The panel runs the call when the user clicks {allowButtons}, and shows the result. " +
-								"After the answer, a message with it can come to you from the panel, so the user does not have to tell you. " +
-								"Do not call the tool again for the same change. When you get the answer, check the result with a read tool (ex. inventor_health)."
+							message = message + next
 						},
 						ToolPipeline.ResultSerializerOptions)
 				}

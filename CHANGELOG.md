@@ -9,12 +9,15 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.1.0] - 2026-12-29
 
 ### Added
-- `inventor_stop` with `endNotResponding` ends a hidden Inventor that hangs, by force. It asks you each time, because the unsaved changes are lost. Claude Desktop chat cannot ask, so there you end it in Task Manager. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- `inventor_stop` with `endNotResponding` ends a hidden Inventor that hangs, by force. It asks you each time, because the unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- When a call hangs in a hidden Inventor, Claude Code asks you at once: keep waiting, or end Inventor. In Claude Desktop chat, the panel of `inventor_stop` asks. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ### Changed
 - A tool call returns `inventor-not-responding` when Inventor does no work for 2 minutes and shows no dialog. Before, the call waited for all time. Nothing is ended, and later calls are not sent until Inventor answers. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ### Fixed
+- `inventor_stop` works in Claude Desktop chat after you allow it in the panel. Before, it always failed with `not-started-here`. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel waits for a call that takes more than 1 minute. Before, it showed an error while the call still ran. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 - The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ## [5.0.8] - 2026-12-28

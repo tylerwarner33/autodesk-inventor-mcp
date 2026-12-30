@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 
 using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
@@ -7,6 +8,8 @@ using TylerWarner.InventorMcp.Server.Services;
 
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+
+using ModelContextProtocol.Protocol;
 
 namespace TylerWarner.InventorMcp.Server.Tests.Unit;
 
@@ -134,6 +137,52 @@ public sealed class NotRespondingTests
 		{
 			EndIfRunning(process);
 		}
+	}
+
+	[Fact]
+	public async Task QuestionIsAskedOneTimeForEachCallThatHangs()
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero);
+		Assert.False(bridge.Client.TryClaimNotRespondingQuestion());
+		_ = await HangAsync(bridge);
+
+		Assert.True(bridge.Client.TryClaimNotRespondingQuestion());
+		Assert.False(bridge.Client.TryClaimNotRespondingQuestion());
+	}
+
+	/// <summary>
+	/// 	Only the explicit choice ends Inventor, because its unsaved changes are lost.
+	/// </summary>
+	[Theory]
+	[InlineData("accept", "end", true, "chose to end")]
+	[InlineData("accept", "wait", false, "keep waiting")]
+	[InlineData("accept", null, false, "keep waiting")]
+	[InlineData("decline", "end", false, "keep waiting")]
+	[InlineData("cancel", null, false, "the first error")]
+	public async Task AnswerAtTheHangDecides(string action, string? choice, bool ends, string text)
+	{
+		int ended = 0;
+		CallToolResult hung = new() { Content = [new TextContentBlock { Text = "the first error" }], IsError = true };
+		ElicitResult answer = new()
+		{
+			Action = action,
+			Content = choice is null ? null : new Dictionary<string, JsonElement>(StringComparer.Ordinal) { [HungInventorQuestion.ChoiceField] = JsonSerializer.SerializeToElement(choice) }
+		};
+
+		CallToolResult result = await HungInventorQuestion.AnswerAsync(
+			hung,
+			processId: 1,
+			() => Task.FromResult(answer),
+			() =>
+			{
+				ended++;
+
+				return Task.FromResult<object>(new { status = "ended" });
+			});
+
+		Assert.Equal(ends ? 1 : 0, ended);
+		Assert.True(result.IsError);
+		Assert.Contains(text, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
 	}
 
 	/// <summary>

@@ -704,6 +704,14 @@ internal sealed partial class BridgeClient(
 	}
 
 	/// <summary>
+	/// 	Tells the first caller that it can ask the user about the call that hangs.
+	/// </summary>
+	/// <returns>
+	/// 	True one time for each such call.
+	/// </returns>
+	internal bool TryClaimNotRespondingQuestion() => NotRespondingProcessId is not null && _unanswered?.TryClaim() is true;
+
+	/// <summary>
 	/// 	Waits for the response to one request, and examines Inventor for a blocking dialog while it waits.
 	/// </summary>
 	/// <remarks>
@@ -1289,7 +1297,12 @@ internal sealed partial class BridgeClient(
 	/// <summary>
 	/// 	A request that Inventor still runs, and that no call waits for.
 	/// </summary>
-	private sealed record UnansweredCall(McpClient Connection, Task Send);
+	private sealed record UnansweredCall(McpClient Connection, Task Send)
+	{
+		private int _asked;
+
+		public bool TryClaim() => Interlocked.Exchange(ref _asked, 1) == 0;
+	}
 }
 
 /// <summary>
