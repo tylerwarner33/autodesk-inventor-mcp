@@ -10,6 +10,9 @@ It is built for developing Inventor plugins and automation, so Claude can see wh
 
 ![How a tool call goes from the MCP client through the server and the add-in to the Inventor API, and back](https://raw.githubusercontent.com/tylerwarner33/autodesk-inventor-mcp/master/Docs/Images/Overview.png)
 
+By default, the server asks you before a write. How it asks is different in Claude Code, Claude Desktop and Visual Studio Code: see the
+[diagram for each client](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tool-Settings.md#a-write-call-in-each-client).
+
 ## Install or Update
 
 You need Windows, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Autodesk Inventor 2025, 2026 or 2027.

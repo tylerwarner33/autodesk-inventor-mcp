@@ -10,6 +10,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Changed
 - nuget.org and GitHub show the same README. It is shorter, and has the install, update and uninstall commands first. The full privacy text is now in `PRIVACY.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+- `Docs/Tool-Settings.md` has a diagram of a write call for Claude Code, Claude Desktop chat and Visual Studio Code. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 
 ### Fixed
 - The nuget.org page no longer shows a warning about a missing `server.json` file. The "MCP Server" tab now shows an entry for Visual Studio Code. That entry does not install the Inventor add-in, so run the `install` command first. See `Docs/Install-With-NuGet.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
