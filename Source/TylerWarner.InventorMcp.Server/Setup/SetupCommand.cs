@@ -84,6 +84,30 @@ internal static class SetupCommand
 		args[0] is InstallVerb or UninstallVerb ? RunPackage(args, output) : RunRegistration(args, output);
 
 	/// <summary>
+	/// 	The command that adds the add-in for more releases.
+	/// </summary>
+	/// <remarks>
+	/// 	<c>--release</c> replaces the selection, so the command also names each release that has the add-in now.
+	/// </remarks>
+	/// <param name="missing">
+	/// 	The releases that need the add-in.
+	/// </param>
+	/// <param name="installed">
+	/// 	The installed releases.
+	/// </param>
+	/// <returns>
+	/// 	The full command.
+	/// </returns>
+	internal static string InstallCommandFor(IReadOnlyList<InventorRelease> missing, IReadOnlyList<InventorRelease> installed)
+	{
+		int[] years = [.. installed.Where(release => release.AddInDeployed || missing.Contains(release)).Select(static release => release.Year)];
+
+		return years.Length == installed.Count
+			? $"{PackageCommand} {InstallVerb} {ReleaseOption} {AllClients}"
+			: $"{PackageCommand} {InstallVerb} {string.Join(' ', years.Select(static year => $"{ReleaseOption} {year}"))}";
+	}
+
+	/// <summary>
 	/// 	Reads the options of <c>install</c>.
 	/// </summary>
 	/// <param name="args">
@@ -160,7 +184,7 @@ internal static class SetupCommand
 		{
 			return isInstall ? setup.Install(releases, output) : setup.Uninstall(output);
 		}
-		catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException)
+		catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
 		{
 			output.WriteLine($"Failed. {exception.Message}");
 

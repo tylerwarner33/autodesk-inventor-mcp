@@ -501,7 +501,8 @@ no user can see.
 	new folder. The entry of a client names the link, so it stays the same, and an update also works while Claude Desktop runs. The
 	link is a junction, because a symbolic link needs an administrator.
 - **The old add-in moves out of `ApplicationPlugins` during an update**, because Inventor would load it a second time. Windows refuses
-	the move while a program uses the add-in, so the update changes all or nothing.
+	the move while a program uses the add-in, so the update changes all or nothing. The new link is made before the move, because
+	Windows or a company policy can refuse it.
 - **The command finds out where Windows really puts a new folder.** An app from the Microsoft Store can have a private copy of the
 	application data, and a terminal in it too. The files would then be there, but Inventor would not see them.
 - **`install.json` in the add-in folder** says that `install` made the folder, and which releases the user selected. The MSI and a developer

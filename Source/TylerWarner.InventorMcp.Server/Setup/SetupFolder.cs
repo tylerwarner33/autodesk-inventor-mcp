@@ -137,7 +137,7 @@ internal static class SetupFolder
 	public static bool IsLink(string path) => new DirectoryInfo(path) is { Exists: true, LinkTarget: not null };
 
 	/// <summary>
-	/// 	Makes a folder link, or changes where it leads.
+	/// 	Makes the new folder link beside the current one, which does not change. <see cref="ActivateLink"/> puts it in place.
 	/// </summary>
 	/// <remarks>
 	/// 	A junction, because a symbolic link needs an administrator. .NET has no method for a junction.
@@ -155,11 +155,10 @@ internal static class SetupFolder
 	/// <exception cref="InvalidOperationException">
 	/// 	The path of the link is a folder, or Windows did not make the link.
 	/// </exception>
-	public static void Link(string root, string name, string target)
+	public static void PrepareLink(string root, string name, string target)
 	{
 		string link = Path.Combine(root, name);
-		string newName = $"{name}.new";
-		string newLink = Path.Combine(root, newName);
+		string newLink = NewLink(link);
 
 		if (Directory.Exists(link) && IsLink(link) is false)
 			throw new InvalidOperationException($"'{link}' is a folder, not a link. Delete it, and run the command again.");
@@ -167,7 +166,7 @@ internal static class SetupFolder
 		if (Directory.Exists(newLink))
 			Directory.Delete(newLink);
 
-		ProcessStartInfo startInfo = new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c mklink /J \"{newName}\" \"{target}\"")
+		ProcessStartInfo startInfo = new(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c mklink /J \"{Path.GetFileName(newLink)}\" \"{target}\"")
 		{
 			UseShellExecute = false,
 			CreateNoWindow = true,
@@ -176,20 +175,42 @@ internal static class SetupFolder
 			WorkingDirectory = root
 		};
 
-		using (Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("Windows did not start cmd.exe."))
-		{
-			Task<string> error = process.StandardError.ReadToEndAsync();
-			_ = process.StandardOutput.ReadToEnd();
-			process.WaitForExit();
+		using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("Windows did not start cmd.exe.");
+		Task<string> error = process.StandardError.ReadToEndAsync();
+		_ = process.StandardOutput.ReadToEnd();
+		process.WaitForExit();
 
-			if (process.ExitCode != 0)
-				throw new InvalidOperationException($"Windows did not make the folder link '{link}'. {error.GetAwaiter().GetResult().Trim()}");
-		}
+		if (process.ExitCode != 0)
+			throw new InvalidOperationException($"Windows did not make the folder link '{link}'. {error.GetAwaiter().GetResult().Trim()}");
+	}
 
+	/// <summary>
+	/// 	Puts the link of <see cref="PrepareLink"/> in the place of the current one.
+	/// </summary>
+	/// <param name="link">
+	/// 	The full path of the link.
+	/// </param>
+	public static void ActivateLink(string link)
+	{
 		if (Directory.Exists(link))
 			Directory.Delete(link);
 
-		Directory.Move(newLink, link);
+		Directory.Move(NewLink(link), link);
+	}
+
+	/// <summary>
+	/// 	Deletes a link, and one that <see cref="PrepareLink"/> made and nothing activated. The target stays.
+	/// </summary>
+	/// <param name="link">
+	/// 	The full path of the link.
+	/// </param>
+	public static void DeleteLink(string link)
+	{
+		foreach (string path in (string[])[link, NewLink(link)])
+		{
+			if (IsLink(path))
+				Directory.Delete(path);
+		}
 	}
 
 	/// <summary>
@@ -241,6 +262,8 @@ internal static class SetupFolder
 	internal static bool IsPrivatePath(string path) =>
 		path.Contains(@"\AppData\Local\Packages\", StringComparison.OrdinalIgnoreCase)
 		&& path.Contains(@"\LocalCache\", StringComparison.OrdinalIgnoreCase);
+
+	private static string NewLink(string link) => $"{link}.new";
 
 	private static string? HighestMissing(string path)
 	{

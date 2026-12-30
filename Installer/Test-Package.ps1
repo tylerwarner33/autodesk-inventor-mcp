@@ -52,9 +52,15 @@ function New-Feed([string] $Name, [string] $Path) {
 $feed = New-Feed 'first' $Package
 $upgradeFeed = New-Feed 'second' $UpgradePackage
 
+# .NET does not find a package that has only a prerelease version without this option.
+function Get-PrereleaseOption([string] $Feed) {
+	if ((Get-PackageVersion "$Feed\*.nupkg").Contains('-')) { '--prerelease' }
+}
+
 # Runs the command that a user types, with a local feed in place of nuget.org.
 function Invoke-Package([string] $Feed, [string[]] $Arguments, [int] $ExpectedCode = 0) {
-	$text = (dotnet tool exec TylerWarner.Inventor.Mcp --source $Feed @Arguments 2>&1 | Out-String)
+	$options = @(Get-PrereleaseOption $Feed)
+	$text = (dotnet tool exec TylerWarner.Inventor.Mcp --source $Feed @options @Arguments 2>&1 | Out-String)
 	Write-Host ($text.Trim() -replace '(?m)^', '    ')
 
 	if ($LASTEXITCODE -ne $ExpectedCode) {
@@ -192,7 +198,8 @@ try {
 	Assert (Test-Path $dataFolder) 'the data folder stays'
 
 	Write-Host 'Install through dotnet tool install'
-	dotnet tool install TylerWarner.Inventor.Mcp --tool-path "$work\tool" --source $feed
+	$options = @(Get-PrereleaseOption $feed)
+	dotnet tool install TylerWarner.Inventor.Mcp --tool-path "$work\tool" --source $feed @options
 	$tool = "$work\tool\tylerwarner-inventor-mcp.exe"
 	& $tool install
 	Assert ($LASTEXITCODE -eq 0) 'the installed tool runs the install command'

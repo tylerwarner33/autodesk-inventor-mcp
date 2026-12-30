@@ -247,7 +247,9 @@ public sealed class UpdateCheckTests : IDisposable
 		Assert.Null(locations.InstalledVersion());
 
 		_ = Directory.CreateDirectory(Path.Combine(locations.VersionsFolder, "5.2.0"));
-		new ServerInstaller(locations).Activate("5.2.0");
+		ServerInstaller installer = new(locations);
+		installer.Prepare("5.2.0");
+		installer.Activate();
 
 		Assert.Equal("5.2.0", locations.InstalledVersion());
 

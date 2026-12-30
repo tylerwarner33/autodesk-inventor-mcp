@@ -92,13 +92,21 @@ internal sealed class ServerInstaller(InstallLocations locations)
 	}
 
 	/// <summary>
-	/// 	Makes a copied version the one that the clients start.
+	/// 	Does the part of <see cref="Activate"/> that can fail. The clients still start the old version.
 	/// </summary>
 	/// <param name="version">
 	/// 	The version of the package.
 	/// </param>
-	public void Activate(string version) =>
-		SetupFolder.Link(locations.InstallRoot, Path.GetFileName(locations.CurrentLink), Path.Combine(Path.GetFileName(locations.VersionsFolder), version));
+	/// <exception cref="InvalidOperationException">
+	/// 	Windows did not make the link to the version.
+	/// </exception>
+	public void Prepare(string version) =>
+		SetupFolder.PrepareLink(locations.InstallRoot, Path.GetFileName(locations.CurrentLink), Path.Combine(Path.GetFileName(locations.VersionsFolder), version));
+
+	/// <summary>
+	/// 	Makes the version of <see cref="Prepare"/> the one that the clients start.
+	/// </summary>
+	public void Activate() => SetupFolder.ActivateLink(locations.CurrentLink);
 
 	/// <summary>
 	/// 	Deletes each other version that no server runs from. A later install deletes the rest.
@@ -132,8 +140,7 @@ internal sealed class ServerInstaller(InstallLocations locations)
 		if (Directory.Exists(locations.VersionsFolder) && SetupFolder.TryDelete(locations.VersionsFolder, _removeLimit) is false)
 			throw new InvalidOperationException(ServerRuns);
 
-		if (SetupFolder.IsLink(locations.CurrentLink))
-			Directory.Delete(locations.CurrentLink);
+		SetupFolder.DeleteLink(locations.CurrentLink);
 
 		// The folder of the vendor can hold another product.
 		foreach (string folder in (string[])[locations.InstallRoot, Path.GetDirectoryName(locations.InstallRoot)!])

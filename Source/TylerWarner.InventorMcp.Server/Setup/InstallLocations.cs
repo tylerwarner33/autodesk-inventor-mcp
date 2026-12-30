@@ -88,6 +88,11 @@ internal sealed record InstallLocations(string PackageFolder, string InstallRoot
 	public string PreviousAddInFolder => Path.Combine(AutodeskFolder, $"{AddInName}.previous");
 
 	/// <summary>
+	/// 	The start of the name of an add-in folder that an uninstall deletes. Nothing puts it back.
+	/// </summary>
+	public const string RemovedAddInPrefix = $"{AddInName}.deleting-";
+
+	/// <summary>
 	/// 	The folders of the current user.
 	/// </summary>
 	/// <returns>

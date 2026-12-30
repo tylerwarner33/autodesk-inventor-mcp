@@ -170,13 +170,13 @@ internal static partial class InventorTool
 			}
 
 			if (named.AddInDeployed is false)
-				return AddInNotDeployed([named]);
+				return AddInNotDeployed([named], installed);
 
 			release = named;
 		}
 		else if (deployed.Count == 0)
 		{
-			return AddInNotDeployed(installed);
+			return AddInNotDeployed(installed, installed);
 		}
 		else if (deployed.Count == 1)
 		{
@@ -756,16 +756,16 @@ internal static partial class InventorTool
 		return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int year) ? year : null;
 	}
 
-	private static object AddInNotDeployed(IEnumerable<InventorRelease> releases) => new
+	private static object AddInNotDeployed(IReadOnlyList<InventorRelease> releases, IReadOnlyList<InventorRelease> installed) => new
 	{
 		error = "addin-not-deployed",
 		message = "The MCP bridge add-in is not deployed for the release, so Inventor would start without the bridge. " +
 			"Nothing was started. Tell the user, and stop. The user decides if the add-in is deployed: do not build or deploy it unless the user asks. " +
 			"The user can run the install command, change the MSI install, or build it from the source, the same way that the server was installed. Each one needs Inventor closed.",
+		installCommand = SetupCommand.InstallCommandFor(releases, installed),
 		releases = releases.Select(static release => new
 		{
 			release = release.DisplayName,
-			installCommand = $"{SetupCommand.PackageCommand} install --release {release.Year}",
 			installer = $"Run the MSI of the installed version again, choose Change, and select 'Add-in for Inventor {release.Year}'.",
 			developmentDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -p:AutodeskVersion={release.Year} -p:DeployAddIn=true",
 			bundleDeploy = $"dotnet build Source/TylerWarner.InventorMcp.AddIn/TylerWarner.InventorMcp.AddIn.csproj -c Release -p:AutodeskVersion={release.Year} -p:DeployBundle=true"

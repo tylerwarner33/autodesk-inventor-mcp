@@ -202,6 +202,45 @@ public sealed class ClientRegistrationTests : IDisposable
 		Assert.Equal(["remove", "add"], moved.Changes.Select(static change => change[1]));
 	}
 
+	[Fact]
+	public void DesktopEntryKeepsItsVariablesWhenItIsCorrected()
+	{
+		(string? text, _) = ClaudeDesktopConfig.Register(null, _packageServer with { Command = @"C:\old\dotnet.exe" }, force: false);
+		JsonNode root = JsonNode.Parse(text!)!;
+		root["mcpServers"]![ServerIdentity.Name]!["env"] = new JsonObject { ["INVENTORMCP_RELEASE"] = "2026" };
+
+		(text, RegistrationOutcome outcome) = ClaudeDesktopConfig.Register(root.ToJsonString(), _packageServer, force: false);
+
+		Assert.Equal(RegistrationOutcome.Replaced, outcome);
+		Assert.Equal(DotnetPath, CommandOf(text, ServerIdentity.Name));
+		Assert.Equal("2026", (string?)JsonNode.Parse(text!)!["mcpServers"]![ServerIdentity.Name]!["env"]!["INVENTORMCP_RELEASE"]);
+	}
+
+	[Fact]
+	public void CodeEntryKeepsItsVariablesWhenItIsCorrected()
+	{
+		FakeClaude claude = new(OldCodeEntry("INVENTORMCP_RELEASE=2026", "OTHER=a b=c"));
+
+		Assert.Equal(RegistrationOutcome.Replaced, new ClaudeCodeClient(claude.Run).Register(_packageServer, force: false));
+		Assert.Equal(
+			["mcp", "add", "--scope", "user", ServerIdentity.Name, "-e", "INVENTORMCP_RELEASE=2026", "-e", "OTHER=a b=c", "--", DotnetPath, ServerDll],
+			claude.Changes[^1]);
+	}
+
+	[Theory]
+	[InlineData("API_TOKEN=[REDACTED]")]
+	[InlineData("FOLDER=C:\\data\\")]
+	[InlineData("TEXT=a \"b\"")]
+	[InlineData("TEXT=%PATH%")]
+	[InlineData("TEXT=line 1\nline 2")]
+	public void CodeEntryWithAVariableThatCannotBeCopiedStays(string variable)
+	{
+		FakeClaude claude = new(OldCodeEntry(variable));
+
+		_ = Assert.Throws<InvalidOperationException>(() => new ClaudeCodeClient(claude.Run).Register(_packageServer, force: false));
+		Assert.Empty(claude.Changes);
+	}
+
 	[Theory]
 	[InlineData(@"C:\Programs\InventorMcp\Server\TylerWarner.InventorMcp.Server.exe", ServerPath)]
 	[InlineData(DotnetPath, @"C:\folder\TylerWarner.InventorMcp.Server.dll")]
@@ -338,6 +377,14 @@ public sealed class ClientRegistrationTests : IDisposable
 
 	private static string? CommandOf(string? json, string name) =>
 		(string?)JsonNode.Parse(json!)!["mcpServers"]![name]?["command"];
+
+	/// <summary>
+	/// 	The answer of <c>claude mcp get</c> for an entry of this setup with an old path of .NET.
+	/// </summary>
+	private static string OldCodeEntry(params string[] variables) =>
+		$"{ServerIdentity.Name}:\n  Type: stdio\n  Command: C:\\old\\dotnet.exe\n  Args: {ServerDll}\n  Environment:\n"
+		+ string.Concat(variables.Select(static variable => $"    {variable}\n"))
+		+ $"\nTo remove this server, run: claude mcp remove {ServerIdentity.Name} -s user\n";
 
 	private sealed class FakeClaude(string? existing)
 	{
