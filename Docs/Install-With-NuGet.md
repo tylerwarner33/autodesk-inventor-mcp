@@ -76,5 +76,6 @@ The command changes nothing when one of these is true, and says which one:
 `install` adds the server to Claude Code and Claude Desktop. For another client (ex. Visual Studio Code), see
 `Docs/Connecting-Clients.md`, "The installed server".
 
-Do not add `dotnet tool exec TylerWarner.Inventor.Mcp` to a client. It starts a server, but Inventor has no add-in. Also, when
+Do not add `dotnet tool exec TylerWarner.Inventor.Mcp` to a client, or the `dnx` entry that nuget.org shows in the "MCP Server" tab.
+Each one starts a server, but Inventor has no add-in. Also, when
 the client crashes, Windows ends an Inventor that this server started, and unsaved work is lost.

@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.2.3] - 2026-12-30
+
+### Fixed
+- The nuget.org page no longer shows a warning about a missing `server.json` file. The "MCP Server" tab now shows an entry for Visual Studio Code. That entry does not install the Inventor add-in, so run the `install` command first. See `Docs/Install-With-NuGet.md`.
+
 ## [5.2.2] - 2026-12-30
 
 ### Changed

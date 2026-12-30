@@ -17,7 +17,9 @@ Desktop. Then start Inventor, and start a new session of the client.
 - **Update:** run the same command again.
 - **Uninstall:** the same command with `uninstall` in place of `install`.
 
-To add this package to a client as an MCP server is not sufficient: Inventor also needs the add-in, which only the `install` command adds.
+Do not use only the entry in the "MCP Server" tab of nuget.org. It starts the server, but Inventor also needs the add-in, which only the
+`install` command adds. For Visual Studio Code, run `install`, then add
+[the entry of the installed server](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md#the-installed-server).
 
 ## More
 

@@ -188,6 +188,9 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
+- The package has `.mcp/server.json`, because nuget.org shows a warning on the page of an `McpServer` package without it. nuget.org
+	makes a `dnx` entry for Visual Studio Code from it. That entry installs no add-in, and it runs the server in the job object
+	below, so the package README tells the user to run `install`. The target `WriteServerJson` puts the package version in the file.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server

@@ -32,7 +32,19 @@
 	<ItemGroup>
 		<None Include="PackageReadme.md" Pack="true" PackagePath="README.md" />
 		<None Include="$(RepoRootDir).nuget\PackageIcon.png" Pack="true" PackagePath="images/" Visible="false" />
+		<None Include="$(BaseIntermediateOutputPath)server.json" Pack="true" PackagePath=".mcp/server.json" Visible="false" />
 	</ItemGroup>
+
+	<!--
+		nuget.org reads .mcp/server.json for the "MCP Server" tab of the package page. The version in it must be the version of
+		the package, which is known only at the pack (ex. a preview number), so each pack writes the file again.
+	-->
+	<Target Name="WriteServerJson" BeforeTargets="GenerateNuspec">
+		<PropertyGroup>
+			<_ServerJson>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory).mcp\server.json').Replace('__VERSION__', '$(PackageVersion)'))</_ServerJson>
+		</PropertyGroup>
+		<WriteLinesToFile File="$(BaseIntermediateOutputPath)server.json" Lines="$(_ServerJson)" Overwrite="true" />
+	</Target>
 
 	<!--
 		The add-in and the notices for the install command. Installer/Build-Package.ps1 sets both properties for a release.

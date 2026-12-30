@@ -64,9 +64,30 @@ $archive = [IO.Compression.ZipFile]::OpenRead($package)
 
 try {
 	$entries = @($archive.Entries.FullName)
+	$serverJson = $archive.GetEntry('.mcp/server.json')
+
+	if (-not $serverJson) {
+		throw 'The package does not hold: .mcp/server.json.'
+	}
+
+	$reader = [IO.StreamReader]::new($serverJson.Open())
+
+	try {
+		$server = $reader.ReadToEnd() | ConvertFrom-Json
+	}
+	finally {
+		$reader.Dispose()
+	}
 }
 finally {
 	$archive.Dispose()
+}
+
+# nuget.org makes the client entry of the package page from these values.
+$listed = $server.packages[0]
+
+if ($server.version -cne $PackageVersion -or $listed.version -cne $PackageVersion -or $listed.identifier -cne 'TylerWarner.Inventor.Mcp') {
+	throw "server.json names $($listed.identifier) $($listed.version) (server $($server.version)), not TylerWarner.Inventor.Mcp $PackageVersion."
 }
 
 $root = 'tools/net10.0/any'
