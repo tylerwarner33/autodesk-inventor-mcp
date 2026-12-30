@@ -11,14 +11,28 @@ namespace TylerWarner.InventorMcp.Server.McpTools;
 internal static partial class InventorTool
 {
 	/// <summary>
-	/// 	Stops COM from giving this Inventor to another program that asks for <c>Inventor.Application</c>.
+	/// 	Stops COM from giving this Inventor to another program that asks for <c>Inventor.Application</c>, and loads
+	/// 	two network DLLs of .NET before the first document.
 	/// </summary>
 	/// <remarks>
 	/// 	Inventor registers itself with COM when it starts with the automation switch. A program that creates an Inventor
-	/// 	would then get this one, open documents in it, and quit it. See <c>.agents/rules/hidden-inventor.md</c>.
+	/// 	would then get this one, open documents in it, and quit it.
+	/// 	A background thread that loads one of these DLLs during the first document can deadlock Inventor 2027.
+	/// 	The module constructor makes .NET finish the load on the main thread, while no feature DLL loads.
+	/// 	See <c>.agents/rules/hidden-inventor.md</c>.
 	/// </remarks>
 	private const string ShieldSnippet = """
 		[System.Runtime.InteropServices.DllImport("ole32.dll")] static extern int CoSuspendClassObjects();
+		try
+		{
+			foreach (string name in new[] { "System.Net.Quic", "System.Net.NetworkInformation" })
+				System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(System.Reflection.Assembly.Load(name).ManifestModule.ModuleHandle);
+		}
+		catch (Exception)
+		{
+			// The load only prevents a rare hang, so a failure must not stop the start.
+		}
+
 		return System.Text.Json.JsonSerializer.Serialize(new
 		{
 			result = CoSuspendClassObjects(),

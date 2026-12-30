@@ -38,6 +38,20 @@ dialog and no answer to `dotnet-stack`. The next start works. Two threads of Inv
 | A background thread that runs the JIT | That lock of `coreclr` | The loader lock, in `LoadLibraryExW` for `System.Net.Quic.dll` |
 
 - No code of this repository is on the two stacks. Only Autodesk can remove the cause.
+- The background load comes with a web request in the Inventor process while it starts. Which part of Inventor or which add-in sends
+	it is not known. `System.Net.NetworkInformation.dll` loads when the answer offers HTTP/3 (`HttpConnectionPool.HandleAltSvc`).
+	`System.Net.Quic.dll` loads about 0.3-1.1 s later, in the JIT. That is 8-11 s after the bridge answers, and `Fc.dll` and
+	`Uc.dll` load at the same time when the first document comes at once.
+- `ShieldSnippet` loads both DLLs on the main thread before the first work, so the two loads cannot meet. In 10 starts of 2027, no
+	`System.*` DLL loaded after `Fc.dll`, and none hung. The hang is rare, so this shows the order of the loads, not a rate.
+- The order was also correct in 4 starts each of 2025 and 2026. Without the snippet, 2025 loads `System.Net.Quic.dll` 2.7-2.9 s after
+	`Fc.dll`, and 2026 loaded neither DLL in 2 short runs. No hang was seen on these releases.
+- `Assembly.Load` alone is not sufficient: .NET lists the assembly, but calls `LoadLibraryExW` later. The module constructor
+	forces it.
+- Not selected: `DOTNET_SYSTEM_NET_HTTP_SOCKETSHTTPHANDLER_HTTP3SUPPORT=false`, because `System.Net.Quic.dll` still loads. Also not
+	an empty part at each start, because that is the call that can hang.
+- An Inventor that the user started, or that the server started with a window, does not get the snippet. No hang was seen there.
+- After an update of Inventor or .NET, a different DLL can load at that time. Compare the load times of the modules again.
 - The native stack, the wait chain (`GetThreadWaitChain`) and the owner of `PEB.LoaderLock` show it. No debugger is necessary.
 - The call returns `inventor-not-responding` after 2 minutes, and `inventor_stop` with `endNotResponding` ends the process. After the
 	client is gone, the server ends it. See `Docs/Architecture.md`, "A call that hangs does not wait for all time".
