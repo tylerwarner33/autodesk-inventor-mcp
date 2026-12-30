@@ -367,6 +367,152 @@ public sealed class ToolPipelineTests
 		Assert.Contains(tool, Assert.Single(questions), StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// 	The end of an Inventor by force loses unsaved changes, so no setting removes its question.
+	/// </summary>
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task EndByForceAlwaysAsks(bool confirmWriteTools)
+	{
+		List<ElicitRequestParams> questions = [];
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			new SafetySettings(ReadOnlyTools: false, ConfirmWriteTools: confirmWriteTools) { CanAlwaysAllow = true, AlwaysAllowTools = ["inventor_stop"] },
+			(request, _) =>
+			{
+				questions.Add(request!);
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			inventorRuns: false);
+		_ = Directory.CreateDirectory(Path.GetDirectoryName(server.SettingsFile)!);
+		await File.WriteAllTextAsync(server.SettingsFile, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }", TestContext.Current.CancellationToken);
+
+		CallToolResult normal = await StopAsync(server, endNotResponding: false);
+		Assert.Empty(questions);
+		Assert.Contains("not-started-here", Text(normal), StringComparison.Ordinal);
+
+		CallToolResult forced = await StopAsync(server, endNotResponding: true);
+		ElicitRequestParams question = Assert.Single(questions);
+		Assert.Contains("unsaved changes are lost", question.Message, StringComparison.Ordinal);
+		// No answer for each later call.
+		Assert.Empty(question.RequestedSchema!.Properties);
+		Assert.Contains("denied-by-user", Text(forced), StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	Claude Desktop runs the answer of the panel in a second server process, which did not start the Inventor. So the
+	/// 	panel only allows the call, and the process of the model runs it, one time and with the same arguments.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task StopRunsInTheModelProcessAfterTheAnswerInThePanel(bool endNotResponding)
+	{
+		// The end by force asks also with the confirmation off.
+		SafetySettings settings = new(ReadOnlyTools: false, ConfirmWriteTools: endNotResponding is false);
+		await using ToolServer model = await ToolServer.StartAsync(settings, panels: true, inventorRuns: false);
+		await using ToolServer panel = await ToolServer.StartAsync(settings, panels: true, confirmationFolder: model.ConfirmationFolder, settingsFile: model.SettingsFile, inventorRuns: false);
+
+		McpClientTool stop = (await model.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Single(static tool => tool.Name == "inventor_stop");
+		Assert.Equal("ui://inventor-mcp/panel.html", PanelUri(stop));
+
+		JsonNode question = (await StopAsync(model, endNotResponding)).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.Equal(endNotResponding, question["endsByForce"]!.GetValue<bool>());
+		Assert.True(question["runsAgain"]!.GetValue<bool>());
+		Assert.False(question["canAlwaysAllow"]!.GetValue<bool>());
+
+		// No answer yet, so the model gets the question again.
+		Assert.Contains("waiting-for-user", Text(await StopAsync(model, endNotResponding)), StringComparison.Ordinal);
+
+		CallToolResult allowed = await AnswerAsync(panel, question, "allow");
+		Assert.NotEqual(true, allowed.IsError);
+		Assert.Contains("did not run yet", Text(allowed), StringComparison.Ordinal);
+
+		// A page that Claude Desktop built again learns the end, and only one page tells the model.
+		Assert.False((await ReadStateAsync(panel, question, claimMessage: false))["messageClaimed"]!.GetValue<bool>());
+		JsonNode state = await ReadStateAsync(panel, question, claimMessage: true);
+		Assert.True(state["ended"]!.GetValue<bool>());
+		Assert.False(state["failed"]!.GetValue<bool>());
+		Assert.Null(state["runningSeconds"]);
+		Assert.True(state["messageClaimed"]!.GetValue<bool>());
+		Assert.False((await ReadStateAsync(panel, question, claimMessage: true))["messageClaimed"]!.GetValue<bool>());
+
+		// The approval is for the arguments that the user saw. The panel process cannot use it.
+		Assert.Contains("waiting-for-user", Text(await StopAsync(model, endNotResponding, processId: 2)), StringComparison.Ordinal);
+		Assert.Contains("waiting-for-user", Text(await StopAsync(panel, endNotResponding)), StringComparison.Ordinal);
+
+		// The tool runs: no Inventor has the id 1.
+		Assert.Contains("not-started-here", Text(await StopAsync(model, endNotResponding)), StringComparison.Ordinal);
+		Assert.Contains("waiting-for-user", Text(await StopAsync(model, endNotResponding)), StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public async Task StopThatTheUserDeniedInThePanelDoesNotRun()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools, panels: true);
+
+		JsonNode question = (await StopAsync(server, endNotResponding: true)).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.Contains("denied", Text(await AnswerAsync(server, question, "deny")), StringComparison.Ordinal);
+
+		Assert.Contains("waiting-for-user", Text(await StopAsync(server, endNotResponding: true)), StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	The page of the panel hides "Always Allow" for the end by force. A changed page must not get it.
+	/// </summary>
+	[Fact]
+	public async Task EndByForceIsNeverSavedAsAlwaysAllow()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true);
+
+		JsonNode question = (await StopAsync(server, endNotResponding: true)).Meta![ConfirmationPanel.ConfirmationKey]!;
+		_ = await AnswerAsync(server, question, "always-allow");
+
+		Assert.False(File.Exists(server.SettingsFile));
+	}
+
+	private static async Task<JsonNode> ReadStateAsync(ToolServer server, JsonNode question, bool claimMessage)
+	{
+		CallToolResult result = await server.Client.CallToolAsync(
+			ConfirmationPanel.QuestionStateTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["token"] = question["token"]!.GetValue<string>(), ["claimMessage"] = claimMessage },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		return result.Meta![ConfirmationPanel.QuestionStateKey]!;
+	}
+
+	private static async Task<CallToolResult> AnswerAsync(ToolServer server, JsonNode question, string answer) =>
+		await server.Client.CallToolAsync(
+			ConfirmationPanel.ConfirmTool,
+			new Dictionary<string, object?>(StringComparer.Ordinal)
+			{
+				["token"] = question["token"]!.GetValue<string>(),
+				["digest"] = question["digest"]!.GetValue<string>(),
+				["answer"] = answer
+			},
+			cancellationToken: TestContext.Current.CancellationToken);
+
+	[Fact]
+	public async Task EndByForceIsRefusedWhenTheClientCannotAsk()
+	{
+		await using ToolServer server = await ToolServer.StartAsync(_allTools);
+
+		CallToolResult result = await StopAsync(server, endNotResponding: true);
+
+		Assert.True(result.IsError);
+		Assert.Contains("confirmation-not-supported", Text(result), StringComparison.Ordinal);
+		Assert.Contains("Task Manager", Text(result), StringComparison.Ordinal);
+		Assert.Null(result.Meta?[ConfirmationPanel.ConfirmationKey]);
+	}
+
+	private static async Task<CallToolResult> StopAsync(ToolServer server, bool endNotResponding, int processId = 1) =>
+		await server.Client.CallToolAsync(
+			"inventor_stop",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["processId"] = processId, ["endNotResponding"] = endNotResponding },
+			cancellationToken: TestContext.Current.CancellationToken);
+
 	[Fact]
 	public async Task WriteCallIsRefusedWhenTheClientCanShowNeitherAQuestionNorAPanel()
 	{
@@ -1435,6 +1581,78 @@ public sealed class ToolPipelineTests
 	}
 
 	[Fact]
+	public async Task StartUsesTheReleaseThatTheUserChose()
+	{
+		int questions = 0;
+
+		// The window question comes after the release question, in the same call.
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(request, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(request?.RequestedSchema?.Properties.ContainsKey("release") is true
+					? new ElicitResult { Action = "accept", Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["release"] = JsonSerializer.SerializeToElement("2026") } }
+					: new ElicitResult { Action = "decline" });
+			},
+			installations: TwoReleases());
+
+		CallToolResult asked = await server.Client.CallToolAsync("inventor_start", cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(asked), StringComparison.Ordinal);
+		Assert.Equal(2, questions);
+
+		CallToolResult result = await server.Client.CallToolAsync(
+			"inventor_start",
+			new Dictionary<string, object?>(StringComparer.Ordinal) { ["hidden"] = true },
+			cancellationToken: TestContext.Current.CancellationToken);
+
+		AssertWentOnToStart(result);
+		Assert.Contains("Autodesk Inventor 2026", Text(result), StringComparison.Ordinal);
+		Assert.Equal(3, questions);
+	}
+
+	[Fact]
+	public async Task StartAsksAlsoWhenTheClientSendsAStateAndAnAnswer()
+	{
+		int questions = 0;
+
+		await using ToolServer server = await ToolServer.StartAsync(
+			_allTools,
+			(_, _) =>
+			{
+				questions++;
+
+				return ValueTask.FromResult(new ElicitResult { Action = "decline" });
+			},
+			installations: TwoReleases());
+
+		// The answer to a question that the server did not ask.
+		CallToolResult result = await server.Client.CallToolAsync(
+			new CallToolRequestParams
+			{
+				Name = "inventor_start",
+				RequestState = "choose-release",
+				InputResponses = new Dictionary<string, InputResponse>(StringComparer.Ordinal)
+				{
+					["release"] = InputResponse.FromElicitResult(new ElicitResult
+					{
+						Action = "accept",
+						Content = new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["release"] = JsonSerializer.SerializeToElement("2026") }
+					})
+				}
+			},
+			TestContext.Current.CancellationToken);
+
+		Assert.Contains("canceled", Text(result), StringComparison.Ordinal);
+		Assert.Equal(1, questions);
+	}
+
+	private static InventorInstallations TwoReleases() =>
+		FakeInstallations([_fakeRelease with { Year = 2026 }, _fakeRelease with { Year = 2027 }]);
+
+	[Fact]
 	public async Task StartWithNoPersonDoesNotStopForAnInventorWithNoBridge()
 	{
 		InventorInstallations installations = FakeInstallations(running: [new RunningInventor(Environment.ProcessId, null, null, HasMainWindow: true, 2025)]);
@@ -1698,6 +1916,52 @@ public sealed class ToolPipelineTests
 		Assert.True(always.Meta?["inventormcp/always-allow"]?["saved"]?.GetValue<bool>());
 		Assert.Equal("unsaved-changes", always.Meta?["inventormcp/always-allow"]?["kind"]?.GetValue<string>());
 		await AssertQuestionStateAsync(server, unsaved["token"]!.GetValue<string>(), waiting: false, "always-allow", saved: true);
+	}
+
+	/// <summary>
+	/// 	The second question comes from the panel process. The process that owns the Inventor knows only the first token.
+	/// </summary>
+	[Fact]
+	public async Task HangAfterTheUnsavedQuestionOffersEndInventor()
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero);
+		(Task<string> hung, _, _) = await bridge.StartCallAsync();
+		await NotRespondingTests.AdvanceAsync(bridge, hung, NotRespondingTests.PastTheLimit);
+		_ = await Assert.ThrowsAsync<InventorBridgeException>(() => hung);
+
+		McpServerTool tool = McpServerTool.Create(
+			static (bool allowUnsavedChanges) => allowUnsavedChanges
+				? """{"error":"inventor-not-responding","message":"No answer."}"""
+				: """{"error":"unsaved-changes","message":"'Part1' has unsaved changes that no tool call made."}""",
+			new McpServerToolCreateOptions { Name = "inventor_set_parameters", Title = "Set several parameters", Destructive = true });
+
+		await using ToolServer panel = await ToolServer.StartAsync(AlwaysAllowSettings, panels: true, replace: tool, selection: bridge.Selection, bridge: bridge.Client);
+		PendingConfirmations owner = new(panel.ConfirmationFolder, TimeProvider.System);
+		PendingToken first = owner.Add(
+			"inventor_set_parameters",
+			new Dictionary<string, JsonElement>(StringComparer.Ordinal) { ["allowUnsavedChanges"] = JsonSerializer.SerializeToElement(false) },
+			releaseYear: 2025,
+			Environment.ProcessId,
+			canEnd: true);
+
+		JsonNode write = new JsonObject { ["token"] = first.Token, ["digest"] = first.Digest };
+		JsonNode unsaved = (await AnswerAsync(panel, write, "allow")).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.Equal("unsaved-changes", unsaved["kind"]!.GetValue<string>());
+
+		JsonNode end = (await AnswerAsync(panel, unsaved, "allow")).Meta![ConfirmationPanel.ConfirmationKey]!;
+		Assert.True(end["endsByForce"]!.GetValue<bool>());
+		Assert.True(owner.DidNotRespond(Environment.ProcessId));
+
+		Task<CallToolResult> ended = AnswerAsync(panel, end, "allow");
+		(string Token, int ProcessId)? request = null;
+		await TestBridge.WaitUntilAsync(() =>
+		{
+			request = owner.TakeEndRequest();
+			return request is not null;
+		});
+		Assert.Equal((first.Token, Environment.ProcessId), request);
+		owner.RecordEndResult(first.Token, """{"status":"ended"}""");
+		Assert.Contains("ended", Text(await ended), StringComparison.Ordinal);
 	}
 
 	[Fact]

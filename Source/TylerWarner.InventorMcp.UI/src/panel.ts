@@ -26,8 +26,14 @@ interface Confirmation {
 	/** "write" asks about the tool. "unsaved-changes" asks about a document with unsaved changes of the user. */
 	kind: "write" | "unsaved-changes";
 	document: string | null;
+	/** True when the call ends an Inventor that does not respond, by force. */
+	endsByForce: boolean;
+	/** True when the answer runs no call: the model calls the tool again, in the process that started the Inventor. */
+	runsAgain: boolean;
 	/** True when the call closes documents and throws away their unsaved changes. */
 	discardsUnsavedChanges: boolean;
+	/** The Inventor process, when the server asks to end it because the call of this panel hangs. Else null. */
+	notResponding: number | null;
 }
 
 /** The start question, from the result `_meta` of inventor_start when the user's start mode is "ask". */
@@ -56,6 +62,16 @@ const StartSavedKey = "inventormcp/start-saved";
 const ChooseStartTool = "inventor_choose_start";
 const QuestionStateTool = "inventor_question_state";
 const QuestionStateKey = "inventormcp/question-state";
+const NotRespondingKey = "inventormcp/not-responding";
+
+/**
+ * How long the panel waits for a confirmed call. The library stops after 60 s, but a write can work longer, and the
+ * server needs 2 minutes to find that Inventor hangs.
+ */
+const ConfirmedCallTimeout = 60 * 60 * 1000;
+
+/** How often a panel that shows again asks if the confirmed call ended. */
+const RunningCheckInterval = 3000;
 
 /** The most characters of a result that go to the context of the model. */
 const ModelContextLimit = 2000;
@@ -81,6 +97,9 @@ const page = {
 	tool: element("tool"),
 	toolTitle: element("tool-title"),
 	questionWrite: element("question-write"),
+	questionEnd: element("question-end"),
+	endProcess: element("end-process"),
+	argumentsLabel: element("arguments-label"),
 	questionUnsaved: element("question-unsaved"),
 	document: element("document"),
 	unsavedTool: element("unsaved-tool"),
@@ -89,6 +108,7 @@ const page = {
 	allow: element<HTMLButtonElement>("allow"),
 	alwaysAllow: element<HTMLButtonElement>("always-allow"),
 	deny: element<HTMLButtonElement>("deny"),
+	denyLabel: element("deny-label"),
 	result: element("result"),
 	start: element("start"),
 	remember: element<HTMLInputElement>("remember"),
@@ -119,7 +139,10 @@ function readConfirmation(value: unknown): Confirmation | null {
 		canAlwaysAllow: value.canAlwaysAllow === true,
 		kind: value.kind === "unsaved-changes" ? "unsaved-changes" : "write",
 		document: typeof value.document === "string" ? value.document : null,
+		endsByForce: value.endsByForce === true,
+		runsAgain: value.runsAgain === true,
 		discardsUnsavedChanges: value.discardsUnsavedChanges === true,
+		notResponding: typeof value.notResponding === "number" ? value.notResponding : null,
 	};
 }
 
@@ -201,9 +224,23 @@ function showSettings(settings: SettingsNotice): void {
 function showConfirmation(confirmation: Confirmation): void {
 	const unsaved = confirmation.kind === "unsaved-changes";
 
-	page.title.textContent = unsaved ? "TylerWarner Inventor MCP · Your unsaved changes" : "TylerWarner Inventor MCP · Confirm a change";
+	token = confirmation.token;
+	digest = confirmation.digest;
+	toolName = confirmation.tool;
+	toolTitle = confirmation.title;
+	kind = confirmation.kind;
+	hungProcess = confirmation.notResponding;
+	endsByForce = confirmation.endsByForce;
+	runsAgain = confirmation.runsAgain;
+	page.title.textContent = unsaved
+		? "TylerWarner Inventor MCP · Your unsaved changes"
+		: endsByForce ? "TylerWarner Inventor MCP · Inventor does not respond" : "TylerWarner Inventor MCP · Confirm a change";
 	page.confirm.hidden = false;
-	page.questionWrite.hidden = unsaved;
+	page.questionWrite.hidden = unsaved || endsByForce;
+	page.questionEnd.hidden = endsByForce === false;
+	page.allow.textContent = endsByForce ? "End Inventor" : "Allow Once";
+	page.denyLabel.textContent = endsByForce ? "Keep It" : "Deny";
+	page.deny.title = `${page.denyLabel.textContent} (Esc)`;
 	page.questionUnsaved.hidden = unsaved === false;
 	page.tool.textContent = confirmation.tool;
 	page.toolTitle.textContent = confirmation.title === null ? "" : ` (${confirmation.title})`;
@@ -213,10 +250,16 @@ function showConfirmation(confirmation: Confirmation): void {
 		? "Do not ask again before a call changes a document with your unsaved changes, for each tool."
 		: `Do not ask again before ${confirmation.tool}.`;
 	page.discardsUnsaved.hidden = confirmation.discardsUnsavedChanges === false;
+	page.endProcess.textContent = hungProcess === null ? "" : ` (process ${hungProcess})`;
+	// The model did not make this call, and the question names the process.
+	page.argumentsLabel.hidden = hungProcess !== null;
+	page.arguments.hidden = hungProcess !== null;
 	showArguments(confirmation.arguments);
 	page.alwaysAllow.hidden = confirmation.canAlwaysAllow === false;
 	setConfirmButtons(true);
-	showStatus("Nothing changes until you answer.");
+	showStatus(hungProcess === null
+		? "Nothing changes until you answer."
+		: "Your call was not canceled, so it can still finish. Nothing is ended until you answer.");
 }
 
 const app = new App({ name: "inventor-mcp-panel", version: "1.0.0" });
@@ -226,6 +269,9 @@ let digest = "";
 let toolName = "";
 let toolTitle: string | null = null;
 let kind: Confirmation["kind"] = "write";
+let endsByForce = false;
+let runsAgain = false;
+let hungProcess: number | null = null;
 
 type Answer = "allow" | "always-allow" | "deny";
 
@@ -236,6 +282,15 @@ let answeredHere = false;
 interface ClosedQuestion {
 	answer: string | null;
 	saved: boolean;
+	/** How long the confirmed call runs. Null when it does not run. */
+	runningSeconds: number | null;
+	/** True when the server knows that the confirmed call ended. False after a restart of the server. */
+	ended: boolean;
+	failed: boolean;
+	/** The Inventor process that did not respond to the call, or null. */
+	notResponding: number | null;
+	/** The question that the call led to, or null. */
+	nextQuestion: Confirmation | null;
 }
 
 /**
@@ -253,16 +308,50 @@ async function readClosedQuestion(questionToken: string): Promise<ClosedQuestion
 			return null;
 		}
 
-		return { answer: typeof state.answer === "string" ? state.answer : null, saved: state.saved === true };
+		return {
+			answer: typeof state.answer === "string" ? state.answer : null,
+			saved: state.saved === true,
+			runningSeconds: typeof state.runningSeconds === "number" ? state.runningSeconds : null,
+			ended: state.ended === true,
+			failed: state.failed === true,
+			notResponding: typeof state.notResponding === "number" ? state.notResponding : null,
+			nextQuestion: readConfirmation(state.nextQuestion),
+		};
 	} catch {
 		// The buttons stay on. The server refuses an answer to a closed question.
 		return null;
 	}
 }
 
+/**
+ * Asks the server for the right to tell Claude how the call ended. The host can build the panel again while the call
+ * runs, so two pages can know the end, and only one of them must send the message.
+ *
+ * @param otherwise The result when the server knows no such call (ex. it refused the answer), or gives no answer.
+ */
+async function claimMessage(questionToken: string, otherwise: boolean): Promise<boolean> {
+	try {
+		const result = await app.callServerTool({ name: QuestionStateTool, arguments: { token: questionToken, claimMessage: true } });
+		const state = result._meta?.[QuestionStateKey];
+
+		return isRecord(state) && state.ended === true ? state.messageClaimed === true : otherwise;
+	} catch {
+		return otherwise;
+	}
+}
+
+/** Shows that the call runs, with the time after 10 s, so a long call does not look like a click that did nothing. */
+function showRunning(seconds: number): void {
+	const shown = Math.floor(seconds / 10) * 10;
+	const what = hungProcess === null ? "Running the call..." : "Ending Inventor...";
+	showStatus(shown === 0 ? what : hungProcess === null ? `${what} ${shown} s. Inventor did not answer yet.` : `${what} ${shown} s.`);
+}
+
+const wait = (milliseconds: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
 /** Shows the earlier answer to a write call, with the buttons off. */
 async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
-	const closed = await readClosedQuestion(questionToken);
+	let closed = await readClosedQuestion(questionToken);
 
 	if (closed === null) {
 		return;
@@ -270,14 +359,47 @@ async function closeAnsweredConfirmation(questionToken: string): Promise<void> {
 
 	setConfirmButtons(false);
 
+	while (closed.runningSeconds !== null) {
+		showRunning(closed.runningSeconds);
+		await wait(RunningCheckInterval);
+		const next = await readClosedQuestion(questionToken);
+
+		// The server is gone, so nothing more comes about this call.
+		closed = next ?? { ...closed, runningSeconds: null };
+	}
+
+	// The page that sent the answer is gone, so this page asks the next question.
+	if (closed.nextQuestion !== null) {
+		showConfirmation(closed.nextQuestion);
+		await closeAnsweredConfirmation(closed.nextQuestion.token);
+		return;
+	}
+
+	// The page that sent the answer is gone, so this page tells Claude.
+	if (closed.ended && (closed.answer === "allow" || closed.answer === "always-allow") && await claimMessage(questionToken, false)) {
+		const meta: Record<string, unknown> = { [AlwaysAllowKey]: { saved: closed.saved } };
+
+		if (closed.notResponding !== null) {
+			meta[NotRespondingKey] = closed.notResponding;
+		}
+
+		await tellClaude(closed.answer, closed.failed, meta);
+		return;
+	}
+
+	if (closed.notResponding !== null) {
+		showStatus("Inventor did not respond to this call. Tell Claude to wait, or to end Inventor.");
+		return;
+	}
+
 	const savedText = closed.saved ? " Always Allow was saved." : "";
 
 	switch (closed.answer) {
 		case "deny":
-			showStatus("You denied this call. It did not run.");
+			showStatus(endsByForce ? "You chose Keep It. This question ended nothing." : "You denied this call. It did not run.");
 			break;
 		case "allow":
-			showStatus("You answered Allow Once to this call. Ask Claude for the result.");
+			showStatus(`You answered ${endsByForce ? "End Inventor" : "Allow Once to this call"}. Ask Claude for the result.`);
 			break;
 		case "always-allow":
 			showStatus(`You answered Always Allow to this call.${savedText} Ask Claude for the result.`);
@@ -330,10 +452,18 @@ function setConfirmButtons(enabled: boolean): void {
  */
 function doneText(choice: Answer, failed: boolean, meta: Record<string, unknown>): string {
 	if (choice === "deny") {
-		return failed ? "The call did not run, or it failed. Tell Claude." : "Denied. Nothing was changed.";
+		return failed ? "The call did not run, or it failed. Tell Claude." : hungProcess !== null
+			? "Nothing was ended. Your call can still finish."
+			: endsByForce ? "Nothing was ended." : "Denied. Nothing was changed.";
 	}
 
-	const first = failed ? "The call did not run, or it failed." : "Done.";
+	if (meta[NotRespondingKey] !== undefined) {
+		return "Inventor does not respond. The call was not canceled, so it can still change the model. Tell Claude to wait, or to end Inventor.";
+	}
+
+	const first = hungProcess !== null
+		? failed ? "Inventor was not ended." : "Inventor was ended. Its unsaved changes are lost."
+		: failed ? "The call did not run, or it failed." : runsAgain ? "Allowed. Claude must call the tool again to run it." : "Done.";
 	const next = failed ? "Tell Claude." : "Tell Claude to continue.";
 
 	if (choice !== "always-allow") {
@@ -486,14 +616,15 @@ function collapsible(box: HTMLElement): HTMLElement {
  * The answer and the tool are first, because the host shows this text to the user for approval. The text has no
  * Markdown, because the host shows it as plain text.
  *
+ * @param hung The Inventor process that did not respond, or null.
  * @returns True when the host took the message.
  */
-async function continueChat(choice: Answer, failed: boolean, saved: boolean): Promise<boolean> {
+async function continueChat(choice: Answer, failed: boolean, saved: boolean, hung: number | null): Promise<boolean> {
 	if (app.getHostCapabilities()?.message === undefined) {
 		return false;
 	}
 
-	const label = choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
+	const label = endsByForce ? (choice === "deny" ? "Chose Keep It" : "Chose End Inventor") : choice === "deny" ? "Denied" : choice === "allow" ? "Allowed once" : saved ? "Always allowed" : "Allowed once (Always Allow was not saved)";
 	const title = toolTitle === null ? "" : ` (${toolTitle})`;
 	const unsaved = kind === "unsaved-changes" ? ", on a document with my unsaved changes" : "";
 
@@ -502,10 +633,22 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean): Pr
 	const where = "Check the result with a read tool.";
 
 	// A refused Deny can be for a call that ran before (ex. an old panel after a restart), so it does not say that nothing changed.
-	const next = choice === "deny"
+	const next = hung !== null
+		? `Inventor (process ${hung}) does not respond, and the call was not canceled. Do not retry. Ask me if I want to wait. Only if I choose to end it, call inventor_stop with processId ${hung} and endNotResponding.`
+		: choice === "deny"
 		? failed
 			? `The server did not accept this answer. ${where}`
-			: "Nothing changed. Continue without this change, and do not make it another way."
+			: endsByForce
+				? hungProcess !== null
+					? `Inventor (process ${hungProcess}) does not respond to the call that I allowed before. Nothing was ended, and the call was not canceled. I want to wait. Do not retry, and do not end Inventor another way.`
+					: "Nothing was ended. Do not end Inventor another way."
+				: "Nothing changed. Continue without this change, and do not make it another way."
+		: runsAgain && failed === false
+			? `Nothing ran yet. Call ${toolName} again with the same arguments to run it.`
+		: hungProcess !== null
+			? failed
+				? `Inventor (process ${hungProcess}) did not respond to the call that I allowed before. I clicked End Inventor, but the server did not end it. Read the state with inventor_session.`
+				: `Inventor (process ${hungProcess}) did not respond to the call that I allowed before. I clicked End Inventor, and the server ended it. That call did not finish, and unsaved changes are lost. This session uses no Inventor now, and there is nothing to end.`
 		: `${failed ? "The call failed or did not run." : "The call ran."} ${where} Continue.`;
 
 	try {
@@ -521,6 +664,23 @@ async function continueChat(choice: Answer, failed: boolean, saved: boolean): Pr
 	}
 }
 
+/**
+ * Shows how the call ended, and sends the message to the chat. The host can answer before the user allows its own prompt
+ * for the message, so the status does not say that Claude continues.
+ */
+async function tellClaude(choice: Answer, failed: boolean, meta: Record<string, unknown>): Promise<void> {
+	const saved = meta[AlwaysAllowKey];
+	const hung = meta[NotRespondingKey];
+	const done = doneText(choice, failed, meta);
+	showStatus(done);
+
+	if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true, typeof hung === "number" ? hung : null)) {
+		showStatus(done.replace(
+			/ Tell Claude( to continue)?\.$/,
+			" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+	}
+}
+
 /** Shows a result in a box that shows 5 lines until the user clicks Show all. */
 function showResult(shown: string): void {
 	const box = document.createElement("pre");
@@ -533,24 +693,33 @@ async function answer(choice: Answer): Promise<void> {
 		return;
 	}
 
+	const answeredToken = token;
+	const started = Date.now();
 	answeredHere = true;
 	setConfirmButtons(false);
-	showStatus(choice === "deny" ? "Sending your answer..." : "Running the call...");
+
+	if (choice === "deny") {
+		showStatus("Sending your answer...");
+	} else {
+		showRunning(0);
+	}
+
+	const progress = choice === "deny" ? undefined : setInterval(() => showRunning((Date.now() - started) / 1000), 10000);
 
 	try {
-		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } });
+		const result = await app.callServerTool({ name: ConfirmTool, arguments: { token, digest, answer: choice } }, { timeout: ConfirmedCallTimeout });
+		clearInterval(progress);
 		const text = firstText(result);
 		const next = readConfirmation(result._meta?.[ConfirmationKey]);
 
-		// The call found unsaved changes that the user made, so the server asks a second question.
+		// The call found unsaved changes that the user made, or it hangs, so the server asks a second question.
 		if (next !== null) {
-			token = next.token;
-			digest = next.digest;
-			toolName = next.tool;
-			toolTitle = next.title;
-			kind = next.kind;
 			showConfirmation(next);
-			showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+
+			if (next.kind === "unsaved-changes") {
+				showStatus("Nothing changed yet. The document has unsaved changes that you made. Answer again.");
+			}
+
 			return;
 		}
 
@@ -558,7 +727,7 @@ async function answer(choice: Answer): Promise<void> {
 		showStatus(doneText(choice, failed, result._meta ?? {}));
 
 		// The status line says all that the result of an accepted Deny says.
-		if (text !== "" && (choice !== "deny" || failed)) {
+		if (text !== "" && ((choice !== "deny" && runsAgain === false && hungProcess === null) || failed)) {
 			page.result.hidden = false;
 			showResult(formatResult(text));
 		}
@@ -570,16 +739,14 @@ async function answer(choice: Answer): Promise<void> {
 			// The host has no model context. The message to the chat tells the model to check the result.
 		});
 
-		// The host can answer before the user allows its own prompt for the message, so the status does not say that Claude continues.
-		const saved = result._meta?.[AlwaysAllowKey];
-
-		if (await continueChat(choice, failed, isRecord(saved) && saved.saved === true)) {
-			showStatus(doneText(choice, failed, result._meta ?? {}).replace(
-				/ Tell Claude( to continue)?\.$/,
-				" A message with your answer goes to Claude, so it continues. If you decline that message, tell Claude to continue."));
+		// A deny runs no call, so there is nothing to claim.
+		if (choice === "deny" || await claimMessage(answeredToken, true)) {
+			await tellClaude(choice, failed, result._meta ?? {});
 		}
 	} catch (error) {
 		showStatus(`The answer could not be sent: ${errorText(error)}`);
+	} finally {
+		clearInterval(progress);
 	}
 }
 
@@ -730,11 +897,6 @@ app.ontoolresult = (result) => {
 	}
 
 	if (confirmation !== null) {
-		token = confirmation.token;
-		digest = confirmation.digest;
-		toolName = confirmation.tool;
-		toolTitle = confirmation.title;
-		kind = confirmation.kind;
 		showConfirmation(confirmation);
 		void closeAnsweredConfirmation(confirmation.token);
 		return;

@@ -20,6 +20,9 @@ internal sealed partial class BridgeClient
 	[LoggerMessage(Level = LogLevel.Warning, Message = "Inventor {ProcessId} is blocked, but no dialog of its process was found.")]
 	private partial void LogBlockedWithoutDialog(int processId);
 
+	[LoggerMessage(Level = LogLevel.Warning, Message = "Inventor {ProcessId} did not answer a call, and did no work for {Minutes} minutes.")]
+	private partial void LogNotResponding(int processId, double minutes);
+
 	[LoggerMessage(Level = LogLevel.Warning, Message = "Dialog settings: {Problem}")]
 	private partial void LogDialogSettingsProblem(string problem);
 

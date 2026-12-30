@@ -6,21 +6,35 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [5.2.0] - 2026-12-29
-
-### Added
-- Claude tells you when a newer version is on nuget.org, with the command that installs it. The installed server asks nuget.org at most one time each day, and tells you one time for each version, then at most one time each week. It never installs an update. To turn it off, set `checkForUpdates` to `false` in `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false`. See `Docs/Tool-Settings.md`. ([PR #87](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/87))
-
-## [5.1.0] - 2026-12-28
+## [5.2.0] - 2026-12-30
 
 ### Added
 - Install with one command from nuget.org: `dotnet tool exec TylerWarner.Inventor.Mcp install`. It installs the add-in for each Inventor release on the PC, installs the server, and adds the server to Claude Code and Claude Desktop. `uninstall` removes all of it. It needs the .NET 10 SDK. See `Docs/Install-With-NuGet.md`. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+- Claude tells you when a newer version is on nuget.org, with the command that installs it. The installed server asks nuget.org at most one time each day, and tells you one time for each version, then at most one time each week. It never installs an update. To turn it off, set `checkForUpdates` to `false` in `ToolSettings.json`, or `INVENTORMCP_CHECK_FOR_UPDATES` to `false`. See `Docs/Tool-Settings.md`. ([PR #87](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/87))
 
 ### Changed
 - The package id is now `TylerWarner.Inventor.Mcp`. It was `TylerWarner.InventorMcp.Server`. A client entry that starts the package from a feed needs the new id. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 - A release is now a package on nuget.org. The MSI gets no release, but you can build it from the source. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 - `register` and `unregister` also work for a server from nuget.org. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
 - When the add-in is missing, `inventor_start` also names the `install` command. ([PR #86](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/86))
+
+## [5.1.0] - 2026-12-29
+
+### Added
+- `inventor_stop` with `endNotResponding` ends a hidden Inventor that hangs, by force. It asks you each time, because the unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- When a call hangs in a hidden Inventor, Claude Code asks you at once: keep waiting, or end Inventor. In Claude Desktop chat, the panel of the call asks. When that call had no panel, the panel of `inventor_stop` asks. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Changed
+- A tool call returns `inventor-not-responding` when Inventor does no work for 2 minutes and shows no dialog. Before, the call waited for all time. Nothing is ended, and later calls are not sent until Inventor answers. With `suppressRules`, the iLogic rules are turned on again when Inventor answers. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Fixed
+- `inventor_stop` works in Claude Desktop chat after you allow it in the panel. Before, it always failed with `not-started-here`. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel waits for a call that takes more than 1 minute. Before, it showed an error while the call still ran. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The confirmation panel shows how long a call runs. When you leave the chat while the call runs and come back, the panel shows how the call ended, or the next question. Before, that was lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+- The server ends when the client is gone and a tool call hangs. Before, the server and a hidden Inventor stayed until someone ended them. The server now waits while Inventor works, and ends 5 minutes after the work stops. A hidden Inventor that then does not answer ends too, and its unsaved changes are lost. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
+
+### Security
+- The secret token of a confirmation panel is a random value of 256 bits, not a GUID. ([PR #88](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/88))
 
 ## [5.0.8] - 2026-12-28
 

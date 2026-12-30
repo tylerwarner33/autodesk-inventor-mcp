@@ -1,5 +1,6 @@
 using System.Diagnostics;
 
+using TylerWarner.InventorMcp.Contracts.Models;
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
@@ -153,7 +154,7 @@ public sealed class HiddenInventorJobsTests
 			Assert.True(jobs.Add(process));
 
 			await using TestBridge bridge = new();
-			HiddenInventorCleanup cleanup = new(bridge.Client, selection, started, jobs, NullLogger<HiddenInventorCleanup>.Instance);
+			HiddenInventorCleanup cleanup = new(bridge.Client, selection, started, jobs, NoConfirmations(), TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance);
 			await cleanup.StopAsync(TestContext.Current.CancellationToken);
 			jobs.Dispose();
 
@@ -164,6 +165,69 @@ public sealed class HiddenInventorJobsTests
 			EndIfRunning(process);
 		}
 	}
+
+	/// <summary>
+	/// 	The end of the server after <see cref="HungCallWatch"/> marked the Inventor.
+	/// 	The Inventor stays when it answers the cleanup, because it can show a window with unsaved changes.
+	/// </summary>
+	/// <remarks>
+	/// 	The bridge accepts a pipe only from the process in its name, so the test process hosts it for the small program.
+	/// </remarks>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task HungInventorEndsOnlyWhenItDoesNotAnswerTheCleanup(bool answers)
+	{
+		using Process process = StartWaitingProcess();
+
+		try
+		{
+			StartedInventors started = new();
+			started.Add(process.Id);
+			started.MarkShielded(process.Id);
+			started.MarkHung(process.Id);
+			started.Add(Environment.ProcessId);
+
+			HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+			Assert.True(jobs.Add(process));
+
+			await using TestPipeServer server = new();
+			server.Listen();
+			ReleaseSelection selection = new(server.Prefix, string.Empty, isAutomation: static _ => true);
+			await using BridgeClient client = new(
+				NullLogger<BridgeClient>.Instance,
+				new FakeDialogs(),
+				TimeProvider.System,
+				selection,
+				static () => DialogSettings.Defaults,
+				static _ => null,
+				static _ => [],
+				static _ => true,
+				static _ => true);
+
+			using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+			Task<TestConnection> accept = server.AcceptAsync();
+			Task stop = new HiddenInventorCleanup(client, selection, started, jobs, NoConfirmations(), TimeProvider.System, NullLogger<HiddenInventorCleanup>.Instance).StopAsync(limit.Token);
+			TestConnection connection = await accept;
+			TestRequest request = await connection.ReadRequestAsync();
+
+			if (answers)
+				await connection.RespondAsync(request.Id, new ExecutionResult(true, "{}", "System.String", [], [], null, null, 1));
+			else
+				await limit.CancelAsync();
+
+			await stop;
+			jobs.Dispose();
+
+			Assert.Equal(answers is false, await ExitsWithinAsync(process, answers ? _stayWait : _exitWait));
+		}
+		finally
+		{
+			EndIfRunning(process);
+		}
+	}
+
+	private static PendingConfirmations NoConfirmations() => new(Path.Combine(Path.GetTempPath(), "InventorMcp.Tests", Guid.NewGuid().ToString("N")), TimeProvider.System);
 
 	[Fact]
 	public void ProcessThatNoJobHoldsIsNotChanged()

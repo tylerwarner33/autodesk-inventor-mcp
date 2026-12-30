@@ -61,6 +61,9 @@ namespace TylerWarner.InventorMcp.Server.Bridge;
 /// <param name="processRuns">
 /// 	Gives whether the process with an ID still runs. Null for <see cref="ProcessRuns(int)"/>.
 /// </param>
+/// <param name="readProcessorTime">
+/// 	Reads the processor time of a process. Null for <see cref="ProcessorIdleTime.ReadProcessorTime(int)"/>.
+/// </param>
 internal sealed partial class BridgeClient(
 	ILogger<BridgeClient> logger,
 	IBlockingDialogs dialogs,
@@ -70,7 +73,8 @@ internal sealed partial class BridgeClient(
 	Func<int, string?>? checkHost = null,
 	Func<int?, IReadOnlyList<RunningInventor>>? findRunning = null,
 	Func<int, bool>? isAddInDeployed = null,
-	Func<int, bool>? processRuns = null) : IAsyncDisposable
+	Func<int, bool>? processRuns = null,
+	Func<int, TimeSpan?>? readProcessorTime = null) : IAsyncDisposable
 {
 	/// <summary>
 	/// 	The wait before the first dialog check. Most calls return before it.
@@ -89,6 +93,14 @@ internal sealed partial class BridgeClient(
 	/// 	After this time, the dialog needs a person, so a download that does not end cannot hold the call with no message.
 	/// </remarks>
 	public static readonly TimeSpan ProgressDialogWaitLimit = TimeSpan.FromMinutes(10);
+
+	/// <summary>
+	/// 	The time with no work of Inventor after which a call stops its wait.
+	/// </summary>
+	/// <remarks>
+	/// 	Shorter than <see cref="HungCallWatch.HungAfter"/>, because this ends nothing and the user decides.
+	/// </remarks>
+	public static readonly TimeSpan NotRespondingAfter = TimeSpan.FromMinutes(2);
 
 	/// <summary>
 	/// 	The wait behind another call before the first progress report. A shorter wait reports nothing.
@@ -139,7 +151,13 @@ internal sealed partial class BridgeClient(
 	private readonly Func<int?, IReadOnlyList<RunningInventor>> _findRunning = findRunning ?? InventorInstallations.FindRunning;
 	private readonly Func<int, bool> _isAddInDeployed = isAddInDeployed ?? InventorInstallations.IsAddInDeployed;
 	private readonly Func<int, bool> _processRuns = processRuns ?? ProcessRuns;
+	private readonly Func<int, TimeSpan?>? _readProcessorTime = readProcessorTime;
 	private readonly SemaphoreSlim _gate = new(1, 1);
+
+	/// <summary>
+	/// 	The call that stopped its wait because Inventor did no work, or null.
+	/// </summary>
+	private volatile UnansweredCall? _unanswered;
 
 	/// <summary>
 	/// 	The operation that holds <see cref="_gate"/>, for the progress of the calls that wait, or null for none.
@@ -175,6 +193,42 @@ internal sealed partial class BridgeClient(
 	/// 	It comes from the pipe and not from a bridge call, because a bridge call waits on a blocking dialog too.
 	/// </remarks>
 	public int? InventorProcessId { get; private set; }
+
+	/// <summary>
+	/// 	The connected Inventor that still runs a call which stopped its wait with
+	/// 	<see cref="BridgeErrorCodes.NotResponding"/>, or null.
+	/// </summary>
+	/// <remarks>
+	/// 	A new connection forgets the call, because its answer can no longer come.
+	/// </remarks>
+	public int? NotRespondingProcessId =>
+		_unanswered is { Send.IsCompleted: false } call && call.Connection == _client ? InventorProcessId : null;
+
+	/// <summary>
+	/// 	Tells if an Inventor still runs a call that did not respond, of this server process or of another one.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The Inventor process.
+	/// </param>
+	public bool IsNotResponding(int processId)
+	{
+		_unanswered?.ReleaseIfAnswered();
+
+		return NotRespondingProcessId == processId
+			|| _selection.RunningInstances().Any(instance => instance.ProcessId == processId && HungInventorSignal.IsSet(instance.PipeName));
+	}
+
+	/// <summary>
+	/// 	Tells if a failure means that Inventor gave no answer.
+	/// </summary>
+	/// <remarks>
+	/// 	An add-in whose runtime is blocked accepts the pipe and does not answer the handshake, which gives
+	/// 	<see cref="BridgeErrorCodes.BridgeOutdated"/>. Each other code comes from the add-in, or needs a person.
+	/// </remarks>
+	internal static bool IsNoAnswer(Exception exception) => exception is IOException or InventorBridgeException
+	{
+		Code: BridgeErrorCodes.NotResponding or BridgeErrorCodes.BridgeOutdated or BridgeErrorCodes.NotRunning or BridgeErrorCodes.ConnectionsInUse
+	};
 
 	/// <summary>
 	/// 	True when the pipe is connected, for the gauge <c>inventor.bridge.connected</c>.
@@ -238,6 +292,11 @@ internal sealed partial class BridgeClient(
 	private McpClient? _client;
 
 	/// <summary>
+	/// 	The name of <see cref="_pipe"/>, or null with no connection.
+	/// </summary>
+	private string? _pipeName;
+
+	/// <summary>
 	/// 	The Inventor process whose iLogic rules a call turned off and could not turn back on, or 0 for none.
 	/// </summary>
 	private int _owedRulesRestoreProcess;
@@ -261,11 +320,53 @@ internal sealed partial class BridgeClient(
 	/// 	For a call that turned the rules off and was stopped before it could turn them on, ex. by a dialog that blocks
 	/// 	Inventor. The rules are a setting of the whole session, so without this a person's later edits run no rule.
 	/// 	The restore goes only to the same Inventor process.
+	/// 	After a call that did not respond, the restore runs as soon as Inventor answers that call. The process of the panel
+	/// 	can have no next call.
 	/// </remarks>
 	internal void OweILogicRulesRestore()
 	{
-		if (InventorProcessId is int processId)
-			Volatile.Write(ref _owedRulesRestoreProcess, processId);
+		if (InventorProcessId is not int processId)
+			return;
+
+		Volatile.Write(ref _owedRulesRestoreProcess, processId);
+
+		if (_unanswered is not { } call)
+			return;
+
+		// The restore is not a part of the call that ends now, so it must not report progress or dialogs for it.
+		using (ExecutionContext.SuppressFlow())
+			_ = call.Send.ContinueWith(RestoreAfterAnswerAsync, TaskScheduler.Default);
+	}
+
+	/// <summary>
+	/// 	Turns the iLogic rules on after the late answer of a call that did not respond.
+	/// </summary>
+	/// <param name="answered">
+	/// 	The request, which completed. A lost connection is no answer, and the next call then does the restore.
+	/// </param>
+	private async Task RestoreAfterAnswerAsync(Task answered)
+	{
+		if (answered.IsCanceled || answered.Exception?.InnerException is not (null or McpProtocolException))
+			return;
+
+		try
+		{
+			await WaitForGateAsync("the restore of the iLogic rules", CancellationToken.None).ConfigureAwait(false);
+
+			try
+			{
+				if (OwesILogicRulesRestore)
+					await RunOwedILogicRulesRestoreAsync(CancellationToken.None).ConfigureAwait(false);
+			}
+			finally
+			{
+				ReleaseGate();
+			}
+		}
+		catch (Exception exception) when (exception is ObjectDisposedException or OperationCanceledException or McpException)
+		{
+			// The server ends, or the connection is lost. The next call tries again.
+		}
 	}
 
 	/// <summary>
@@ -547,13 +648,18 @@ internal sealed partial class BridgeClient(
 	public async Task RequireConnectionAsync(CancellationToken cancellationToken)
 	{
 		if (HasLiveConnection && _connectedGeneration == _selection.Generation)
+		{
+			ThrowIfNotResponding();
+
 			return;
+		}
 
 		await WaitForGateAsync("connect", cancellationToken).ConfigureAwait(false);
 
 		try
 		{
 			_ = await EnsureConnectedAsync(retrying: false, cancellationToken).ConfigureAwait(false);
+			ThrowIfNotResponding();
 		}
 		finally
 		{
@@ -642,6 +748,9 @@ internal sealed partial class BridgeClient(
 		{
 			while (await HandleDialogsAsync(watch, cancellationToken).ConfigureAwait(false))
 				await Task.Delay(DialogCheckInterval, _timeProvider, cancellationToken).ConfigureAwait(false);
+
+			// A call sent now would run after the call that hangs, when nobody expects it.
+			ThrowIfNotResponding();
 		}
 
 		// The token of the call goes to the SDK, which then sends the cancel to the add-in. A stop of the wait on a dialog
@@ -651,7 +760,7 @@ internal sealed partial class BridgeClient(
 		try
 		{
 			JsonRpcResponse response = watchesDialogs
-				? await WaitForResponseAsync(send, watch, cancellationToken).ConfigureAwait(false)
+				? await WaitForResponseAsync(client, send, watch, cancellationToken).ConfigureAwait(false)
 				: await send.ConfigureAwait(false);
 
 			return BridgeResult.Unwrap<TResult>(response.Result)!;
@@ -669,6 +778,14 @@ internal sealed partial class BridgeClient(
 	}
 
 	/// <summary>
+	/// 	Tells the first caller that it can ask the user about the call that hangs.
+	/// </summary>
+	/// <returns>
+	/// 	True one time for each such call.
+	/// </returns>
+	internal bool TryClaimNotRespondingQuestion() => NotRespondingProcessId is not null && _unanswered?.TryClaim() is true;
+
+	/// <summary>
 	/// 	Waits for the response to one request, and examines Inventor for a blocking dialog while it waits.
 	/// </summary>
 	/// <remarks>
@@ -676,7 +793,7 @@ internal sealed partial class BridgeClient(
 	/// 	So the check runs on a timer here, not after the call returns.
 	/// 	See <c>Docs/Architecture.md</c>, "The server watches for dialogs from outside Inventor".
 	/// </remarks>
-	private async Task<JsonRpcResponse> WaitForResponseAsync(Task<JsonRpcResponse> send, DialogWatch watch, CancellationToken cancellationToken)
+	private async Task<JsonRpcResponse> WaitForResponseAsync(McpClient client, Task<JsonRpcResponse> send, DialogWatch watch, CancellationToken cancellationToken)
 	{
 		TimeSpan wait = FirstDialogCheck;
 
@@ -697,9 +814,46 @@ internal sealed partial class BridgeClient(
 			wait = DialogCheckInterval;
 
 			// A progress dialog keeps the wait going. The response comes after it closes.
-			_ = await HandleDialogsAsync(watch, cancellationToken).ConfigureAwait(false);
+			bool waitsForDialog = await HandleDialogsAsync(watch, cancellationToken).ConfigureAwait(false);
+
+			watch.Idle ??= new ProcessorIdleTime(_timeProvider, _readProcessorTime);
+
+			// A process that cannot be read is not known to hang.
+			if (InventorProcessId is int processId
+				&& watch.Idle.Observe(processId, waitsForDialog) >= NotRespondingAfter
+				&& watch.Idle.CanRead
+				&& send.IsCompleted is false)
+			{
+				_unanswered = new UnansweredCall(client, send, _pipeName is { } pipeName ? HungInventorSignal.Set(pipeName) : null);
+				_ = send.ContinueWith(static (_, call) => ((UnansweredCall)call!).ReleaseIfAnswered(), _unanswered, TaskScheduler.Default);
+				LogNotResponding(processId, NotRespondingAfter.TotalMinutes);
+
+				throw NotResponding(
+					$"Inventor (process {processId}) did not answer, and did no work for {NotRespondingAfter.TotalMinutes:0} minutes. No dialog " +
+					"is open, so it probably hangs. It can also wait for something (ex. a network drive, or a selection in its window). " +
+					"The call was not canceled, so it can still change the model.",
+					processId);
+			}
 		}
 	}
+
+	/// <remarks>
+	/// 	The call can also be one of another server process: Claude Desktop runs the calls of the panel in a second one.
+	/// </remarks>
+	private void ThrowIfNotResponding()
+	{
+		_unanswered?.ReleaseIfAnswered();
+		int? hung = NotRespondingProcessId ?? (_pipeName is { } pipeName && HungInventorSignal.IsSet(pipeName) ? InventorProcessId : null);
+
+		if (hung is int processId)
+			throw NotResponding($"An earlier call still runs in Inventor (process {processId}), which stopped responding. So this call was not sent.", processId);
+	}
+
+	private static InventorBridgeException NotResponding(string cause, int processId) => new(
+		BridgeErrorCodes.NotResponding,
+		cause + " Do not retry. Tell the user, and let them choose: wait, or end this Inventor, which loses its unsaved changes. " +
+		$"Only if they choose to end it, call inventor_stop with processId {processId} and endNotResponding. It ends only a hidden " +
+		"Inventor that this server started. The user ends each other Inventor in Task Manager.");
 
 	/// <summary>
 	/// 	Turns an error of the add-in into the bridge code that the tools report.
@@ -1042,6 +1196,7 @@ internal sealed partial class BridgeClient(
 		}
 
 		_pipe = pipe;
+		_pipeName = pipeName;
 		_client = client;
 		ReleaseYear = resolution.ReleaseYear;
 
@@ -1128,7 +1283,10 @@ internal sealed partial class BridgeClient(
 		}
 	}
 
-	private async Task CloseAsync()
+	/// <summary>
+	/// 	Closes the connection. The next call opens a new one.
+	/// </summary>
+	internal async Task CloseAsync()
 	{
 		await _connectLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
 
@@ -1168,8 +1326,12 @@ internal sealed partial class BridgeClient(
 			// The pipe is already broken, and the reconnect opens a new one.
 		}
 
+		// The answer can no longer come.
+		_unanswered?.Release();
+
 		_client = null;
 		_pipe = null;
+		_pipeName = null;
 
 		// The next connection may be a different Inventor release.
 		ReleaseYear = null;
@@ -1211,6 +1373,38 @@ internal sealed partial class BridgeClient(
 		/// 	The timestamp of the first check that saw a progress dialog, or null.
 		/// </summary>
 		public long? WaitStarted { get; set; }
+
+		/// <summary>
+		/// 	The time that Inventor did no work during the wait for the response, or null before the first check.
+		/// </summary>
+		public ProcessorIdleTime? Idle { get; set; }
+	}
+
+	/// <summary>
+	/// 	A request that Inventor still runs, and that no call waits for.
+	/// </summary>
+	/// <param name="Connection">
+	/// 	The connection of the request.
+	/// </param>
+	/// <param name="Send">
+	/// 	The request.
+	/// </param>
+	/// <param name="Signal">
+	/// 	Tells the other server processes about the hang, or null.
+	/// </param>
+	private sealed record UnansweredCall(McpClient Connection, Task Send, IDisposable? Signal)
+	{
+		private int _asked;
+
+		public void Release() => Signal?.Dispose();
+
+		public void ReleaseIfAnswered()
+		{
+			if (Send.IsCompleted)
+				Release();
+		}
+
+		public bool TryClaim() => Interlocked.Exchange(ref _asked, 1) == 0;
 	}
 }
 

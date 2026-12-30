@@ -23,13 +23,27 @@ and its version here. The checks to repeat are in `.agents/rules/live-checks.md`
 | Claude Code, `claude -p` | Declares elicitation, but answers `cancel` in 2 to 3 ms. See `.agents/rules/hidden-inventor.md`, "How a run with no person differs" |
 | Claude Desktop 19.28495.1, chat | Does not declare it for a local server, so the server shows a panel. It sends only `initialize` at 2025-11-25, and disconnects from a server that answers 2026-07-28 |
 
+**Claude Code 2.1.358 moves a call to a background task after 120 s**, and the model goes on. A question of that call still shows,
+also after the turn of the model ended. After the answer, the result goes to the model, which then starts a new turn. So the
+question about a hung Inventor comes just after the model said that the call still runs.
+
 ## Panels in Claude Desktop chat
 
 Checked with 19.28495.1 and 19.39161.7:
 
 - **Desktop decides from `tools/list` whether a tool has a panel.** `_meta.ui` only in a result shows none.
 - **Desktop starts the server two times.** One process gets the model's calls, and the other gets the panel's calls. State
-	in memory is lost between them, so it is in files.
+	in memory is lost between them, so it is in files. A tool that needs the state of the first process (ex. `inventor_stop`) must
+	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`.
+- **`callServerTool` of the panel library stops after 60 s**, and the call still runs in the server. Give a `timeout` for a call that
+	can take longer. Desktop let a panel call run for 124 s.
+- **Desktop stops a call of the model after 180 s** with `Request timed out`, and cancels it in the server. So the time after
+	which the server reports that Inventor hangs must stay well below 3 minutes.
+- **Claude can refuse what a panel message asks.** The model reads it as a message of the app, not of the user. It continued a call
+	that it proposed itself (`inventor_stop`), but it did not make a new call that ends a process. So a button must do its work in
+	the server, and the message only says what happened.
+- **Desktop builds the panel again while a confirmed call runs**, ex. when the user looks at another chat. The call goes on, but
+	its result goes to the page that is gone. So the server keeps the run of the call in memory, and the new page asks for it.
 - Desktop hides an app-only tool (`visibility: ["app"]`) from the model. The model does not see the `_meta` of a result.
 - `ui/update-model-context` answers `ok`, but the model did not know about the click. So the panel sends a message to
 	the chat, and that text does not say that the model has the result. Desktop asks the user before it sends it.

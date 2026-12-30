@@ -213,7 +213,7 @@ public sealed class AlwaysAllowListTests : IDisposable
 		AlwaysAllowList list = List(confirmations: modelProcess);
 
 		_ = modelProcess.Add("inventor_stop", arguments: null, releaseYear: null, processId: null);
-		new PendingConfirmations(folder, TimeProvider.System).Grant(Guid.NewGuid().ToString("D"));
+		new PendingConfirmations(folder, TimeProvider.System).Grant(new string('a', 64));
 		File.WriteAllText(_file, "{ \"alwaysAllowTools\": [\"inventor_stop\"] }");
 
 		Assert.False(list.Allows("inventor_stop", removesUnsavedGuard: false));

@@ -36,7 +36,7 @@ internal static class ToolPipeline
 	/// 	A dialog can block an Inventor that does not host the bridge yet, <c>inventor_test_copy</c> uses Apprentice in its own
 	/// 	process, and <c>inventor_stop</c> first says if this server started the process.
 	/// </remarks>
-	private static readonly HashSet<string> _toolsWithoutBridge = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_test_copy", "inventor_stop" };
+	private static readonly HashSet<string> _toolsWithoutBridge = new(StringComparer.Ordinal) { "inventor_dialog_click", "inventor_test_copy", StopTool };
 
 	/// <summary>
 	/// 	The pairs of tool and error code that answer the question of the tool, so they are not failures.
@@ -58,6 +58,10 @@ internal static class ToolPipeline
 	/// 	The argument that removes the guard for unsaved changes.
 	/// </summary>
 	private const string AllowUnsavedChangesArgument = "allowUnsavedChanges";
+
+	internal const string StopTool = "inventor_stop";
+
+	internal const string EndNotRespondingArgument = "endNotResponding";
 
 	/// <summary>
 	/// 	The tools whose add-in guard refuses a document with unsaved changes that a person made
@@ -140,7 +144,21 @@ internal static class ToolPipeline
 			.AddSingleton(static _ => new StartedInventors())
 			.AddSingleton<HiddenInventorJobs>()
 			.AddHostedService<HiddenInventorCleanup>()
-			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()));
+			.AddSingleton(static provider => new PendingConfirmations(PendingConfirmations.DefaultFolder, provider.GetRequiredService<TimeProvider>()))
+			.AddHostedService(static provider => new HungInventorEnder(
+				provider.GetRequiredService<PendingConfirmations>(),
+				(processId, cancellationToken) => InventorTool.StopAsync(
+					provider.GetRequiredService<BridgeClient>(),
+					provider.GetRequiredService<ReleaseSelection>(),
+					provider.GetRequiredService<StartedInventors>(),
+					provider.GetRequiredService<IBlockingDialogs>(),
+					provider.GetRequiredService<TimeProvider>(),
+					provider.GetRequiredService<PendingConfirmations>(),
+					processId,
+					endNotResponding: true,
+					cancellationToken),
+				provider.GetRequiredService<TimeProvider>(),
+				provider.GetRequiredService<ILogger<HungInventorEnder>>()));
 
 	/// <summary>
 	/// 	Registers the tools that the settings permit.
@@ -177,6 +195,25 @@ internal static class ToolPipeline
 					_ = tools.Remove(tool);
 			});
 		}
+
+		return builder;
+	}
+
+	/// <summary>
+	/// 	Ends the server when the client is gone and a tool call never returns.
+	/// </summary>
+	/// <remarks>
+	/// 	Not in <see cref="AddInventorServices"/>, because it needs the transport of the server.
+	/// </remarks>
+	/// <param name="builder">
+	/// 	The MCP server builder, with its transport.
+	/// </param>
+	/// <returns>
+	/// 	The same builder.
+	/// </returns>
+	public static IMcpServerBuilder WithHungCallWatch(this IMcpServerBuilder builder)
+	{
+		_ = builder.Services.AddHostedService<HungCallWatch>();
 
 		return builder;
 	}
@@ -255,6 +292,8 @@ internal static class ToolPipeline
 					},
 					context.MatchedPrimitive is null ? null : context.Params?.Name,
 					() => (bridge.ReleaseYear, bridge.ClientName, selection.Source)).ConfigureAwait(false);
+
+				result = await HungInventorQuestion.AskAsync(context, result, cancellationToken).ConfigureAwait(false);
 
 				AddSettingsProblems(result, context, settings);
 
@@ -450,8 +489,8 @@ internal static class ToolPipeline
 	/// </summary>
 	/// <remarks>
 	/// 	An empty elicitation capability means form mode. A client that declares only URL mode cannot show a form.
-	/// 	The confirmation sends the question with <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
-	/// 	which works on 2025-11-25, so it does not need multi round-trip requests as <c>inventor_start</c> does.
+	/// 	Each question of the server uses <see cref="McpServer.ElicitAsync(ElicitRequestParams, CancellationToken)"/>,
+	/// 	which waits in memory, so no state goes through the client. See <c>.agents/rules/mcp-sdk.md</c>.
 	/// </remarks>
 	internal static bool CanAskUser(McpServer server) =>
 		server.ClientCapabilities?.Elicitation is { } elicitation
@@ -482,10 +521,12 @@ internal static class ToolPipeline
 			});
 		}
 
-		bool write = settings.ConfirmWriteTools && IsWriteCall(tool.ProtocolTool, context.Params);
+		// The end of an Inventor by force asks with each setting, because its unsaved changes are lost.
+		bool endsByForce = EndsByForce(context.Params?.Name, context.Params?.Arguments);
+		bool write = (settings.ConfirmWriteTools || endsByForce) && IsWriteCall(tool.ProtocolTool, context.Params);
 
 		// A tool that the user answered "Always allow" for runs with no question.
-		if (write && context.Services?.GetService<AlwaysAllowList>() is { } list
+		if (write && endsByForce is false && context.Services?.GetService<AlwaysAllowList>() is { } list
 			&& list.Allows(context.Params!.Name, RemovesUnsavedGuard(context.Params.Arguments)))
 		{
 			write = false;
@@ -573,25 +614,44 @@ internal static class ToolPipeline
 		CancellationToken cancellationToken)
 	{
 		string name = context.Params.Name;
+		bool endsByForce = EndsByForce(name, context.Params.Arguments);
 
 		if (CanAskUser(context.Server) is false)
 		{
-			if (ConfirmationPanel.ClientShowsPanels(context.Server))
+			bool showsPanels = ConfirmationPanel.ClientShowsPanels(context.Server);
+
+			if (endsByForce && showsPanels is false)
+			{
+				return Refusal(new
+				{
+					error = "confirmation-not-supported",
+					message = $"This client cannot show the question that {name} with {EndNotRespondingArgument} needs. Nothing was ended. " +
+						"Ask the user to end that Inventor.exe in Task Manager (tab Details, column PID). Its unsaved changes are lost."
+				});
+			}
+
+			if (showsPanels)
 			{
 				if (TooLongToConfirm(context.Params.Arguments))
 					return ArgumentsTooLong(name);
 
 				IServiceProvider services = context.Services!;
+				PendingConfirmations confirmations = services.GetRequiredService<PendingConfirmations>();
+
+				if (RunsAgainAfterAnswer(name) && confirmations.TakeApproval(name, context.Params.Arguments))
+					return null;
+
 				BridgeClient bridge = services.GetRequiredService<BridgeClient>();
 				ReleaseSelection selection = services.GetRequiredService<ReleaseSelection>();
 
-				PendingToken pending = services.GetRequiredService<PendingConfirmations>().Add(
+				PendingToken pending = confirmations.Add(
 					name,
 					context.Params.Arguments,
 					bridge.ReleaseYear ?? selection.Chosen,
-					selection.ChosenProcessId);
+					selection.ChosenProcessId,
+					canEnd: CanEndChosen(services, selection));
 
-				bool panelCanAlwaysAllow = services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+				bool panelCanAlwaysAllow = endsByForce is false && services.GetService<AlwaysAllowList>()?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
 				return ConfirmationPanel.WaitingResult(context.Params, tool.ProtocolTool.Title, pending, settings, panelCanAlwaysAllow);
 			}
@@ -609,14 +669,16 @@ internal static class ToolPipeline
 
 		string? choice;
 		AlwaysAllowList? alwaysAllow = context.Services?.GetService<AlwaysAllowList>();
-		bool canAlwaysAllow = alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
+		bool canAlwaysAllow = endsByForce is false && alwaysAllow?.CanAllow(name, RemovesUnsavedGuard(context.Params.Arguments)) is true;
 
 		try
 		{
 			string problems = settings.Problems.Count == 0 ? "" : $" Settings problem: {string.Join(" ", settings.Problems)}";
 
 			// The arguments are JSON on one line after a fixed label, so text in an argument cannot look like the question.
-			string question = (DiscardsUnsavedChanges(name, context.Params.Arguments)
+			string question = (endsByForce
+				? "The model wants to end a hidden Inventor by force, because it does not respond. Its unsaved changes are lost, and cannot be recovered. Allow this call?"
+				: DiscardsUnsavedChanges(name, context.Params.Arguments)
 				? $"The model wants to call {name} with {AllowUnsavedChangesArgument}. The unsaved changes of each document that it closes are lost, and cannot be recovered. Allow this call?"
 				: IsWriteTool(tool.ProtocolTool)
 				? $"The model wants to call {name} ({tool.ProtocolTool.Title}) in Inventor. Allow this call?"
@@ -744,6 +806,12 @@ internal static class ToolPipeline
 	/// <param name="cancellationToken">
 	/// 	Cancels the question.
 	/// </param>
+	/// <param name="firstToken">
+	/// 	The token of the question that the user answered before this one, when the panel ran the call, else null.
+	/// </param>
+	/// <param name="canEnd">
+	/// 	True when the process that gave <paramref name="firstToken"/> can end the Inventor process by force.
+	/// </param>
 	/// <returns>
 	/// 	The result to return.
 	/// </returns>
@@ -752,7 +820,9 @@ internal static class ToolPipeline
 		SafetySettings settings,
 		CallToolResult result,
 		Func<Task<CallToolResult>> runAgain,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken,
+		string? firstToken = null,
+		bool canEnd = false)
 	{
 		if (context.Params is not { } call
 			|| settings.ConfirmWriteTools is false
@@ -815,13 +885,23 @@ internal static class ToolPipeline
 				call.Arguments,
 				bridge.ReleaseYear ?? selection.Chosen,
 				selection.ChosenProcessId,
-				PendingConfirmations.UnsavedChangesKind);
+				PendingConfirmations.UnsavedChangesKind,
+				canEnd || CanEndChosen(services, selection),
+				firstToken);
 
 			return ConfirmationPanel.WaitingResult(call, (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Title, pending, settings, canAlwaysAllow, document);
 		}
 
 		return result;
 	}
+
+	/// <summary>
+	/// 	Says if this process can end the Inventor of the session by force, so the panel can ask when a call hangs.
+	/// </summary>
+	private static bool CanEndChosen(IServiceProvider services, ReleaseSelection selection) =>
+		selection.ChosenProcessId is int processId
+		&& services.GetService<StartedInventors>() is { } started
+		&& InventorTool.CanEndByForce(started, processId);
 
 	/// <summary>
 	/// 	The <c>error</c> and <c>message</c> of a result that reports a failure, or null.
@@ -899,6 +979,24 @@ internal static class ToolPipeline
 			Required = [AnswerField]
 		};
 	}
+
+	/// <summary>
+	/// 	Says if the model calls a tool again after the user allowed it in the panel.
+	/// </summary>
+	/// <remarks>
+	/// 	Claude Desktop runs a call of the panel in a second server process. <c>inventor_stop</c> works only in the process
+	/// 	that started the Inventor.
+	/// </remarks>
+	internal static bool RunsAgainAfterAnswer(string? tool) => string.Equals(tool, StopTool, StringComparison.Ordinal);
+
+	/// <summary>
+	/// 	Says if a call can end an Inventor by force: <c>inventor_stop</c> with <c>endNotResponding</c>.
+	/// </summary>
+	internal static bool EndsByForce(string? tool, IDictionary<string, JsonElement>? arguments) =>
+		string.Equals(tool, StopTool, StringComparison.Ordinal)
+		&& arguments is not null
+		&& arguments.TryGetValue(EndNotRespondingArgument, out JsonElement end)
+		&& end.ValueKind is not JsonValueKind.False;
 
 	/// <summary>
 	/// 	Says if a call throws away unsaved changes: <c>inventor_close_documents</c> with <c>allowUnsavedChanges</c>.

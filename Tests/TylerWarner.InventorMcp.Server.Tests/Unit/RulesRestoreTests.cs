@@ -73,5 +73,37 @@ public sealed class RulesRestoreTests
 		_ = await Assert.ThrowsAsync<TimeoutException>(() => connection.ReadRequestAsync(TimeSpan.FromMilliseconds(500)));
 	}
 
+	/// <summary>
+	/// 	The process of the panel can make no other call, so the restore must not wait for one.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task LateAnswerOfACallThatDidNotRespondTurnsTheRulesOn(bool fails)
+	{
+		await using TestBridge bridge = new(readProcessorTime: static _ => TimeSpan.Zero);
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		Task<object> call = InventorTool.EvaluateCSharpAsync(bridge.Client, _apiReference, "return 1;", suppressRules: true, cancellationToken: TestContext.Current.CancellationToken);
+		TestConnection connection = await accept;
+		TestRequest turnOff = await connection.ReadRequestAsync();
+		await connection.RespondAsync(turnOff.Id, Succeeded("""{"previous":true}"""));
+		TestRequest snippet = await connection.ReadRequestAsync();
+
+		await NotRespondingTests.AdvanceAsync(bridge, call, NotRespondingTests.PastTheLimit);
+		Assert.Contains(BridgeErrorCodes.NotResponding, JsonSerializer.Serialize(await call), StringComparison.Ordinal);
+		Assert.True(bridge.Client.OwesILogicRulesRestore);
+		Assert.Equal(0, connection.QueuedRequests);
+
+		if (fails)
+			await connection.FailAsync(snippet.Id, BridgeErrorCodes.Internal, "The file did not open.");
+		else
+			await connection.RespondAsync(snippet.Id, Succeeded("1"));
+
+		TestRequest restore = await connection.ReadRequestAsync();
+		Assert.Contains("automation.RulesEnabled = true;", restore.Payload!.Value.GetProperty("code").GetString(), StringComparison.Ordinal);
+		await connection.RespondAsync(restore.Id, Succeeded("""{"rulesEnabled":true}"""));
+		await TestBridge.WaitUntilAsync(() => bridge.Client.OwesILogicRulesRestore is false);
+	}
+
 	private static ExecutionResult Succeeded(string json) => new(true, json, "String", [], [], null, null, 1);
 }
