@@ -23,7 +23,8 @@ the catalog comes from.
 - **Never sign in, and never click Cancel on a download.**
 - **Never run or trust a rule in an iLogic security dialog**, by a setting or by `inventor_dialog_click`. The dialog is a security
 	measure of Inventor, and only a person answers it. `DialogPolicy.CanClick` lists the buttons that are permitted, so a new
-	button is refused.
+	button is refused. The terms of the code signing service forbid a feature that gets around it. See
+	`.agents/rules/release-signing.md`, "What a change must not break".
 
 ## The dialogs that were read
 

@@ -4,6 +4,7 @@
 	Writes the text of the release page for the version in Directory.Build.props.
 .DESCRIPTION
 	Says what the program does, that the MSI is unsigned, and how to check it, with the changelog section of the version.
+	Remove the unsigned warning when the release workflow signs the MSI.
 .PARAMETER OutputPath
 	The markdown file to write.
 #>
@@ -42,7 +43,7 @@ Check that GitHub built the file from this repository:
 gh attestation verify TylerWarner.InventorMcp-$version.msi --repo tylerwarner33/autodesk-inventor-mcp
 ``````
 
-[Check a download]($site/blob/v$version/SECURITY.md#check-a-download) | [Privacy]($site/blob/v$version/README.md#privacy)
+[Code signing policy]($site/blob/v$version/CODE_SIGNING_POLICY.md) | [Privacy]($site/blob/v$version/README.md#privacy)
 
 ## Changes in $version
 

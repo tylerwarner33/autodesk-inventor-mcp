@@ -5,9 +5,9 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>5.0.8</Version>
+		<Version>5.0.9</Version>
 
-		<!-- Windows shows these on each file. Build-Installer.ps1 checks the product and the version. -->
+		<!-- The same on each file, because the code signing service compares them. See CODE_SIGNING_POLICY.md. -->
 		<Product>TylerWarner Inventor MCP Server</Product>
 		<Company>Tyler Warner</Company>
 		<Copyright>Copyright (c) 2026 Tyler Warner</Copyright>

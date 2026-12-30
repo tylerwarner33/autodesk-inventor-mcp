@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.0.9] - 2026-12-28
+
+### Changed
+- The setup for the SignPath signing service and the code signing policy page are back. ([PR #85](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/85))
+
 ## [5.0.8] - 2026-12-28
 
 ### Changed
