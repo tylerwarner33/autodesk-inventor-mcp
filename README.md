@@ -15,23 +15,39 @@ By default, the server asks you before a write. How it asks is different in Clau
 
 ## Install or Update
 
+Needs Windows and Autodesk Inventor 2025, 2026 or 2027. Inventor and the MCP clients must be closed when running. Use NuGet or the MSI, not both.
+
+Both install the add-in and the server, and add the server to Claude Code and Claude Desktop. For Visual Studio Code, also add [this entry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md#the-installed-server). The files are not signed, so security software can warn about them.
+
+### NuGet
+
 ```powershell
 dotnet tool exec TylerWarner.Inventor.Mcp install
 ```
 
-Installs the add-in and the server, and adds the server to Claude Code and Claude Desktop. Inventor and Claude Desktop must be closed when running.
-Needs Windows, Autodesk Inventor 2025, 2026 or 2027, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The files are not signed, so security software can warn about them.
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The entry in the "MCP Server" tab of nuget.org does not install the add-in.
 
-- Visual Studio Code: after the install, add [this entry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md#the-installed-server). The entry in the "MCP Server" tab of nuget.org does not install the add-in.
-- No .NET SDK: build the [MSI installer](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md) on another PC. It includes the .NET runtime.
+### MSI
+
+```powershell
+msiexec /i TylerWarner.InventorMcp-<version>.msi
+```
+
+Needs no .NET. The MSI has no download yet, so first [build it](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md#build-the-installer) from the source on a development PC.
 
 ## Uninstall
+
+Removes the add-in, server and client entries. Local settings and logs remain. Inventor and the MCP clients must be closed when running.
+
+### NuGet
 
 ```powershell
 dotnet tool exec TylerWarner.Inventor.Mcp uninstall
 ```
 
-Removes the add-in, server and client entries. Local settings and logs remain. Inventor and the MCP clients must be closed when running.
+### MSI
+
+Open Windows `Settings` => `Apps` => `Installed apps`, and uninstall `TylerWarner Inventor MCP Server`.
 
 ## Usage
 
@@ -46,7 +62,7 @@ See the [Setup and Usage Guide](https://github.com/tylerwarner33/autodesk-invent
 
 ## Resources
 
-- Use: [Install Options](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md), [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md), [Inventor Releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md), [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
+- Use: [NuGet Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md), [MSI Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md), [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md), [Inventor Releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md), [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
 - Configure: [Tool Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tool-Settings.md), [Dialog Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Dialog-Settings.md), [Telemetry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Telemetry.md)
 - Develop: [Build From Source](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#requirements-to-build), [Development](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Development.md), [Plugin Development Loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md), [Architecture](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Architecture.md)
 - Project: [Changelog](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md), [Migrate to 4.0](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Migrating-To-4.0.md), [Security](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/SECURITY.md), [Report a Problem](https://github.com/tylerwarner33/autodesk-inventor-mcp/issues)
