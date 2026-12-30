@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.3.0] - 2026-12-30
 
 ### Added
-- Each GitHub release has the MSI, for a PC with no .NET SDK. It needs no .NET and no administrator rights. It is not signed, so Windows can warn about it. See `Docs/Installer.md`.
+- Each GitHub release has the MSI, for a PC with no .NET SDK. It needs no .NET and no administrator rights. It is not signed, so Windows can warn about it. See `Docs/Installer.md`. ([PR #92](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/92))
 
 ## [5.2.3] - 2026-12-30
 
