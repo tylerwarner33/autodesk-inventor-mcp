@@ -41,6 +41,14 @@ internal sealed partial class UpdateCheck : IDisposable
 	// The registration, and not the shorter list of versions: only the registration says which versions are unlisted.
 	private const string RegistrationUrl = $"{Host}v3/registration5-gz-semver2/tylerwarner.inventor.mcp/index.json";
 
+	// For the servers of all clients. The lock of the class is for the calls of one server.
+	private const string StateLockName = @"Local\TylerWarner.InventorMcp.UpdateCheck";
+
+	/// <summary>
+	/// 	The longest wait for another server. A tool call waits for it, and a server holds the lock only for one read and one write.
+	/// </summary>
+	private static readonly TimeSpan _stateLockLimit = TimeSpan.FromSeconds(2);
+
 	private readonly Lock _lock = new();
 
 	private readonly PackageVersion? _current;
@@ -150,33 +158,48 @@ internal sealed partial class UpdateCheck : IDisposable
 
 			_nextLook = now + LookInterval;
 
-			UpdateState state = ReadState();
+			UpdateNotice? notice = null;
+			bool startsCheck = false;
 
-			if (IsDue(state.CheckedAt, CheckInterval, now) && LastCheck.IsCompleted)
+			bool written = ChangeState(state =>
 			{
-				// Written before the request, so a second server, and a PC with no internet, wait until the next day.
-				state = state with { CheckedAt = now };
+				if (IsDue(state.CheckedAt, CheckInterval, now))
+				{
+					if (LastCheck.IsCompleted is false)
+						return null;
 
-				if (WriteState(state))
-					LastCheck = Task.Run(CheckAsync);
-			}
+					startsCheck = true;
 
-			if (NewerVersion(state) is not { } newer)
-				return null;
+					// Written before the request, so a second server, and a PC with no internet, wait until the next day.
+					// The old answer goes away, because its version can be unlisted now, also when the check fails.
+					return state with { CheckedAt = now, LatestStable = null, Latest = null };
+				}
 
-			string available = newer.ToString();
+				if (NewerVersion(state) is not { } newer)
+					return null;
 
-			if (string.Equals(state.NotifiedVersion, available, StringComparison.OrdinalIgnoreCase) && IsDue(state.NotifiedAt, RepeatInterval, now) is false)
-				return null;
+				string available = newer.ToString();
 
-			// With no saved state, each call would give the message again.
-			return WriteState(state with { NotifiedVersion = available, NotifiedAt = now })
-				? new UpdateNotice(
+				if (string.Equals(state.NotifiedVersion, available, StringComparison.OrdinalIgnoreCase) && IsDue(state.NotifiedAt, RepeatInterval, now) is false)
+					return null;
+
+				notice = new UpdateNotice(
 					_current.ToString(),
 					available,
 					$"dotnet tool exec {PackageId}@{available} install",
-					$"{ServerIdentity.WebsiteUrl}/releases/tag/v{available}")
-				: null;
+					$"{ServerIdentity.WebsiteUrl}/releases/tag/v{available}");
+
+				return state with { NotifiedVersion = available, NotifiedAt = now };
+			});
+
+			// With no saved state, each call would ask again or give the message again.
+			if (written is false)
+				return null;
+
+			if (startsCheck)
+				LastCheck = Task.Run(CheckAsync);
+
+			return notice;
 		}
 	}
 
@@ -242,7 +265,7 @@ internal sealed partial class UpdateCheck : IDisposable
 
 			lock (_lock)
 			{
-				_ = WriteState(ReadState() with { LatestStable = stable?.ToString(), Latest = any?.ToString() });
+				_ = ChangeState(state => state with { LatestStable = stable?.ToString(), Latest = any?.ToString() });
 
 				// The next tool call can give the message.
 				_nextLook = DateTimeOffset.MinValue;
@@ -272,29 +295,87 @@ internal sealed partial class UpdateCheck : IDisposable
 	private static bool IsDue(DateTimeOffset? last, TimeSpan interval, DateTimeOffset now) =>
 		(now - last) is not { } age || age < TimeSpan.Zero || age >= interval;
 
-	private UpdateState ReadState()
+	/// <summary>
+	/// 	Reads the state, changes it and writes it, with no other server between these steps.
+	/// </summary>
+	/// <param name="change">
+	/// 	Gives the new state, or null to write nothing.
+	/// </param>
+	/// <returns>
+	/// 	True when the new state is in the file.
+	/// </returns>
+	private bool ChangeState(Func<UpdateState, UpdateState?> change)
 	{
 		try
 		{
-			return File.Exists(_stateFile) ? JsonSerializer.Deserialize<UpdateState>(File.ReadAllText(_stateFile), JsonSerializerOptions.Web) ?? new UpdateState() : new UpdateState();
+			using Mutex stateLock = new(initiallyOwned: false, StateLockName);
+
+			try
+			{
+				if (stateLock.WaitOne(_stateLockLimit) is false)
+					return false;
+			}
+			catch (AbandonedMutexException)
+			{
+				// A process stopped while it held the lock. This process holds it now.
+			}
+
+			try
+			{
+				if (change(ReadState()) is not { } changed)
+					return false;
+
+				WriteState(changed);
+
+				return true;
+			}
+			finally
+			{
+				stateLock.ReleaseMutex();
+			}
 		}
-		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
 		{
+			LogStateFailed(exception);
+
+			return false;
+		}
+	}
+
+	/// <remarks>
+	/// 	A file that cannot be read throws.
+	/// 	As an empty state, it would replace the record of the last check and of the last message.
+	/// </remarks>
+	private UpdateState ReadState()
+	{
+		if (File.Exists(_stateFile) is false)
+			return new UpdateState();
+
+		string text = File.ReadAllText(_stateFile);
+
+		try
+		{
+			return JsonSerializer.Deserialize<UpdateState>(text, JsonSerializerOptions.Web) ?? new UpdateState();
+		}
+		catch (JsonException)
+		{
+			// Each write replaces the whole file, so this text is not from a write that is not complete.
 			return new UpdateState();
 		}
 	}
 
-	private bool WriteState(UpdateState state)
+	private void WriteState(UpdateState state)
 	{
+		string temporary = $"{_stateFile}.{Guid.NewGuid():N}.tmp";
+
 		try
 		{
-			File.WriteAllText(_stateFile, JsonSerializer.Serialize(state, JsonSerializerOptions.Web));
-			return true;
+			File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonSerializerOptions.Web));
+			File.Move(temporary, _stateFile, overwrite: true);
 		}
-		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+		finally
 		{
-			LogFailed(exception);
-			return false;
+			File.Delete(temporary);
 		}
 	}
 

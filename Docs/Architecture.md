@@ -523,6 +523,10 @@ no user can see.
 	instructions to the model. A question (elicitation) would stop the work, and a Windows notification goes away in seconds.
 - **One request each day**, as `gh`, the npm package `update-notifier` and `chrome-devtools-mcp` do. The time is in a file, because each
 	client starts its own server. The server writes it before the request, so a PC with no internet does not ask at each start.
+- **An answer is good for one day.** A new check removes the old answer first, because its version can be unlisted since then. With no
+	new answer, there is no message.
+- **One server at a time changes the file**, with a named mutex and a move of a complete file. A file that cannot be read stops the
+	check for that time. As an empty state, it would cause a second request and a second message.
 - **One message for each version, then one each week.** A command-line tool can print a line each day. Here each message is a part of an
 	answer of the model.
 - **At a tool call, not at the start.** Claude Desktop runs a server for days, and a client starts servers that nobody uses.

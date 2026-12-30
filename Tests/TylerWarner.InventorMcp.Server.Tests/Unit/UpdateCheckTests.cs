@@ -155,6 +155,61 @@ public sealed class UpdateCheckTests : IDisposable
 		Assert.Equal("5.2.0", (await CheckAndTakeAsync("5.1.0"))?.Available);
 	}
 
+	[Theory]
+	[InlineData(true, "5.4.0")]
+	[InlineData(false, null)]
+	public async Task OldAnswerIsNotOfferedWhenACheckIsDue(bool internet, string? expected)
+	{
+		await File.WriteAllTextAsync(
+			StateFile,
+			"""{ "checkedAt": "2026-11-20T12:00:00Z", "latestStable": "5.3.0", "latest": "5.3.0", "notifiedVersion": "5.3.0", "notifiedAt": "2026-11-20T12:00:00Z" }""",
+			TestContext.Current.CancellationToken);
+		_nuget.Answer = internet ? Registration(("5.3.0", false), ("5.4.0", true)) : null;
+		using UpdateCheck check = Create("5.2.0");
+
+		Assert.Null(check.TakeNotice());
+		await check.LastCheck;
+		_time.Advance(UpdateCheck.LookInterval);
+
+		Assert.Equal(expected, check.TakeNotice()?.Available);
+	}
+
+	[Fact]
+	public async Task StateFileThatCannotBeReadStaysAsItIs()
+	{
+		_nuget.Answer = Registration(("5.2.0", true));
+		Assert.NotNull(await CheckAndTakeAsync("5.1.0"));
+		string state = await File.ReadAllTextAsync(StateFile, TestContext.Current.CancellationToken);
+
+		await using (FileStream locked = new(StateFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+			Assert.Null(await CheckAndTakeAsync("5.1.0"));
+
+		_ = Assert.Single(_nuget.Requests);
+		Assert.Equal(state, await File.ReadAllTextAsync(StateFile, TestContext.Current.CancellationToken));
+	}
+
+	[Fact]
+	public async Task ServersAtTheSameMomentAskAndTellOneTime()
+	{
+		_nuget.Answer = Registration(("5.2.0", true));
+		UpdateCheck[] servers = [.. Enumerable.Range(0, 8).Select(_ => Create("5.1.0"))];
+
+		// The check can end while the other servers still look, so the message can be in each of the two rounds.
+		UpdateNotice?[] first = await TakeAllAsync();
+		await Task.WhenAll(servers.Select(static server => server.LastCheck));
+		_ = Assert.Single(_nuget.Requests);
+
+		_time.Advance(UpdateCheck.LookInterval);
+		UpdateNotice?[] second = await TakeAllAsync();
+		_ = Assert.Single(first.Concat(second), static notice => notice is not null);
+		Assert.Equal([StateFile], Directory.GetFiles(_folder));
+
+		foreach (UpdateCheck server in servers)
+			server.Dispose();
+
+		async Task<UpdateNotice?[]> TakeAllAsync() => await Task.WhenAll(servers.Select(static server => Task.Run(server.TakeNotice)));
+	}
+
 	[Fact]
 	public async Task StateFileThatCannotBeWrittenGivesNoRequestAndNoMessage()
 	{
@@ -229,7 +284,9 @@ public sealed class UpdateCheckTests : IDisposable
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
 			string address = request.RequestUri!.AbsoluteUri;
-			Requests.Add(address);
+
+			lock (Requests)
+				Requests.Add(address);
 
 			return (Pages.GetValueOrDefault(address) ?? Answer) is { } answer
 				? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer) })
