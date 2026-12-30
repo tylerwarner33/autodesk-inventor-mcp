@@ -2,14 +2,14 @@
 
 The changes to the TylerWarner Inventor MCP Server that users see.
 Each pull request adds one section with a new version, so many versions can have the same date.
-The version is also `<Version>` in `Directory.Build.props`, which the README version badge reads.
+The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ## [5.2.3] - 2026-12-30
 
 ### Changed
-- nuget.org and GitHub show the same README. It is shorter, and has the install, update and uninstall commands first. The full privacy text is now in `PRIVACY.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+- nuget.org and GitHub show the same README. It is shorter, and has the install, update and uninstall commands first. The version badge shows the version on nuget.org. The full privacy text is now in `PRIVACY.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 - `Docs/Tool-Settings.md` has a diagram of a write call for Claude Code, Claude Desktop chat and Visual Studio Code. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 
 ### Fixed

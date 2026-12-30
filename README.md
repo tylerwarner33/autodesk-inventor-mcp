@@ -3,7 +3,7 @@
 ![Inventor Versions](https://img.shields.io/badge/Inventor-2025--2027-blue.svg)
 [![.NET Versions](https://img.shields.io/badge/.NET-8.0--10.0-blue.svg)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/LICENSE)
-[![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftylerwarner33%2Fautodesk-inventor-mcp%2Fmaster%2FDirectory.Build.props&query=%2F%2FVersion&label=Version&color=brightgreen)](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Directory.Build.props)
+[![NuGet](https://img.shields.io/nuget/v/TylerWarner.Inventor.Mcp?logo=nuget&label=NuGet&color=brightgreen)](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp)
 
 An MCP server that lets Claude inspect and drive a live Autodesk Inventor session, 2025 through 2027.
 It is built for developing Inventor plugins and automation, so Claude can see what a running automation loop creates, in order, as it runs.
@@ -15,43 +15,48 @@ By default, the server asks you before a write. How it asks is different in Clau
 
 ## Install or Update
 
-You need Windows, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and Autodesk Inventor 2025, 2026 or 2027.
-Close Inventor, quit Claude Desktop from the tray, and run:
-
 ```powershell
 dotnet tool exec TylerWarner.Inventor.Mcp install
 ```
 
-It installs the Inventor add-in and the server, and adds the server to Claude Code and Claude Desktop. Then start Inventor and a new
-Claude session. For Visual Studio Code, also add [this entry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md#the-installed-server).
+Installs the add-in and the server, and adds the server to Claude Code and Claude Desktop. Inventor and Claude Desktop must be closed when running.
+Needs Windows, Autodesk Inventor 2025, 2026 or 2027, and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The files are not signed, so security software can warn about them.
 
-The entry in the "MCP Server" tab of nuget.org is not sufficient, because it does not install the add-in.
-The files are not signed, so security software can warn about them or block them.
+- Visual Studio Code: after the install, add [this entry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md#the-installed-server). The entry in the "MCP Server" tab of nuget.org does not install the add-in.
+- No .NET SDK: build the [MSI installer](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md) on another PC. It includes the .NET runtime.
 
 ## Uninstall
-
-Close Inventor and the clients, and run:
 
 ```powershell
 dotnet tool exec TylerWarner.Inventor.Mcp uninstall
 ```
 
-It removes the add-in, the server and the client entries. Your settings and logs stay.
+Removes the add-in, server and client entries. Local settings and logs remain. Inventor and the MCP clients must be closed when running.
 
-## Documentation
+## Usage
 
-- **Use:** [Setup and usage](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md) | [Install options](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md) | [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md) | [Inventor releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md) | [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
-- **Configure:** [Tool settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tool-Settings.md) | [Dialog settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Dialog-Settings.md) | [Telemetry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Telemetry.md)
-- **Develop:** [Build from the source](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#requirements-to-build) | [Development](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Development.md) | [Plugin development loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md) | [Architecture](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Architecture.md) | [MSI installer](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md)
-- **Project:** [Changelog](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md) | [Migrate to 4.0](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Migrating-To-4.0.md) | [Security](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/SECURITY.md) | [Report a problem](https://github.com/tylerwarner33/autodesk-inventor-mcp/issues)
+Start Inventor and a new session of the client, then ask. Examples:
+
+- "Which documents are open?"
+- "Set width to 6 in"
+- "Why did that feature fail?"
+- "Add four holes on the top face"
+
+See the [Setup and Usage Guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#what-you-can-ask-for) for more.
+
+## Resources
+
+- Use: [Install Options](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md), [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md), [Inventor Releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md), [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
+- Configure: [Tool Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tool-Settings.md), [Dialog Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Dialog-Settings.md), [Telemetry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Telemetry.md)
+- Develop: [Build From Source](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#requirements-to-build), [Development](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Development.md), [Plugin Development Loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md), [Architecture](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Architecture.md)
+- Project: [Changelog](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md), [Migrate to 4.0](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Migrating-To-4.0.md), [Security](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/SECURITY.md), [Report a Problem](https://github.com/tylerwarner33/autodesk-inventor-mcp/issues)
 
 ## Privacy
 
-The server runs on your PC, and sends no data to the author. Your AI client gets the results of the tools, and can send them to its
-AI provider. See [Privacy](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/PRIVACY.md) for each connection that the server can make.
+The server runs on your PC and sends no data to the author. Your AI client can send the tool results to its AI provider.
+Please see [PRIVACY](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/PRIVACY.md) for more details.
 
 ## License
 
-The code is under the MIT license (see `LICENSE`). The TW icon in `Source/TylerWarner.InventorMcp.Server/Assets` and in
-the panel is the owner's mark. The MIT license does not include it. Autodesk and Inventor are registered trademarks of
-Autodesk, Inc.
+This project is licensed under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+Please see the [LICENSE](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/LICENSE) file for more details.
