@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`, which the README ver
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.2.1] - 2026-12-30
+
+### Fixed
+- A hidden Inventor 2027 no longer starts its first document while .NET loads network DLLs in the background. The two could wait for each other, and Inventor then hung for all time.
+
 ## [5.2.0] - 2026-12-30
 
 ### Added
