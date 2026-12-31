@@ -75,6 +75,7 @@ internal static partial class InventorTool
 
 		On success, call inventor_session to confirm the session. Inventor can still be at a sign-in or recovery dialog.
 		On inventor-taken, call inventor_start again as the message says.
+		On session-moved, the new Inventor runs, but this session uses another one. Follow the message.
 		On still-starting or inventor-starting-or-no-bridge, wait with inventor_session and waitSeconds. On
 		waiting-for-user, a dialog holds the start (ex. a Vault sign-in): tell the user, never answer it for them, and
 		then wait with inventor_session and waitSeconds.
@@ -286,7 +287,7 @@ internal static partial class InventorTool
 
 		using (process)
 		{
-			return await WaitForBridgeAsync(bridge, selection, started, jobs, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved, releaseNote), progress, cancellationToken).ConfigureAwait(false);
+			return await WaitForBridgeAsync(bridge, selection, installations, started, jobs, release, process, newInstance ? existing : null, WindowNote(startHidden, modeSource, saved, releaseNote), progress, cancellationToken).ConfigureAwait(false);
 		}
 	}
 
@@ -514,15 +515,21 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Waits for the started Inventor to host the bridge, and reports the result.
 	/// </summary>
+	/// <remarks>
+	/// 	The wait does not hold other calls, so one can move the session (ex. inventor_use_release). The bridge then
+	/// 	reaches that other Inventor. So the wait follows its own process, never the choice of the session, and it stops
+	/// 	when the choice changes.
+	/// </remarks>
 	/// <param name="existing">
 	/// 	For a new instance, the Inventor processes of the release that ran before the start, else null.
 	/// </param>
 	/// <param name="windowNote">
 	/// 	What the result says about the window, and where the choice came from (see <see cref="WindowNote"/>).
 	/// </param>
-	private static async Task<object> WaitForBridgeAsync(
+	internal static async Task<object> WaitForBridgeAsync(
 		BridgeClient bridge,
 		ReleaseSelection selection,
+		InventorInstallations installations,
 		StartedInventors started,
 		HiddenInventorJobs jobs,
 		InventorRelease release,
@@ -534,14 +541,27 @@ internal static partial class InventorTool
 	{
 		Stopwatch stopwatch = Stopwatch.StartNew();
 
+		// The process that this start reports.
+		int processId = process.Id;
+
+		// The choice of this start. A different count means that another call made a choice since.
+		int generation = selection.Generation;
+
 		while (true)
 		{
-			// A launcher can hand the start over to a different process. The session then follows the one new process.
-			if (existing is not null && selection.ChosenProcessId == process.Id && process.HasExited
-				&& NewInventorProcesses(release.Year, existing) is [int handedOver])
+			// A launcher can hand the start over to a different process. The start then follows the one new process. A
+			// process that this server started is not it, but the one of a different start.
+			if (existing is not null && processId == process.Id && process.HasExited
+				&& NewInventorProcesses(installations, release.Year, existing).Where(id => started.Contains(id) is false).ToArray() is [int handedOver])
 			{
-				selection.ChooseProcess(release.Year, handedOver);
+				processId = handedOver;
 				started.Add(handedOver);
+
+				if (selection.Generation == generation)
+				{
+					selection.ChooseProcess(release.Year, handedOver);
+					generation = selection.Generation;
+				}
 			}
 
 			progress.Report(new ProgressNotificationValue
@@ -550,6 +570,9 @@ internal static partial class InventorTool
 				Total = (float)_startWaitLimit.TotalSeconds,
 				Message = $"Waiting for {release.DisplayName} to load the MCP bridge add-in."
 			});
+
+			if (Moved() is { } movedBefore)
+				return movedBefore;
 
 			bool answered;
 
@@ -561,22 +584,33 @@ internal static partial class InventorTool
 			{
 				// A wait cannot change this (ex. every connection in use, or a pipe of a different Windows user), and a
 				// thrown exception would reach the client as an opaque protocol error.
-				return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
+				return Moved() ?? new { error = exception.Code, message = exception.Message, detail = exception.Detail };
 			}
 
-			int processId = existing is not null && selection.ChosenProcessId is int chosen ? chosen : process.Id;
+			// The connect follows the choice of the session, so it can have reached a different Inventor.
+			if (Moved() is { } movedDuringConnect)
+				return movedDuringConnect;
 
 			if (answered)
 			{
 				// After a launcher hand-over, the process that hosts the bridge is not the one that was started. It counts as
 				// started only when the started process exited. Else it can be an Inventor that the user opened meanwhile.
-				if (bridge.InventorProcessId is int hosting && hosting != process.Id && process.HasExited && existing?.Contains(hosting) is not true)
+				if (bridge.InventorProcessId is int hosting && hosting != processId)
+				{
+					if (process.HasExited is false || existing?.Contains(hosting) is true)
+						return SessionMoved(release, processId, selection.Chosen, hosting, windowNote);
+
+					processId = hosting;
 					started.Add(hosting);
+				}
 
 				bool hidden = AutomationProcess.IsAutomation(processId);
 
 				if (hidden && await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) is { } taken)
 					return taken;
+
+				if (Moved() is { } movedDuringShield)
+					return movedDuringShield;
 
 				return new
 				{
@@ -591,7 +625,13 @@ internal static partial class InventorTool
 			}
 
 			// A dialog before the add-in loads (ex. the Vault "Log In") needs a person, so a longer wait cannot help.
-			if (await bridge.GetStartingBlockStateAsync(cancellationToken).ConfigureAwait(false) is { Blocked: true, Dialogs.Count: > 0 } blocked)
+			BlockState? block = await bridge.GetStartingBlockStateAsync(cancellationToken).ConfigureAwait(false);
+
+			// The examined process also comes from the choice of the session.
+			if (Moved() is { } movedDuringCheck)
+				return movedDuringCheck;
+
+			if (block is { Blocked: true, Dialogs.Count: > 0 } blocked)
 			{
 				return new
 				{
@@ -608,16 +648,8 @@ internal static partial class InventorTool
 
 			// A launcher that hands over to another Inventor process would look like an exit, so only an exit with no
 			// Inventor left is a failure. For a new instance, an Inventor that ran before the start does not count.
-			if (process.HasExited && NewInventorProcesses(release.Year, existing).Length == 0)
-			{
-				return new
-				{
-					error = "inventor-exited",
-					message = $"{release.DisplayName} started and then exited before the MCP bridge answered. " +
-						$"See addin-startup.log and addin.log in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
-					exitCode = process.ExitCode
-				};
-			}
+			if (Exited() is { } exited)
+				return exited;
 
 			if (stopwatch.Elapsed >= _startWaitLimit)
 			{
@@ -634,7 +666,56 @@ internal static partial class InventorTool
 
 			await Task.Delay(_startPollInterval, cancellationToken).ConfigureAwait(false);
 		}
+
+		object? Exited() => process.HasExited && NewInventorProcesses(installations, release.Year, existing).Length == 0
+			? new
+			{
+				error = "inventor-exited",
+				message = $"{release.DisplayName} started and then exited before the MCP bridge answered. " +
+					$"See addin-startup.log and addin.log in %LOCALAPPDATA%\\TylerWarner\\InventorMcp\\{release.Year}.",
+				exitCode = process.ExitCode
+			}
+			: null;
+
+		object? Moved() => selection.Generation == generation
+			? null
+			: Exited() ?? SessionMoved(release, processId, selection.Chosen, selection.ChosenProcessId, windowNote);
 	}
+
+	/// <summary>
+	/// 	The result of a start whose session no longer uses the Inventor that it started.
+	/// </summary>
+	/// <param name="release">
+	/// 	The release that was started.
+	/// </param>
+	/// <param name="processId">
+	/// 	The process that was started, or that took over from it.
+	/// </param>
+	/// <param name="sessionRelease">
+	/// 	The release that the session uses now, or null.
+	/// </param>
+	/// <param name="sessionProcessId">
+	/// 	The process that the session uses now, or null when it chose none.
+	/// </param>
+	/// <param name="windowNote">
+	/// 	What the result says about the window.
+	/// </param>
+	/// <returns>
+	/// 	The result.
+	/// </returns>
+	private static object SessionMoved(InventorRelease release, int processId, int? sessionRelease, int? sessionProcessId, string windowNote) => new
+	{
+		status = "session-moved",
+		release = release.DisplayName,
+		processId,
+		sessionRelease,
+		sessionProcessId,
+		window = windowNote,
+		message = $"{release.DisplayName} was started as process {processId}, but this session does not use it: " +
+			"another call changed the Inventor that the session uses, or another Inventor answered first. " +
+			$"It can still be loading. To use it, call inventor_use_release with version {release.Year} and processId {processId}. " +
+			"A not-found result means that it has not loaded yet, so call it again later. Do not call inventor_start again."
+	};
 
 	/// <summary>
 	/// 	The message of a start that worked.
@@ -664,6 +745,9 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Lists the Inventor processes of the release that did not run before the start.
 	/// </summary>
+	/// <param name="installations">
+	/// 	Gives the Inventor processes.
+	/// </param>
 	/// <param name="releaseYear">
 	/// 	The release that was started.
 	/// </param>
@@ -673,9 +757,8 @@ internal static partial class InventorTool
 	/// <returns>
 	/// 	The process ids.
 	/// </returns>
-	private static int[] NewInventorProcesses(int releaseYear, HashSet<int>? existing) =>
-		[.. InventorInstallations.FindRunning(releaseYear)
-			.Where(static inventor => inventor.IsAutomation is false)
+	private static int[] NewInventorProcesses(InventorInstallations installations, int releaseYear, HashSet<int>? existing) =>
+		[.. OtherInventors(installations, releaseYear)
 			.Select(static inventor => inventor.ProcessId)
 			.Where(processId => existing?.Contains(processId) is not true)];
 

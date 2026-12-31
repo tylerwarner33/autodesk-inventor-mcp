@@ -192,6 +192,9 @@ internal static partial class InventorTool
 		if (bridge.InventorProcessId is not int processId || IsHiddenStart(started, processId) is false || started.IsShielded(processId))
 			return null;
 
+		// Read before the wait, because another call can move the session while the snippet runs.
+		int? year = selection.Chosen;
+
 		try
 		{
 			JsonElement shielded = await RunJsonSnippetAsync(bridge, ShieldSnippet, cancellationToken).ConfigureAwait(false);
@@ -199,7 +202,7 @@ internal static partial class InventorTool
 			if (shielded.TryGetProperty("result", out JsonElement result) && result.GetInt32() == 0)
 				started.MarkShielded(processId);
 
-			return IsTaken(shielded) ? GiveUpTaken(selection, started, jobs, processId) : null;
+			return IsTaken(shielded) ? GiveUpTaken(selection, started, jobs, processId, year) : null;
 		}
 		catch (InventorBridgeException)
 		{
@@ -219,11 +222,16 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Forgets a hidden Inventor that another program got through COM.
 	/// </summary>
-	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, HiddenInventorJobs jobs, int processId)
+	/// <remarks>
+	/// 	A choice that another call made meanwhile stays.
+	/// </remarks>
+	internal static object GiveUpTaken(ReleaseSelection selection, StartedInventors started, HiddenInventorJobs jobs, int processId, int? year = null)
 	{
-		int? year = selection.Chosen;
+		year ??= selection.Chosen;
 		started.Remove(processId);
-		selection.Choose(null);
+
+		if (selection.ChosenProcessId == processId)
+			selection.Choose(null);
 
 		// The other program works in it, so it must not end with this server.
 		_ = jobs.SetEndWithServer(processId, endWithServer: false);

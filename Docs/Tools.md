@@ -154,6 +154,10 @@ A program that starts Inventor through COM (ex. a script with `Inventor.Applicat
 it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
 starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.
 
+A start can take some time. When the session moves to another Inventor during that time (ex. with
+`inventor_use_release`), it stays there: `inventor_start` returns `session-moved` with the process id of the new
+Inventor, which you can use later.
+
 A hidden start is not faster than a visible one. It keeps the window off your
 screen, but a dialog still opens there.
 

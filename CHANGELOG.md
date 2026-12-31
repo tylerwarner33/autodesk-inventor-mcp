@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.3.2] - 2026-12-31
+
+### Fixed
+- `inventor_start` no longer reports the Inventor of a different process as the one that it started. Before, when the session moved to another Inventor while the start waited (ex. `inventor_use_release`), the result was `started` with the process id of that other Inventor, and nothing named the new one. Now it returns `session-moved` with the id of the new Inventor and the steps to use it, and the session stays where it moved.
+
 ## [5.3.1] - 2026-12-31
 
 ### Fixed
