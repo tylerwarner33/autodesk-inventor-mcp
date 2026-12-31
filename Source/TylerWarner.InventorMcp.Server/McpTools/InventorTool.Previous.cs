@@ -26,6 +26,11 @@ internal static partial class InventorTool
 		"It applies to this call only, so set it on each switch between them. Default false: it closes, unless a document in it has unsaved changes.";
 
 	/// <summary>
+	/// 	The status of a start whose session moved to another Inventor during the wait.
+	/// </summary>
+	private const string SessionMovedStatus = "session-moved";
+
+	/// <summary>
 	/// 	The longest time for the close of all previous Inventors in one call.
 	/// </summary>
 	/// <remarks>
@@ -171,6 +176,19 @@ internal static partial class InventorTool
 
 		if (JsonSerializer.SerializeToNode(result, ToolPipeline.ResultSerializerOptions) is not JsonObject json || json.ContainsKey("error"))
 			return result;
+
+		// The call that moved the session closed the Inventor that it left. The result of this start tells how to use the
+		// new Inventor, so this start must not close it.
+		if (json["status"]?.GetValue<string>() == SessionMovedStatus)
+		{
+			if (json["processId"]?.GetValue<int>() is not int newProcess || started.IsClosing(newProcess) is false)
+				return result;
+
+			json["message"] = $"The Inventor process {newProcess}, which this call started, closes, because another call moved the session to a different Inventor. " +
+				"Do not use it. If the user wants to work with both, call inventor_start again with keepPrevious true.";
+
+			return json;
+		}
 
 		List<object> outcomes = [.. PreviousWithoutBridge(selection, started, inUse).Select(DescribeWithoutBridge)];
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

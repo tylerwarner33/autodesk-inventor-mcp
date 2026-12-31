@@ -15,6 +15,11 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Changed
 - When a session moves to another Inventor, it closes the hidden Inventor that it started before. Before, that one stayed open with no window until the session ended. With unsaved changes it stays open, and Claude asks you what to do. ([PR #94](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/94))
 
+## [5.3.2] - 2026-12-31
+
+### Fixed
+- `inventor_start` no longer reports the Inventor of a different process as the one that it started. Before, when the session moved to another Inventor while the start waited (ex. `inventor_use_release`), the result was `started` with the process id of that other Inventor, and nothing named the new one. Now it returns `session-moved` with the id of the new Inventor and the steps to use it, and the session stays where it moved.
+
 ## [5.3.1] - 2026-12-31
 
 ### Fixed

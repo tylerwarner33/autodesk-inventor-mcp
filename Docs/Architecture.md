@@ -491,6 +491,8 @@ A session uses one Inventor. No user can see the hidden one that it leaves, so i
 - The request to quit has a deadline, 1 s before the end of the 8 s. A busy Inventor (ex. one that just loaded) runs a
 	request later, also when the server no longer waits. With no deadline, it quit some seconds after the result said that it
 	stays open. After the deadline it ignores the request, and the result is `not-closed`.
+- A start that returns `session-moved` closes nothing, because its result tells how to use the new Inventor. The call that
+	moved the session did the close. When that call closed the new Inventor, the result says so.
 - One switch and its close run at a time (`_switchGate`). Else a parallel switch could choose an Inventor that closes.
 - One snippet does the check for unsaved changes and the quit, so no document can change between them. With unsaved
 	changes it stays open and hidden, and the result tells the model to ask the user.

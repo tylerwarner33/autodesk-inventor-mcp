@@ -95,6 +95,40 @@ public sealed class PreviousInventorTests
 	}
 
 	/// <summary>
+	/// 	The result tells how to use the new Inventor, so the same call must not close it.
+	/// </summary>
+	[Fact]
+	public async Task AStartWhoseSessionMovedDoesNotCloseItsOwnInventor()
+	{
+		await using TestBridge session = new();
+		await using TestBridge other = new();
+		await ConnectAsync(session);
+		object result = new { status = "session-moved", processId = Hidden, message = "To use it, call inventor_use_release." };
+
+		Assert.Same(result, await SwitchAsync(session, other, result, Started(Hidden, StillLoads)));
+	}
+
+	/// <summary>
+	/// 	The call that moved the session can close the new Inventor before the start returns.
+	/// </summary>
+	[Fact]
+	public async Task AStartWhoseInventorWasToldToQuitDoesNotOfferIt()
+	{
+		await using TestBridge session = new();
+		await using TestBridge other = new();
+		await ConnectAsync(session);
+		StartedInventors started = Started(Hidden);
+		started.MarkClosing(Hidden);
+		object moved = new { status = "session-moved", processId = Hidden, message = "To use it, call inventor_use_release." };
+
+		JsonElement result = JsonSerializer.SerializeToElement(await SwitchAsync(session, other, moved, started));
+
+		Assert.Equal("session-moved", result.GetProperty("status").GetString());
+		Assert.Contains("Do not use it", result.GetProperty("message").GetString(), StringComparison.Ordinal);
+		Assert.False(result.TryGetProperty("previousInventors", out _));
+	}
+
+	/// <summary>
 	/// 	When another program takes the new Inventor, the choice is cleared, and the connection to that Inventor stays open.
 	/// </summary>
 	[Fact]
@@ -217,11 +251,11 @@ public sealed class PreviousInventorTests
 	}
 
 	/// <summary>
-	/// 	Runs the close after a switch, with one started Inventor that still loads.
+	/// 	Runs the close after a switch, by default with one started Inventor that still loads.
 	/// </summary>
-	private static Task<object> SwitchAsync(TestBridge session, TestBridge other, object result) =>
+	private static Task<object> SwitchAsync(TestBridge session, TestBridge other, object result, StartedInventors? started = null) =>
 		// TestBridge disposes the client.
-		InventorTool.ClosePreviousAsync(result, session.Client, Selection(), Started(StillLoads), new PreviousInventorBridge(other.Client, other.Selection), keepPrevious: false, TestContext.Current.CancellationToken);
+		InventorTool.ClosePreviousAsync(result, session.Client, Selection(), started ?? Started(StillLoads), new PreviousInventorBridge(other.Client, other.Selection), keepPrevious: false, TestContext.Current.CancellationToken);
 
 	private static StartedInventors Started(params int[] processIds)
 	{
