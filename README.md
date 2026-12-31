@@ -51,18 +51,15 @@ Open Windows `Settings` => `Apps` => `Installed apps`, and uninstall `TylerWarne
 
 ## Usage
 
-Start a new session of the client, then ask in your own words. Examples:
+Start a new session of the client, then ask. Name the file, the Inventor release and the units. Name the project (`.ipj`) too when the model uses library parts. Examples:
 
-- **Work in the background:** "Start a hidden Inventor 2027. Create a 100 x 60 x 10 mm plate with a 6 mm hole in each corner, 10 mm from the edges. Check the health, save it to my Documents folder as Plate.ipt, and show me the window."
-- **See a model in the chat (Claude Desktop):** "Show me the active assembly in the 3D viewer." Click Load, then turn, section and measure it in the chat.
-- **Review a model:** "Review the active assembly. List the suppressed parts, the sick features and the parts with no part number, and tell me what to fix first."
-- **Find a problem:** "Why did the last feature fail? Explain the cause, and suggest a fix before you change anything."
-- **Change a design:** "Set Width to 24 in and Height to 36 in with one rebuild. Then tell me which features or constraints broke."
-- **Check a drawing:** "Look at each sheet of this drawing. Find overlapping balloons and dimensions, balloon the assembly view again, and show me an image before and after."
-- **Work with iLogic:** "Read all iLogic rules in this assembly, explain what each one does, and find the rule that sets the material."
-- **Test an automation safely:** "Make a test copy of this assembly, run the Configure rule on the copy, and list everything that Inventor did, in order."
-- **Develop a plugin:** "Build my plugin, run it in Inventor against this part, and correct the code until the drawing has no overlaps."
-- **Learn the API:** "How do I create a drilled hole with the Inventor API? Look it up, then try it in a new part."
+- **Create a part:** "Start Inventor 2027 hidden. Create a sheet metal mounting plate: 200 x 120 mm, 3 mm thick, with a 25 mm flange up along one long edge, and four 9 mm holes, one in each corner, 20 mm from the edges. Check the features and the hole positions, and save it as `C:\Temp\Mounting Plate.ipt`. Then make the Inventor window visible with the part open, so I can review it."
+- **See a model in the chat (Claude Desktop):** "Show me `C:\Temp\Mounting Plate.ipt` in the chat." Click **Load** in the panel, then turn, section and measure the model.
+- **Make a drawing with balloons:** "In a hidden Inventor 2027, make a drawing of `C:\Temp\Gearbox.iam` with a front view, a top view, an isometric view and a parts list. Auto-balloon the isometric view, correct balloons that overlap and leaders that cross, and show me the sheet. Save it as `C:\Temp\Gearbox.idw`."
+- **Understand the iLogic rules of a model:** "In a hidden Inventor 2027, open `C:\Temp\Conveyor.iam` and explain its iLogic rules: what each rule does, what starts it, and which parameters it changes. Change nothing."
+- **Try a change on a test copy:** "Start Inventor 2027 hidden with the project `C:\Work\Work.ipj`. Make a test copy of `C:\Work\Conveyor.iam` and its drawing in `C:\Temp\Conveyor Test`. On the copy, set Width to 80 in and run the Main rule one time. Compare the copy with the original: list each part, position and dimension that is different, and each error. Do not change the original."
+- **Develop a plugin with no Inventor restart:** "Build the plugin in `C:\Repos\PlatePlugin` and run `EntryPoint.Run` in a hidden Inventor 2027, on a test copy of `C:\Temp\Mounting Plate.ipt`, with a length of 300 mm. Measure the plate and the holes. If they are wrong, correct the code, build and run it again until they are right." See the [Plugin Development Loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md). It needs a client that can edit and build code, ex. Claude Code.
+- **Use the Inventor API documentation:** "Look up HoleFeatures in the Inventor 2027 API documentation. Which method makes a counterbore hole, and what is each argument? Write a C# example, and run it on a new part in a hidden Inventor 2027 to prove that it works."
 
 See the [Setup and Usage Guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#what-you-can-ask-for) and [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md) for more.
 
