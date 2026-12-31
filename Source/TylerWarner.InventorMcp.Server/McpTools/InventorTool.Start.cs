@@ -549,10 +549,8 @@ internal static partial class InventorTool
 
 		while (true)
 		{
-			// A launcher can hand the start over to a different process. The start then follows the one new process. A
-			// process that this server started is not it, but the one of a different start.
-			if (existing is not null && processId == process.Id && process.HasExited
-				&& NewInventorProcesses(installations, release.Year, existing).Where(id => started.Contains(id) is false).ToArray() is [int handedOver])
+			// A launcher can hand the start over to a different process. The start then follows the one new process.
+			if (existing is not null && processId == process.Id && process.HasExited && OwnProcesses() is [int handedOver])
 			{
 				processId = handedOver;
 				started.Add(handedOver);
@@ -667,7 +665,11 @@ internal static partial class InventorTool
 			await Task.Delay(_startPollInterval, cancellationToken).ConfigureAwait(false);
 		}
 
-		object? Exited() => process.HasExited && NewInventorProcesses(installations, release.Year, existing).Length == 0
+		// The processes that can belong to this start. Another process that this server started belongs to a different start.
+		int[] OwnProcesses() =>
+			[.. NewInventorProcesses(installations, release.Year, existing).Where(id => id == processId || started.Contains(id) is false)];
+
+		object? Exited() => process.HasExited && OwnProcesses().Length == 0
 			? new
 			{
 				error = "inventor-exited",

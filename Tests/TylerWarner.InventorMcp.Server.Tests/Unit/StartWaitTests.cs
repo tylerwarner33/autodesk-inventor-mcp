@@ -109,6 +109,35 @@ public sealed class StartWaitTests
 		Assert.Equal(Environment.ProcessId, result.GetProperty("processId").GetInt32());
 	}
 
+	/// <summary>
+	/// 	An Inventor of a different start of this server does not hide the exit of this one.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ExitIsReportedWhenAnotherStartOfTheReleaseRuns(bool sessionMoves)
+	{
+		const int Other = 4343;
+		await using TestBridge bridge = new();
+		using Process launched = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit") { CreateNoWindow = true, UseShellExecute = false })!;
+		await launched.WaitForExitAsync(TestContext.Current.CancellationToken);
+		StartedInventors started = new(static _ => DateTime.UnixEpoch);
+		started.Add(Other);
+
+		JsonElement result = await WaitAsync(
+			bridge,
+			launched,
+			() =>
+			{
+				if (sessionMoves)
+					bridge.Selection.ChooseProcess(2025, Other);
+			},
+			running: [new RunningInventor(Other, null, null, HasMainWindow: true, ReleaseYear: 2025)],
+			started: started);
+
+		Assert.Equal("inventor-exited", result.GetProperty("error").GetString());
+	}
+
 	private static Process StartLongProcess() =>
 		Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
 
@@ -120,7 +149,8 @@ public sealed class StartWaitTests
 		Process launched,
 		Action duringWait,
 		bool newInstance = true,
-		IReadOnlyList<RunningInventor>? running = null)
+		IReadOnlyList<RunningInventor>? running = null,
+		StartedInventors? started = null)
 	{
 		if (newInstance)
 			bridge.Selection.ChooseProcess(_release.Year, launched.Id);
@@ -130,7 +160,7 @@ public sealed class StartWaitTests
 		InventorInstallations installations = new(NullLogger<InventorInstallations>.Instance, findRunning: _ => running ?? []);
 		using HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
 
-		object result = await InventorTool.WaitForBridgeAsync(bridge.Client, bridge.Selection, installations, new StartedInventors(static _ => DateTime.UnixEpoch),
+		object result = await InventorTool.WaitForBridgeAsync(bridge.Client, bridge.Selection, installations, started ?? new StartedInventors(static _ => DateTime.UnixEpoch),
 			jobs, _release, launched, newInstance ? [] : null, "window note", new OnProgress(duringWait), TestContext.Current.CancellationToken);
 
 		return JsonSerializer.SerializeToElement(result);
