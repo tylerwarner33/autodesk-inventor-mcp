@@ -38,13 +38,19 @@ $changes = $section.Groups[1].Value.Trim() -replace '\]\((?![a-z][a-z0-9+.-]*:|#
 Set-Content $OutputPath -Encoding utf8 @"
 An MCP server that lets AI assistants read and change a live Autodesk Inventor session (2025, 2026 or 2027).
 
-To install or update it, close Inventor, and run this command. It needs the .NET 10 SDK. See the [guide]($source/Docs/Install-With-NuGet.md).
+To install or update it, close Inventor and the MCP clients. Then use NuGet or the MSI, not both.
+
+**NuGet:** run this command. It needs the .NET 10 SDK. See the [guide]($source/Docs/Install-With-NuGet.md).
 
 ``````powershell
 dotnet tool exec TylerWarner.Inventor.Mcp@$PackageVersion install
 ``````
 
-The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$PackageVersion). The package below is a copy of it. The files are not signed.
+The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$PackageVersion). The package below is a copy of it.
+
+**MSI:** download and run [TylerWarner.InventorMcp-$PackageVersion.msi]($site/releases/download/v$PackageVersion/TylerWarner.InventorMcp-$PackageVersion.msi). It needs no .NET. See the [guide]($source/Docs/Install-With-MSI.md).
+
+The files are not signed, so Windows and security software can warn about them.
 
 [Check a download]($source/SECURITY.md#check-a-download) | [Privacy]($source/PRIVACY.md)
 

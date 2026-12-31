@@ -55,7 +55,7 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 	file, and stops when they exist. The `Installer` job of `Build.yml` runs it on a clean runner.
 - `-p:InventorBundleDir=<folder>` redirects the bundle. Without it, `DeployBundle` replaces the bundle that you use.
 - A new Inventor release needs its parts in `Installer/Package.wxs`. `InstallerPackageTests` names what is missing.
-- The MSI has no release. The package does.
+- `Release.yml` builds the MSI from the staging folder of the package, tests it, and attaches it to the GitHub release.
 
 ## The package
 

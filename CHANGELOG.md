@@ -6,6 +6,11 @@ The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.3.0] - 2026-12-30
+
+### Added
+- Each GitHub release has the MSI, for a PC with no .NET SDK. It needs no .NET and no administrator rights. It is not signed, so Windows can warn about it. See `Docs/Install-With-MSI.md`. ([PR #92](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/92))
+
 ## [5.2.3] - 2026-12-30
 
 ### Changed

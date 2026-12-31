@@ -5,7 +5,7 @@
 
 		<TargetFramework>net10.0</TargetFramework>
 
-		<Version>5.2.3</Version>
+		<Version>5.3.0</Version>
 
 		<!-- Windows shows these on each file. Build-Installer.ps1 checks the product and the version. -->
 		<Product>TylerWarner Inventor MCP Server</Product>
