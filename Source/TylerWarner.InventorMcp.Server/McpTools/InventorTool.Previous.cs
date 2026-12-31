@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -34,6 +35,17 @@ internal static partial class InventorTool
 	private static readonly TimeSpan _closePreviousLimit = TimeSpan.FromSeconds(8);
 
 	/// <summary>
+	/// 	The part of <see cref="_closePreviousLimit"/> that stays for the answer of an Inventor that quits at the last moment.
+	/// </summary>
+	private static readonly TimeSpan _quitAnswerMargin = TimeSpan.FromSeconds(1);
+
+	/// <summary>
+	/// 	Why an Inventor that got the request to quit too late stays open.
+	/// </summary>
+	private const string TooBusyToClose =
+		"It was busy (ex. it still loads), so it did not close in time, and it ignores this request later. To try again, call inventor_use_release again for the Inventor in use.";
+
+	/// <summary>
 	/// 	Lets one switch and its close run at a time, so a parallel switch cannot choose an Inventor that closes.
 	/// </summary>
 	private static readonly SemaphoreSlim _switchGate = new(1, 1);
@@ -43,13 +55,22 @@ internal static partial class InventorTool
 	/// </summary>
 	/// <remarks>
 	/// 	In one snippet, so no document can change between the check and the quit.
+	/// 	A busy Inventor runs the snippet later, also after this server stopped the wait and told that Inventor stays open.
+	/// 	So the snippet checks the deadline itself, just before the quit. Both processes use the clock of this PC.
 	/// </remarks>
-	internal const string QuitUnlessNeededSnippet = """
+	/// <param name="deadline">
+	/// 	The time in UTC after which the snippet does not quit.
+	/// </param>
+	/// <returns>
+	/// 	The code.
+	/// </returns>
+	internal static string QuitUnlessNeededSnippet(DateTime deadline) => $$"""
 		var dirty = Application.Documents.OfType<Document>()
 			.Where(document => document.Dirty)
 			.Select(document => string.IsNullOrEmpty(document.FullFileName) ? document.DisplayName : document.FullFileName)
 			.ToList();
 		string state = dirty.Count > 0 ? "unsaved-changes" : Application.Visible ? "in-view" : "closed";
+		if (state == "closed" && System.DateTime.UtcNow.Ticks > {{deadline.Ticks.ToString(CultureInfo.InvariantCulture)}}L) state = "too-late";
 		if (state == "closed") Application.Quit();
 		return System.Text.Json.JsonSerializer.Serialize(new { state, dirty });
 		""";
@@ -154,6 +175,7 @@ internal static partial class InventorTool
 		List<object> outcomes = [.. PreviousWithoutBridge(selection, started, inUse).Select(DescribeWithoutBridge)];
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		limit.CancelAfter(_closePreviousLimit);
+		DateTime quitDeadline = DateTime.UtcNow + _closePreviousLimit - _quitAnswerMargin;
 
 		foreach (PipeInstance inventor in PreviousInventors(selection, started, inUse))
 		{
@@ -163,7 +185,7 @@ internal static partial class InventorTool
 
 			outcomes.Add(started.IsHung(inventor.ProcessId) || bridge.IsNotResponding(inventor.ProcessId)
 				? StaysOpen(inventor, "inventor-not-responding", "It does not respond.")
-				: await CloseOnePreviousAsync(previous, started, inventor, limit.Token, cancellationToken).ConfigureAwait(false));
+				: await CloseOnePreviousAsync(previous, started, inventor, quitDeadline, limit.Token, cancellationToken).ConfigureAwait(false));
 		}
 
 		if (outcomes.Count == 0)
@@ -186,6 +208,9 @@ internal static partial class InventorTool
 	/// <param name="inventor">
 	/// 	The Inventor.
 	/// </param>
+	/// <param name="quitDeadline">
+	/// 	The time in UTC after which the Inventor does not quit. It must come before <paramref name="limit"/>.
+	/// </param>
 	/// <param name="limit">
 	/// 	Ends the wait for the answer and for the end of the process. It also ends with <paramref name="cancellationToken"/>.
 	/// </param>
@@ -199,6 +224,7 @@ internal static partial class InventorTool
 		PreviousInventorBridge previous,
 		StartedInventors started,
 		PipeInstance inventor,
+		DateTime quitDeadline,
 		CancellationToken limit,
 		CancellationToken cancellationToken)
 	{
@@ -206,7 +232,7 @@ internal static partial class InventorTool
 
 		try
 		{
-			JsonElement answer = await previous.RunAsync(inventor, client => RunJsonSnippetAsync(client, QuitUnlessNeededSnippet, limit), limit).ConfigureAwait(false);
+			JsonElement answer = await previous.RunAsync(inventor, client => RunJsonSnippetAsync(client, QuitUnlessNeededSnippet(quitDeadline), limit), limit).ConfigureAwait(false);
 			string? state = answer.TryGetProperty("state", out JsonElement value) ? value.GetString() : null;
 
 			if (state == "unsaved-changes")
@@ -226,6 +252,9 @@ internal static partial class InventorTool
 			if (state == "in-view")
 				return StaysOpen(inventor, state, "Its window is in view, so the user can close it.");
 
+			if (state == "too-late")
+				return StaysOpen(inventor, "not-closed", TooBusyToClose);
+
 			if (state is null)
 				return StaysOpen(inventor, "not-closed", "Its unsaved changes could not be read.");
 		}
@@ -244,7 +273,7 @@ internal static partial class InventorTool
 		}
 		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested is false)
 		{
-			return StaysOpen(inventor, "not-closed", "It did not answer in time. To try again, call inventor_use_release again for the Inventor in use.");
+			return StaysOpen(inventor, "not-closed", TooBusyToClose);
 		}
 
 		started.MarkClosing(inventor.ProcessId);

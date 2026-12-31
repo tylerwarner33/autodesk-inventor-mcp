@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 using TylerWarner.InventorMcp.Contracts;
@@ -21,6 +22,7 @@ public sealed class PreviousInventorTests
 	private const int StillLoads = 500;
 
 	private static readonly DateTime _startTime = new(2026, 12, 31, 6, 0, 0, DateTimeKind.Local);
+	private static readonly DateTime _quitDeadline = new(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
 
 	[Fact]
 	public void OnlyAHiddenInventorThatThisServerStartedAndDoesNotUseIsPrevious()
@@ -126,6 +128,7 @@ public sealed class PreviousInventorTests
 	[Theory]
 	[InlineData("""{"state":"unsaved-changes","dirty":["Grid.ipt"]}""", "unsaved-changes", "Grid.ipt")]
 	[InlineData("""{"state":"in-view","dirty":[]}""", "in-view", "Its window is in view")]
+	[InlineData("""{"state":"too-late","dirty":[]}""", "not-closed", "ignores this request later")]
 	[InlineData("{}", "not-closed", "could not be read")]
 	public async Task AnInventorThatStaysOpenIsReported(string answer, string status, string text)
 	{
@@ -136,7 +139,7 @@ public sealed class PreviousInventorTests
 		PipeInstance inventor = new(bridge.Server.PipeName, 2025, Environment.ProcessId, IsAutomation: true);
 
 		Task<TestConnection> accept = bridge.Server.AcceptAsync();
-		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, TestContext.Current.CancellationToken, TestContext.Current.CancellationToken);
+		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, _quitDeadline, TestContext.Current.CancellationToken, TestContext.Current.CancellationToken);
 		TestConnection connection = await accept;
 		TestRequest request = await connection.ReadRequestAsync();
 		Assert.Contains("if (state == \"closed\") Application.Quit();", request.Payload!.Value.GetProperty("code").GetString(), StringComparison.Ordinal);
@@ -163,7 +166,7 @@ public sealed class PreviousInventorTests
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
 		Task<TestConnection> accept = bridge.Server.AcceptAsync();
-		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, limit.Token, TestContext.Current.CancellationToken);
+		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, _quitDeadline, limit.Token, TestContext.Current.CancellationToken);
 		TestConnection connection = await accept;
 		_ = await connection.ReadRequestAsync();
 		connection.Disconnect();
@@ -174,6 +177,33 @@ public sealed class PreviousInventorTests
 		await limit.CancelAsync();
 
 		Assert.Equal("still-closing", JsonSerializer.SerializeToElement(await close).GetProperty("status").GetString());
+	}
+
+	/// <summary>
+	/// 	A busy Inventor runs the quit after the wait ended. The result says that it stays open, so it must not quit then.
+	/// </summary>
+	[Fact]
+	public async Task AnInventorThatDoesNotAnswerInTimeGetsADeadlineForTheQuit()
+	{
+		await using TestBridge bridge = new();
+		// TestBridge disposes the client.
+		PreviousInventorBridge previous = new(bridge.Client, bridge.Selection);
+		StartedInventors started = Started(Environment.ProcessId);
+		PipeInstance inventor = new(bridge.Server.PipeName, 2025, Environment.ProcessId, IsAutomation: true);
+		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, _quitDeadline, limit.Token, TestContext.Current.CancellationToken);
+		TestConnection connection = await accept;
+		TestRequest request = await connection.ReadRequestAsync();
+		string code = request.Payload!.Value.GetProperty("code").GetString()!;
+		await limit.CancelAsync();
+
+		string check = $"UtcNow.Ticks > {_quitDeadline.Ticks.ToString(CultureInfo.InvariantCulture)}L) state = \"too-late\";";
+		Assert.Contains(check, code, StringComparison.Ordinal);
+		Assert.True(code.IndexOf(check, StringComparison.Ordinal) < code.IndexOf("Application.Quit();", StringComparison.Ordinal));
+		Assert.Equal("not-closed", JsonSerializer.SerializeToElement(await close).GetProperty("status").GetString());
+		Assert.False(started.IsClosing(Environment.ProcessId));
 	}
 
 	/// <summary>

@@ -488,6 +488,9 @@ A session uses one Inventor. No user can see the hidden one that it leaves, so i
 	names it.
 - All closes of one call get 8 s together. With the 45 s of a start, the call stays under the common client limit of 60 s. An
 	Inventor that needs longer to end is `still-closing`.
+- The request to quit has a deadline, 1 s before the end of the 8 s. A busy Inventor (ex. one that just loaded) runs a
+	request later, also when the server no longer waits. With no deadline, it quit some seconds after the result said that it
+	stays open. After the deadline it ignores the request, and the result is `not-closed`.
 - One switch and its close run at a time (`_switchGate`). Else a parallel switch could choose an Inventor that closes.
 - One snippet does the check for unsaved changes and the quit, so no document can change between them. With unsaved
 	changes it stays open and hidden, and the result tells the model to ask the user.
