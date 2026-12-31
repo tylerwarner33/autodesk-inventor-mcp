@@ -390,9 +390,20 @@ internal static partial class InventorTool
 		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		limit.CancelAfter(wait);
 
+		return await WaitForExitAsync(process, limit.Token, cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	Waits for a process to end, until the limit.
+	/// </summary>
+	/// <returns>
+	/// 	True when the process ended before the limit.
+	/// </returns>
+	private static async Task<bool> WaitForExitAsync(Process process, CancellationToken limit, CancellationToken cancellationToken)
+	{
 		try
 		{
-			await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+			await process.WaitForExitAsync(limit).ConfigureAwait(false);
 
 			return true;
 		}

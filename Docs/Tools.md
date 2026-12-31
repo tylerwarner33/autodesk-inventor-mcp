@@ -140,8 +140,8 @@ it, and the window comes back.
 
 A session uses one Inventor. When Claude moves to another one (ex. from 2027 to 2025), the hidden Inventor that it used
 before closes. It stays open when a document in it has unsaved changes, and Claude asks you what to do. It also stays
-open when you see its window. To work with both, tell Claude to keep both open. An Inventor that you or another session
-opened never closes.
+open when you see its window, or when it still loads. To work with both, tell Claude to keep both open. An Inventor that you
+or another session opened never closes. If you told another session to use the hidden Inventor of this one, that session loses it.
 
 To learn which Inventor a session uses, ask Claude. `inventor_session` gives the process in use, and `startedHere` lists
 the ones that this session started.

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.Services;
 
@@ -21,15 +22,21 @@ internal static partial class InventorTool
 	/// </summary>
 	private const string KeepPreviousDescription =
 		"True to keep the hidden Inventor that this session used before open, only when the user wants to work with both (ex. to compare two releases). " +
-		"Default false: it closes, unless a document in it has unsaved changes.";
+		"It applies to this call only, so set it on each switch between them. Default false: it closes, unless a document in it has unsaved changes.";
 
 	/// <summary>
-	/// 	The longest time for the answer of one Inventor, and then for its end.
+	/// 	The longest time for the close of all previous Inventors in one call.
 	/// </summary>
 	/// <remarks>
-	/// 	An Inventor that hangs must not hold the result of the switch.
+	/// 	It comes after <see cref="_startWaitLimit"/> in the same call, and both together must stay under 60 s, a common
+	/// 	limit of a client for one call.
 	/// </remarks>
-	private static readonly TimeSpan _closePreviousLimit = TimeSpan.FromSeconds(15);
+	private static readonly TimeSpan _closePreviousLimit = TimeSpan.FromSeconds(8);
+
+	/// <summary>
+	/// 	Lets one switch and its close run at a time, so a parallel switch cannot choose an Inventor that closes.
+	/// </summary>
+	private static readonly SemaphoreSlim _switchGate = new(1, 1);
 
 	/// <summary>
 	/// 	Quits an Inventor that no user can see and that has no unsaved changes.
@@ -48,7 +55,7 @@ internal static partial class InventorTool
 		""";
 
 	/// <summary>
-	/// 	Finds the hidden Inventors that this server started, that the session does not use, and that no call asked to keep.
+	/// 	Finds the hidden Inventors that this server started, and that the session does not use.
 	/// </summary>
 	/// <param name="selection">
 	/// 	The selection of the session.
@@ -66,15 +73,43 @@ internal static partial class InventorTool
 		[.. selection.RunningInstances().Where(instance =>
 			instance.IsAutomation
 			&& instance.ProcessId != inUse
-			&& started.Contains(instance.ProcessId)
-			&& started.IsKept(instance.ProcessId) is false)];
+			&& started.Contains(instance.ProcessId))];
+
+	/// <summary>
+	/// 	Finds the hidden Inventors that this server started, that the session does not use, and that host no bridge.
+	/// </summary>
+	/// <remarks>
+	/// 	Such an Inventor still loads, or its add-in did not load. Its unsaved changes cannot be read, so it is only reported.
+	/// </remarks>
+	/// <param name="selection">
+	/// 	The selection of the session.
+	/// </param>
+	/// <param name="started">
+	/// 	The Inventors that this server started.
+	/// </param>
+	/// <param name="inUse">
+	/// 	The process that the session uses.
+	/// </param>
+	/// <returns>
+	/// 	The process ids.
+	/// </returns>
+	internal static IReadOnlyList<int> PreviousWithoutBridge(ReleaseSelection selection, StartedInventors started, int inUse)
+	{
+		HashSet<int> hosting = [.. selection.RunningInstances().Select(static instance => instance.ProcessId)];
+
+		return [.. started.Running().Where(processId =>
+			processId != inUse
+			&& hosting.Contains(processId) is false
+			&& started.IsClosing(processId) is false
+			&& selection.IsAutomation(processId))];
+	}
 
 	/// <summary>
 	/// 	Closes the hidden Inventors that the session left, and adds what happened to the result of the tool.
 	/// </summary>
 	/// <remarks>
-	/// 	It runs after the switch. A switch that failed, or an Inventor that still loads, closes nothing, so the session
-	/// 	never ends with no Inventor.
+	/// 	It runs after the switch, and the caller holds <see cref="_switchGate"/>. A switch that failed, or a new Inventor
+	/// 	that still loads, closes nothing, so the session never ends with no Inventor.
 	/// </remarks>
 	/// <param name="result">
 	/// 	The result of the tool that can have changed the Inventor of the session.
@@ -92,7 +127,7 @@ internal static partial class InventorTool
 	/// 	The connection for the close.
 	/// </param>
 	/// <param name="keepPrevious">
-	/// 	True to keep each Inventor that this server started and that runs now, also after a later switch.
+	/// 	True to close nothing in this call.
 	/// </param>
 	/// <param name="cancellationToken">
 	/// 	Cancels the call.
@@ -109,31 +144,29 @@ internal static partial class InventorTool
 		bool keepPrevious,
 		CancellationToken cancellationToken)
 	{
-		if (keepPrevious)
-		{
-			foreach (int processId in started.Running())
-				started.Keep(processId);
-
-			return result;
-		}
-
-		if (result is CallToolResult || bridge.IsConnected is false || bridge.InventorProcessId is not int inUse)
+		// A failed switch can leave the connection to another Inventor open, ex. one that another program took.
+		if (keepPrevious || result is CallToolResult || bridge.IsConnectedToChoice is false || bridge.InventorProcessId is not int inUse)
 			return result;
 
-		// A failed switch can leave the old connection open. The session then still uses that Inventor.
-		if (selection.ChosenProcessId is int chosen && chosen != inUse)
+		if (JsonSerializer.SerializeToNode(result, ToolPipeline.ResultSerializerOptions) is not JsonObject json || json.ContainsKey("error"))
 			return result;
 
-		List<object> outcomes = [];
+		List<object> outcomes = [.. PreviousWithoutBridge(selection, started, inUse).Select(DescribeWithoutBridge)];
+		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		limit.CancelAfter(_closePreviousLimit);
 
 		foreach (PipeInstance inventor in PreviousInventors(selection, started, inUse))
 		{
+			// A start does not hold the gate while it waits, so it can move the session during an earlier close.
+			if (bridge.IsConnectedToChoice is false || bridge.InventorProcessId != inUse)
+				break;
+
 			outcomes.Add(started.IsHung(inventor.ProcessId) || bridge.IsNotResponding(inventor.ProcessId)
 				? StaysOpen(inventor, "inventor-not-responding", "It does not respond.")
-				: await CloseOnePreviousAsync(previous, inventor, cancellationToken).ConfigureAwait(false));
+				: await CloseOnePreviousAsync(previous, started, inventor, limit.Token, cancellationToken).ConfigureAwait(false));
 		}
 
-		if (outcomes.Count == 0 || JsonSerializer.SerializeToNode(result, ToolPipeline.ResultSerializerOptions) is not JsonObject json)
+		if (outcomes.Count == 0)
 			return result;
 
 		json["previousInventors"] = JsonSerializer.SerializeToNode(outcomes, ToolPipeline.ResultSerializerOptions);
@@ -141,15 +174,39 @@ internal static partial class InventorTool
 		return json;
 	}
 
-	internal static async Task<object> CloseOnePreviousAsync(PreviousInventorBridge previous, PipeInstance inventor, CancellationToken cancellationToken)
+	/// <summary>
+	/// 	Closes one hidden Inventor, unless it has unsaved changes or is in view.
+	/// </summary>
+	/// <param name="previous">
+	/// 	The connection for the close.
+	/// </param>
+	/// <param name="started">
+	/// 	Gets the mark of an Inventor that was told to quit.
+	/// </param>
+	/// <param name="inventor">
+	/// 	The Inventor.
+	/// </param>
+	/// <param name="limit">
+	/// 	Ends the wait for the answer and for the end of the process. It also ends with <paramref name="cancellationToken"/>.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the call.
+	/// </param>
+	/// <returns>
+	/// 	What happened, for the result of the tool.
+	/// </returns>
+	internal static async Task<object> CloseOnePreviousAsync(
+		PreviousInventorBridge previous,
+		StartedInventors started,
+		PipeInstance inventor,
+		CancellationToken limit,
+		CancellationToken cancellationToken)
 	{
 		using Process? process = OpenProcess(inventor.ProcessId);
-		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		limit.CancelAfter(_closePreviousLimit);
 
 		try
 		{
-			JsonElement answer = await previous.RunAsync(inventor, client => RunJsonSnippetAsync(client, QuitUnlessNeededSnippet, limit.Token), limit.Token).ConfigureAwait(false);
+			JsonElement answer = await previous.RunAsync(inventor, client => RunJsonSnippetAsync(client, QuitUnlessNeededSnippet, limit), limit).ConfigureAwait(false);
 			string? state = answer.TryGetProperty("state", out JsonElement value) ? value.GetString() : null;
 
 			if (state == "unsaved-changes")
@@ -176,6 +233,10 @@ internal static partial class InventorTool
 		{
 			// Inventor can end before the add-in answers. The wait below tells if it did.
 		}
+		catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
+		{
+			// The bridge tries a lost answer again, and then finds no pipe, because the add-in unloads before the process ends.
+		}
 		catch (InventorBridgeException exception)
 		{
 			if (process is { HasExited: false })
@@ -183,10 +244,12 @@ internal static partial class InventorTool
 		}
 		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested is false)
 		{
-			return StaysOpen(inventor, "not-closed", $"It did not answer within {_closePreviousLimit.TotalSeconds:0} s.");
+			return StaysOpen(inventor, "not-closed", "It did not answer in time. To try again, call inventor_use_release again for the Inventor in use.");
 		}
 
-		bool ended = process is null || await WaitForExitAsync(process, _closePreviousLimit, cancellationToken).ConfigureAwait(false);
+		started.MarkClosing(inventor.ProcessId);
+
+		bool ended = process is null || await WaitForExitAsync(process, limit, cancellationToken).ConfigureAwait(false);
 
 		return new
 		{
@@ -195,9 +258,18 @@ internal static partial class InventorTool
 			status = ended ? "closed" : "still-closing",
 			message = ended
 				? $"The hidden Inventor process {inventor.ProcessId}, which this session used before, had no unsaved changes, so it was closed."
-				: $"The hidden Inventor process {inventor.ProcessId}, which this session used before, was told to close, and did not end within {_closePreviousLimit.TotalSeconds:0} s. Check it later with inventor_session."
+				: $"The hidden Inventor process {inventor.ProcessId}, which this session used before, is closing, and did not end yet. This is normal. Check it later with inventor_session."
 		};
 	}
+
+	private static object DescribeWithoutBridge(int processId) => new
+	{
+		processId,
+		status = "no-bridge",
+		message = $"The hidden Inventor process {processId}, which this session started before, stays open, because it does not host the MCP bridge. " +
+			"It can still be loading. Tell the user. To close it after it loads, call inventor_use_release again for the Inventor in use. " +
+			"If it never loads, it ends with this session."
+	};
 
 	private static object StaysOpen(PipeInstance inventor, string status, string reason) => new
 	{

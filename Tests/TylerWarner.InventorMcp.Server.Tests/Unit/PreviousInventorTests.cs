@@ -18,6 +18,7 @@ public sealed class PreviousInventorTests
 	private const int Hidden = 200;
 	private const int WithWindow = 300;
 	private const int OfAnotherSession = 400;
+	private const int StillLoads = 500;
 
 	private static readonly DateTime _startTime = new(2026, 12, 31, 6, 0, 0, DateTimeKind.Local);
 
@@ -30,21 +31,11 @@ public sealed class PreviousInventorTests
 		Assert.Equal([InUse], InventorTool.PreviousInventors(Selection(), started, Hidden).Select(static instance => instance.ProcessId));
 	}
 
+	/// <summary>
+	/// 	The steps for unsaved changes use keepPrevious, so it must not keep the Inventor in use open after a later switch.
+	/// </summary>
 	[Fact]
-	public void AnInventorThatTheUserWantsToKeepIsNotPrevious()
-	{
-		StartedInventors started = Started(InUse, Hidden);
-		started.Keep(Hidden);
-
-		Assert.Empty(InventorTool.PreviousInventors(Selection(), started, InUse));
-
-		// A new process with the same id is not the one that the user wanted to keep.
-		started.Add(Hidden);
-		_ = Assert.Single(InventorTool.PreviousInventors(Selection(), started, InUse));
-	}
-
-	[Fact]
-	public async Task KeepPreviousKeepsEachStartedInventorAndDoesNotChangeTheResult()
+	public async Task KeepPreviousAppliesToOneSwitchOnly()
 	{
 		await using TestBridge session = new();
 		await using TestBridge other = new();
@@ -54,8 +45,67 @@ public sealed class PreviousInventorTests
 		object result = new { status = "started" };
 
 		Assert.Same(result, await InventorTool.ClosePreviousAsync(result, session.Client, Selection(), started, previous, keepPrevious: true, TestContext.Current.CancellationToken));
-		Assert.True(started.IsKept(InUse));
-		Assert.True(started.IsKept(Hidden));
+		Assert.Equal([InUse], InventorTool.PreviousInventors(Selection(), started, Hidden).Select(static instance => instance.ProcessId));
+		Assert.Equal([Hidden], InventorTool.PreviousInventors(Selection(), started, InUse).Select(static instance => instance.ProcessId));
+	}
+
+	/// <summary>
+	/// 	No user can see it, so the result must name it although it cannot close now.
+	/// </summary>
+	[Fact]
+	public void AnInventorThatStillLoadsIsFoundUntilItIsToldToQuit()
+	{
+		StartedInventors started = Started(InUse, Hidden, StillLoads);
+
+		Assert.Equal([StillLoads], InventorTool.PreviousWithoutBridge(Selection(), started, InUse));
+
+		started.MarkClosing(StillLoads);
+		Assert.Empty(InventorTool.PreviousWithoutBridge(Selection(), started, InUse));
+
+		// A new process with the same id was not told to quit.
+		started.Add(StillLoads);
+		_ = Assert.Single(InventorTool.PreviousWithoutBridge(Selection(), started, InUse));
+	}
+
+	[Fact]
+	public async Task ASwitchReportsAnInventorThatStillLoads()
+	{
+		await using TestBridge session = new();
+		await using TestBridge other = new();
+		await ConnectAsync(session);
+
+		JsonElement result = JsonSerializer.SerializeToElement(await SwitchAsync(session, other, new { status = "started" }));
+
+		JsonElement reported = Assert.Single(result.GetProperty("previousInventors").EnumerateArray());
+		Assert.Equal(StillLoads, reported.GetProperty("processId").GetInt32());
+		Assert.Equal("no-bridge", reported.GetProperty("status").GetString());
+	}
+
+	[Fact]
+	public async Task AStartThatFailsClosesNothing()
+	{
+		await using TestBridge session = new();
+		await using TestBridge other = new();
+		await ConnectAsync(session);
+		object result = new { error = "inventor-exited" };
+
+		Assert.Same(result, await SwitchAsync(session, other, result));
+	}
+
+	/// <summary>
+	/// 	When another program takes the new Inventor, the choice is cleared, and the connection to that Inventor stays open.
+	/// </summary>
+	[Fact]
+	public async Task NothingClosesWhenTheConnectionIsNotToTheChoice()
+	{
+		await using TestBridge session = new();
+		await using TestBridge other = new();
+		await ConnectAsync(session);
+		session.Selection.Choose(null);
+		object result = new { status = "started" };
+
+		Assert.True(session.Client.IsConnected);
+		Assert.Same(result, await SwitchAsync(session, other, result));
 	}
 
 	/// <summary>
@@ -82,10 +132,11 @@ public sealed class PreviousInventorTests
 		await using TestBridge bridge = new();
 		// TestBridge disposes the client.
 		PreviousInventorBridge previous = new(bridge.Client, bridge.Selection);
+		StartedInventors started = Started(Environment.ProcessId);
 		PipeInstance inventor = new(bridge.Server.PipeName, 2025, Environment.ProcessId, IsAutomation: true);
 
 		Task<TestConnection> accept = bridge.Server.AcceptAsync();
-		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, inventor, TestContext.Current.CancellationToken);
+		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, TestContext.Current.CancellationToken, TestContext.Current.CancellationToken);
 		TestConnection connection = await accept;
 		TestRequest request = await connection.ReadRequestAsync();
 		Assert.Contains("if (state == \"closed\") Application.Quit();", request.Payload!.Value.GetProperty("code").GetString(), StringComparison.Ordinal);
@@ -95,7 +146,52 @@ public sealed class PreviousInventorTests
 		Assert.Equal(status, result.GetProperty("status").GetString());
 		Assert.Contains(text, result.GetRawText(), StringComparison.Ordinal);
 		Assert.False(bridge.Client.IsConnected);
+		Assert.False(started.IsClosing(Environment.ProcessId));
 	}
+
+	/// <summary>
+	/// 	The add-in can unload before it answers the quit, and the process ends some seconds later.
+	/// </summary>
+	[Fact]
+	public async Task ALostAnswerToTheQuitIsNotReportedAsOpen()
+	{
+		await using TestBridge bridge = new();
+		// TestBridge disposes the client.
+		PreviousInventorBridge previous = new(bridge.Client, bridge.Selection);
+		StartedInventors started = Started(Environment.ProcessId);
+		PipeInstance inventor = new(bridge.Server.PipeName, 2025, Environment.ProcessId, IsAutomation: true);
+		using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+		Task<TestConnection> accept = bridge.Server.AcceptAsync();
+		Task<object> close = InventorTool.CloseOnePreviousAsync(previous, started, inventor, limit.Token, TestContext.Current.CancellationToken);
+		TestConnection connection = await accept;
+		_ = await connection.ReadRequestAsync();
+		connection.Disconnect();
+		await connection.DisposeAsync();
+
+		// The process of the test stands for the Inventor, so it does not end.
+		await TestBridge.WaitUntilAsync(() => started.IsClosing(Environment.ProcessId));
+		await limit.CancelAsync();
+
+		Assert.Equal("still-closing", JsonSerializer.SerializeToElement(await close).GetProperty("status").GetString());
+	}
+
+	/// <summary>
+	/// 	Connects the client to the test pipe, so the session has an Inventor in use.
+	/// </summary>
+	private static async Task ConnectAsync(TestBridge session)
+	{
+		(Task<string> call, TestConnection connection, TestRequest request) = await session.StartCallAsync();
+		await connection.RespondAsync(request.Id, "connected");
+		_ = await call;
+	}
+
+	/// <summary>
+	/// 	Runs the close after a switch, with one started Inventor that still loads.
+	/// </summary>
+	private static Task<object> SwitchAsync(TestBridge session, TestBridge other, object result) =>
+		// TestBridge disposes the client.
+		InventorTool.ClosePreviousAsync(result, session.Client, Selection(), Started(StillLoads), new PreviousInventorBridge(other.Client, other.Selection), keepPrevious: false, TestContext.Current.CancellationToken);
 
 	private static StartedInventors Started(params int[] processIds)
 	{

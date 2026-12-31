@@ -31,7 +31,8 @@ internal static partial class InventorTool
 		startedHere lists the processes that this session started. The user or another session opened each other one.
 		A session uses one Inventor: when this call moves the session to another one, it closes the hidden Inventor that
 		this session started before, and previousInventors tells the result. One with unsaved changes stays open: ask the
-		user. Set keepPrevious only when the user wants to work with both.
+		user. One that still loads stays open too: call this again after it loads. Set keepPrevious only when the user
+		wants to work with both, and then on each switch between them.
 		""")]
 	public static async Task<object> UseReleaseAsync(
 		BridgeClient bridge,
@@ -42,6 +43,28 @@ internal static partial class InventorTool
 		[Description("The id of the Inventor process to use, when more than one Inventor of the release runs. Needs a version.")] int? processId = null,
 		[Description(KeepPreviousDescription)] bool keepPrevious = false,
 		CancellationToken cancellationToken = default)
+	{
+		await _switchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+		try
+		{
+			return await SwitchReleaseAsync(bridge, selection, started, previous, version, processId, keepPrevious, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			_ = _switchGate.Release();
+		}
+	}
+
+	private static async Task<object> SwitchReleaseAsync(
+		BridgeClient bridge,
+		ReleaseSelection selection,
+		StartedInventors started,
+		PreviousInventorBridge previous,
+		int? version,
+		int? processId,
+		bool keepPrevious,
+		CancellationToken cancellationToken)
 	{
 		if (processId is int process)
 		{

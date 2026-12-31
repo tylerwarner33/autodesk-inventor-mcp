@@ -57,7 +57,7 @@ internal static partial class InventorTool
 
 		A session uses one Inventor. When this call moves the session to another one, it closes the hidden Inventor that
 		this session started before, and previousInventors tells the result. One with unsaved changes stays open: ask the
-		user. Set keepPrevious only when the user wants to work with both.
+		user. Set keepPrevious only when the user wants to work with both, and then on each switch between them.
 
 		Leave hidden out unless the user says how Inventor must start. The user's setting then decides, and can ask the user.
 		Set hidden to true when the user wants Inventor in the background, with no window and no Vault sign-in prompt, and
@@ -102,7 +102,16 @@ internal static partial class InventorTool
 	{
 		object result = await StartOrUseAsync(bridge, selection, installations, started, jobs, settings, session, context, progress, version, newInstance, hidden, cancellationToken).ConfigureAwait(false);
 
-		return await ClosePreviousAsync(result, bridge, selection, started, previous, keepPrevious, cancellationToken).ConfigureAwait(false);
+		await _switchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+		try
+		{
+			return await ClosePreviousAsync(result, bridge, selection, started, previous, keepPrevious, cancellationToken).ConfigureAwait(false);
+		}
+		finally
+		{
+			_ = _switchGate.Release();
+		}
 	}
 
 	/// <summary>
@@ -423,46 +432,57 @@ internal static partial class InventorTool
 		int? onlyProcess,
 		CancellationToken cancellationToken)
 	{
-		if (FindHidden(selection, started, requested, onlyProcess) is { } running)
+		// Else a switch that runs in parallel can close this Inventor just after the choice.
+		await _switchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+		try
 		{
-			selection.ChooseProcess(running.ReleaseYear, running.ProcessId);
+			if (FindHidden(selection, started, requested, onlyProcess, skipClosing: true) is { } running)
+			{
+				selection.ChooseProcess(running.ReleaseYear, running.ProcessId);
 
-			try
-			{
-				object own = await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
+				try
+				{
+					object own = await AlreadyRunningAsync(bridge, cancellationToken).ConfigureAwait(false);
 
-				// The start that returned still-starting did not reach the shield.
-				return await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) ?? own;
+					// The start that returned still-starting did not reach the shield.
+					return await ShieldHiddenAsync(bridge, selection, started, jobs, cancellationToken).ConfigureAwait(false) ?? own;
+				}
+				catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
+				{
+					// The process ended since the pipe check, or its pipe is gone. The process list tells which.
+				}
+				catch (InventorBridgeException exception)
+				{
+					return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
+				}
 			}
-			catch (InventorBridgeException exception) when (exception.Code == BridgeErrorCodes.NotRunning)
+
+			RunningInventor? loading = installations.Running(requested).FirstOrDefault(inventor =>
+				inventor.IsAutomation
+				&& (onlyProcess is null || inventor.ProcessId == onlyProcess)
+				&& started.Contains(inventor.ProcessId)
+				&& started.IsClosing(inventor.ProcessId) is false);
+
+			if (loading is null)
+				return null;
+
+			if ((loading.ReleaseYear ?? requested) is int year)
+				selection.ChooseProcess(year, loading.ProcessId);
+
+			return new
 			{
-				// The process ended since the pipe check, or its pipe is gone. The process list tells which.
-			}
-			catch (InventorBridgeException exception)
-			{
-				return new { error = exception.Code, message = exception.Message, detail = exception.Detail };
-			}
+				status = "still-starting",
+				processId = loading.ProcessId,
+				message = $"The hidden Inventor process {loading.ProcessId}, which this server started before, still loads. Nothing more was started. " +
+					"Call inventor_session with waitSeconds to wait for it. If it never answers, tell the user. Only when the user then " +
+					"asks for one more Inventor, call inventor_start with newInstance."
+			};
 		}
-
-		RunningInventor? loading = installations.Running(requested).FirstOrDefault(inventor =>
-			inventor.IsAutomation
-			&& (onlyProcess is null || inventor.ProcessId == onlyProcess)
-			&& started.Contains(inventor.ProcessId));
-
-		if (loading is null)
-			return null;
-
-		if ((loading.ReleaseYear ?? requested) is int year)
-			selection.ChooseProcess(year, loading.ProcessId);
-
-		return new
+		finally
 		{
-			status = "still-starting",
-			processId = loading.ProcessId,
-			message = $"The hidden Inventor process {loading.ProcessId}, which this server started before, still loads. Nothing more was started. " +
-				"Call inventor_session with waitSeconds to wait for it. If it never answers, tell the user. Only when the user then " +
-				"asks for one more Inventor, call inventor_start with newInstance."
-		};
+			_ = _switchGate.Release();
+		}
 	}
 
 	/// <summary>

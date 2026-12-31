@@ -236,6 +236,17 @@ internal sealed class ReleaseSelection
 	}
 
 	/// <summary>
+	/// 	Tells if a process was started hidden, or by a program through COM.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	/// <returns>
+	/// 	True when it was.
+	/// </returns>
+	public bool IsAutomation(int processId) => _isAutomation(processId);
+
+	/// <summary>
 	/// 	Lists the Inventor processes that host a bridge in the session of this server.
 	/// </summary>
 	/// <remarks>
