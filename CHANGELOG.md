@@ -6,6 +6,12 @@ The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.4.1] - 2026-12-31
+
+### Changed
+- `Installer/Test-InstallerOnPC.ps1` tests the MSI on a PC that you use, and puts the server of the `install` command back at the end. See `Docs/Install-With-MSI.md`, "Test the MSI on your PC".
+- The test of the MSI in each build also checks an install with no Inventor release, an added release, and an install, upgrade or uninstall while Inventor or the server runs.
+
 ## [5.4.0] - 2026-12-31
 
 ### Added

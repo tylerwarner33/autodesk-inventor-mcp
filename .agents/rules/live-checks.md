@@ -64,6 +64,9 @@ the rest, before a release that changes `Setup/`, the add-in or the package. Bui
 Claude Code and no desktop. A person does the rest, before the first release and after a change of the installer. Use a Windows 11
 VM with a snapshot for each row, with no .NET, no Visual Studio and no Node.js, and a standard user.
 
+For a quick check on a PC that you use, `Installer/Test-InstallerOnPC.ps1` installs the MSI, starts Inventor from it, removes it, and
+puts the server of the install command back. It does not show the pages of the installer, and it does not replace the rows below.
+
 | VM | What it proves |
 | --- | --- |
 | Windows only, no Inventor | The server starts, lists its tools, and `inventor_start` gives a clear error |
