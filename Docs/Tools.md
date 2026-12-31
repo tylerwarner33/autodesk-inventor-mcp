@@ -59,7 +59,9 @@ panels (ex. Claude Desktop). A client that shows no panel does not list the tool
 
 1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
 	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
-2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
+2. When you click **Load**, the panel calls `inventor_view_export`. The call goes to the Inventor process
+	that `inventor_view` used, also when it is hidden or when more than one Inventor runs. If that process is closed, the
+	call goes to the Inventor that the server uses, if that release can open the file. The SVF translator of Inventor exports the
 	document to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
 	comes from the document name, so a new export of a model replaces the earlier one. An export of a document with
 	unsaved changes is never used again, because those changes can be gone at the next Load.
@@ -78,7 +80,17 @@ Load uses the earlier export of the model again, and does not export, when the e
 of the model changed after it, and Inventor has no unsaved changes in the model. Each export lists the files of the
 model (the document and each file that it references), because an assembly file does not change when one of its parts
 changes. The panel shows the time of the export that it uses. When Inventor is not running, Load can still use such an
-export. With no such export, the panel tells you to start Inventor and click Load again.
+export. With no such export, the panel shows **Start Inventor and Load**. It
+shows that button at once when no Inventor runs at the call of `inventor_view`. The call then needs the full path of a
+saved file, because the server reads the facts from the file and not from Inventor. The button
+starts a hidden Inventor, exports the saved file, and closes that Inventor. Changes that you did not
+save do not show. The release is the one that had the model, or that the chat uses. If there is none, it is your
+default release (the one that ran last), or else the oldest installed release that can open the file. A start makes its
+release the default one. When you opened the model in Inventor before the click, the export uses that Inventor.
+
+When you leave the chat and come back, the client builds the panel again, and the model loads by itself from the same
+export. It shows **Load** instead when a file of the model changed, the export had unsaved changes, or the client
+started again.
 
 The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
 in the read-only tool set, and they do not ask for a confirmation.
