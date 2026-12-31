@@ -11,6 +11,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ### Changed
 - nuget.org and GitHub show the same README. It is shorter, and has the install, update and uninstall commands first. The version badge shows the version on nuget.org. The full privacy text is now in `PRIVACY.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 - `Docs/Tool-Settings.md` has a diagram of a write call for Claude Code, Claude Desktop chat and Visual Studio Code. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+- The MSI guide is now `Docs/Install-With-MSI.md`. It was `Docs/Installer.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 
 ### Fixed
 - The nuget.org page no longer shows a warning about a missing `server.json` file. The "MCP Server" tab now shows an entry for Visual Studio Code. That entry does not install the Inventor add-in, so run the `install` command first. See `Docs/Install-With-NuGet.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
@@ -111,7 +112,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Added
-- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Install-With-MSI.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - `TylerWarner.InventorMcp.Server.exe register` and `unregister` add and remove the server in Claude Code and Claude Desktop. An entry that starts another command stays, unless you give `--force`. The last page of the installer shows the result, and can try again (ex. after you quit Claude Desktop). ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - A [code signing policy](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/601745d1d381ea2ea6de210bad2dca6517c78ae8/CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 

@@ -27,7 +27,7 @@ credential provider on each machine.
 
 ## The installed server
 
-`install` (`Docs/Install-With-NuGet.md`) and the MSI (`Docs/Installer.md`) add the entry to Claude Code and Claude Desktop. For another
+`install` (`Docs/Install-With-NuGet.md`) and the MSI (`Docs/Install-With-MSI.md`) add the entry to Claude Code and Claude Desktop. For another
 client, or by hand, the entry after `install` is:
 
 ```json

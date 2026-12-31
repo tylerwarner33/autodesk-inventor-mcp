@@ -48,7 +48,7 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 
 ## The installer
 
-`pwsh Installer/Build-Installer.ps1` builds the MSI to `artifacts\installer`. `Docs/Installer.md` is the guide, and
+`pwsh Installer/Build-Installer.ps1` builds the MSI to `artifacts\installer`. `Docs/Install-With-MSI.md` is the guide, and
 `Docs/Architecture.md`, "The installer", has the decisions.
 
 - Do not run `Installer/Test-Installer.ps1` on a developer machine. It uses the real add-in folder and the real Claude Desktop
