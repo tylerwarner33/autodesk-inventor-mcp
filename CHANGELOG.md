@@ -9,7 +9,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.2.3] - 2026-12-31
 
 ### Fixed
-- **Load** in the viewer of Claude Desktop exports the model from the Inventor that Claude uses. Before, it failed when Inventor was hidden or when more than one Inventor was open, because the panel did not know which one has the model.
+- **Load** in the viewer of Claude Desktop exports the model from the Inventor that Claude uses. Before, it failed when Inventor was hidden or when more than one Inventor was open, because the panel did not know which one has the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
 
 ## [5.2.2] - 2026-12-30
 
