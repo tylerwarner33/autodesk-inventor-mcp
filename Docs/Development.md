@@ -22,7 +22,7 @@ because unloading it in the Add-In Manager does not release the assembly. A serv
 | `Source/TylerWarner.InventorMcp.AddIn` | The Inventor add-in: pipe listener and main thread dispatch. |
 | `Source/TylerWarner.InventorMcp.AddIn.Loader` | Isolates the add-in on Inventor 2025 and 2026. Unused on 2027. |
 | `Source/TylerWarner.InventorMcp.Server` | The MCP server, with every tool, and the `register` command of the installer. |
-| `Installer` | The MSI (WiX), its build and its tests. See `Docs/Installer.md`. |
+| `Installer` | The MSI (WiX), its build and its tests. See `Docs/Install-With-MSI.md`. |
 
 ## Debugging the add-in
 

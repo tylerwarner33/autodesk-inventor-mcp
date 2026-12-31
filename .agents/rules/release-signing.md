@@ -102,4 +102,4 @@ in it.
 - **GitHub-hosted runners only, and no `actions/cache`** in `Release.yml`. Another workflow can write to a cache.
 - **Each test runs before the `publish` job.** No person approves the job, so a failed test is the only stop.
 - **The package holds the add-in.** `Build-Package.ps1` compares it with the staging folder.
-- **The README has the "Privacy" section.** Each new connection to another system goes in it.
+- **`PRIVACY.md` lists each connection to another system.** Add a new connection to it. The README has a summary with a link.

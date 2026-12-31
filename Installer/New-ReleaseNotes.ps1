@@ -46,7 +46,7 @@ dotnet tool exec TylerWarner.Inventor.Mcp@$PackageVersion install
 
 The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$PackageVersion). The package below is a copy of it. The files are not signed.
 
-[Check a download]($source/SECURITY.md#check-a-download) | [Privacy]($source/README.md#privacy)
+[Check a download]($source/SECURITY.md#check-a-download) | [Privacy]($source/PRIVACY.md)
 
 ## Changes in $PackageVersion
 

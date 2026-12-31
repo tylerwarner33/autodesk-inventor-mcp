@@ -188,6 +188,11 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
+- The package has `.mcp/server.json`, because nuget.org shows a warning on the page of an `McpServer` package without it. nuget.org
+	makes a `dnx` entry for Visual Studio Code from it. That entry installs no add-in, and it runs the server in the job object
+	below, so the README tells the user to run `install`. The target `WriteServerJson` puts the package version in the file.
+- The package holds the `README.md` of the repository, so nuget.org and GitHub show the same page. Its links are full URLs and its
+	diagram is a PNG, because nuget.org removes a relative link and shows a Mermaid diagram as code. `Build-Package.ps1` checks it.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server
@@ -605,7 +610,7 @@ then stops the host after 5 minutes with no work, which cancels the call:
 ### The installer
 
 The MSI has no release. It stays in the repository for a PC with no .NET SDK, and CI builds and tests it. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
-`Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
+`Docs/Install-With-MSI.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
 - **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
 	2026.4 update and 2027 bring .NET 10, and that setup ignores a failed runtime install. We must then release each .NET
