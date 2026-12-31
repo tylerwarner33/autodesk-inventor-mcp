@@ -40,4 +40,22 @@ public sealed class TakenInventorTests
 		Assert.Null(selection.ChosenProcessId);
 		Assert.Null(selection.Chosen);
 	}
+
+	/// <summary>
+	/// 	A call (ex. inventor_use_release) can move the session while the shield runs.
+	/// </summary>
+	[Fact]
+	public void TakenInventorKeepsTheChoiceThatAnotherCallMade()
+	{
+		ReleaseSelection selection = new($"InventorMcp.Test.{Guid.NewGuid():N}", string.Empty);
+		selection.ChooseProcess(2026, 5678);
+		StartedInventors started = new(static _ => DateTime.UnixEpoch);
+
+		using HiddenInventorJobs jobs = new(NullLogger<HiddenInventorJobs>.Instance);
+
+		string result = JsonSerializer.Serialize(InventorTool.GiveUpTaken(selection, started, jobs, 1234, year: 2027));
+
+		Assert.Contains("version 2027 and hidden set to true", result, StringComparison.Ordinal);
+		Assert.Equal(5678, selection.ChosenProcessId);
+	}
 }
