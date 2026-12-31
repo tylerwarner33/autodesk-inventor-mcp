@@ -111,6 +111,20 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 - **Claude Desktop chat, with the confirmation off.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end
 	it, the panel of `inventor_stop` shows End Inventor and Keep It.
 
+## The viewer with a chosen Inventor
+
+- **Claude Desktop chat, with a hidden Inventor.** Let Claude start Inventor hidden, ask for an assembly, and click Load. **Expect:** the
+	model shows. Before 5.3.1, the panel said that Inventor does not run. A run on 2025 with 95 referenced files showed the model.
+- **Claude Desktop chat, after a Load.** Look at another chat, and come back. **Expect:** the model shows again with no click. The panel
+	page in a browser and Claude Desktop did this.
+- **Claude Desktop chat, with no Inventor.** Close each Inventor, and ask Claude to show the full path of a saved assembly.
+	**Expect:** the first call shows the panel with "Start Inventor and Load", and a click shows the model. Claude must not
+	start Inventor or ask to. Claude Desktop did this on 2025: 30 s for an export of 4.2 MB. Ask again in a new chat. **Expect:**
+	the button is "Load", and the model shows in about 2 s with no Inventor.
+- **Claude Desktop chat, with the Inventor of the model closed.** Ask Claude to show a saved part, close that Inventor, and click Load.
+	**Expect:** the button changes to "Start Inventor and Load". Click it. **Expect:** the model shows in the same panel, and no
+	new `Inventor.exe` stays in Task Manager. The panel page in a browser, with two server processes, did this on 2025.
+
 ## Not covered by a test yet
 
 These are built, and no live run has shown them. Each can be a test of the `Live` level that makes and closes its own

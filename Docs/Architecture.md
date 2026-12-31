@@ -476,6 +476,30 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of the process then ends it.
 
+### The viewer starts its own Inventor
+
+When the Inventor of the model is closed, the user can click **Start Inventor and Load** in the viewer panel. The
+panel's server process then starts a hidden Inventor, exports, and closes it (`InventorTool.ViewerStart.cs`).
+
+- It is not in `StartedInventors`, and no other tool uses it, because the model's process does not know it.
+- It has its own `HiddenInventorJobs`, whose flag never goes off, so Windows ends it with the server. It holds no work of
+	the user, so the server also ends it when it does not quit.
+- The panel first tries an Inventor that runs, and starts one only after a click on that button.
+- `inventor_view` shows the panel also when no Inventor runs, from the file alone, like the panel of `inventor_start`. The
+	release comes from the text "2025.4 (Build ...)" in the file (`InventorFileRelease`). It was in each of 44 sample files
+	from 2017 to 2027, one time. When it is not found, the newest release starts, because it can open each file.
+- The default release of Windows comes first when it can open the file. Each start, also a hidden one, makes its release the
+	default for Inventor files and for COM, so another choice would change it for the user and for other programs.
+- Else, the oldest release that can open the file is better than the newest one. A newer release migrates the file in memory, which
+	marks the file as changed, so an export in this Inventor ignores the mark. If not, no later Load could use the export again.
+- When more than one Inventor runs and the session chose none, the call still fails, and the model asks the user which one.
+	The model can have unsaved changes in one of them. The same is true for an Inventor that still loads, or that has no
+	add-in: the bridge reports it as `inventor-not-running` too, so `inventor_view` also reads the process list.
+- An Inventor older than the release that saved the file cannot open it. For the panel it counts as not running, so the
+	panel offers the start.
+- Not selected: a message to the chat that asks the model for `inventor_start`. The new Inventor belongs to the other
+	server process, and the old panel cannot find it.
+
 ### A hidden Inventor ends with the server
 
 `HiddenInventorJobs` puts each hidden Inventor in its own job object with `KILL_ON_JOB_CLOSE`. Only the server holds the
@@ -1074,7 +1098,10 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	computer. The export folder name is the only state, because the two Desktop processes share no memory. The name
 	comes from the document name, so each model has one export, which the server start and each export delete after
 	one day. The export tool sends the earlier export again when no file in its list of model files changed and
-	Inventor has no unsaved changes in the model, also when no Inventor runs. See
+	Inventor has no unsaved changes in the model, also when no Inventor runs. The export needs the Inventor of the
+	model's process, which the panel's process does not know. So the result of `inventor_view` gives the panel the process
+	id, and the panel sends it with the export. `ViewerBridge` uses its own selection and connection for it, so a click
+	in a panel never changes the Inventor that the other tools use. See
 	`Docs/Tools.md`, "See a model in the viewer", and `.agents/rules/model-viewer.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The

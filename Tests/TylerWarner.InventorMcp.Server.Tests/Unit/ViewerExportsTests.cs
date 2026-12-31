@@ -1,5 +1,13 @@
+using System.Text;
+using System.Text.Json;
+
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol.Protocol;
 
@@ -249,6 +257,262 @@ public sealed class ViewerExportsTests : IDisposable
 		Assert.Contains("export-not-found", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// 	The panel of Claude Desktop calls a server process that chose no Inventor, so the panel names the process.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task TheExportGoesToTheProcessOfThePanelAndKeepsTheChoiceOfTheOtherTools(bool hidden)
+	{
+		string assembly = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.iam");
+		string exportId = WriteExport(assembly, files: [assembly]);
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, assembly, Environment.ProcessId, viewId: "panel", cancellationToken: TestContext.Current.CancellationToken);
+		TestConnection connection = await inventor.AcceptAsync();
+		TestRequest request = await connection.ReadRequestAsync();
+		await connection.RespondAsync(request.Id, new ExecutionResult(true, "{\"reuse\":true}", "String", [], [], null, null, 1));
+		CallToolResult result = await export;
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.Contains(exportId, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+		Assert.Null(shared.Chosen);
+		Assert.Null(shared.ChosenProcessId);
+		Assert.False(sharedClient.IsConnected);
+
+		// The host builds the panel again. The model comes back with no Inventor, until one of its files changes.
+		CallToolResult again = await ReopenAsync(bridge, assembly, "panel");
+		Assert.NotEqual(true, again.IsError);
+		Assert.Contains(exportId, Assert.IsType<TextContentBlock>(Assert.Single(again.Content)).Text, StringComparison.Ordinal);
+
+		AssertRefused("not-loaded", await ReopenAsync(bridge, assembly, "another panel"));
+
+		File.SetLastWriteTimeUtc(assembly, DateTime.UtcNow + TimeSpan.FromMinutes(1));
+		AssertRefused("model-changed", await ReopenAsync(bridge, assembly, "panel"));
+
+		static Task<CallToolResult> ReopenAsync(ViewerBridge bridge, string documentName, string viewId) =>
+			InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, documentName, viewId: viewId, reopen: true, cancellationToken: TestContext.Current.CancellationToken);
+
+		static void AssertRefused(string code, CallToolResult result)
+		{
+			Assert.True(result.IsError);
+			Assert.Contains(code, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+		}
+	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData(int.MaxValue)]
+	public async Task TheExportUsesTheInventorOfTheOtherToolsWhenTheProcessOfThePanelIsNotKnownOrClosed(int? processId)
+	{
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden: false);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden: false);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		CallToolResult result = await InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, @"C:\Models\Grid.iam", processId, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("release-required", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	The panel then offers to start the release of the model, and the older Inventor gets no request.
+	/// </summary>
+	[Fact]
+	public async Task AnInventorThatIsOlderThanTheFileCountsAsNotRunning()
+	{
+		string part = WriteInventorFile("Grid.ipt", "2026.1");
+		await using TestPipeServer inventor = new(releaseYear: 2025);
+		inventor.Listen();
+		ReleaseSelection shared = SelectionOf(inventor);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionOf(inventor);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, part, int.MaxValue, cancellationToken: TestContext.Current.CancellationToken);
+		TestConnection connection = await inventor.AcceptAsync();
+		CallToolResult result = await export.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains(BridgeErrorCodes.NotRunning, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+		Assert.Equal(0, connection.QueuedRequests);
+	}
+
+	[Theory]
+	[InlineData("2025.4")]
+	[InlineData(null)]
+	public async Task AnInventorThatCanOpenTheFileGetsTheExport(string? savedBy)
+	{
+		string part = WriteInventorFile("Grid.ipt", savedBy);
+		_ = WriteExport(part, files: [part]);
+		await using TestPipeServer inventor = new(releaseYear: 2025);
+		inventor.Listen();
+		ReleaseSelection shared = SelectionOf(inventor);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionOf(inventor);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, part, int.MaxValue, cancellationToken: TestContext.Current.CancellationToken);
+		TestConnection connection = await inventor.AcceptAsync();
+		TestRequest request = await connection.ReadRequestAsync();
+		await connection.RespondAsync(request.Id, new ExecutionResult(true, "{\"reuse\":true}", "String", [], [], null, null, 1));
+
+		Assert.NotEqual(true, (await export).IsError);
+	}
+
+	[Fact]
+	public void TheViewerStartsTheReleaseThatHadTheModel()
+	{
+		string part = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.ipt");
+
+		Assert.Equal(2026, InventorTool.ReleaseForViewer(Installed(), part, 2026).Year);
+	}
+
+	/// <summary>
+	/// 	An older release cannot open the file, and a release with no add-in cannot export it.
+	/// </summary>
+	[Theory]
+	[InlineData(null)]
+	[InlineData(2024)]
+	[InlineData(2027)]
+	public void TheViewerStartsNoOtherRelease(int? release)
+	{
+		string part = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.ipt");
+
+		InventorBridgeException exception = Assert.Throws<InventorBridgeException>(() => InventorTool.ReleaseForViewer(Installed(), part, release));
+		Assert.Equal("viewer-inventor-failed", exception.Code);
+	}
+
+	[Theory]
+	[InlineData("Part1")]
+	[InlineData(@"C:\Models\Not There.ipt")]
+	public async Task TheViewerStartsNoInventorForAModelThatIsNotAFile(string documentName)
+	{
+		await using TestPipeServer inventor = new();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden: false);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden: false);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		CallToolResult result = await InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, documentName, processId: null, release: 2026, startInventor: true, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("viewer-inventor-failed", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	With no Inventor, the panel shows for a saved file and offers to start the release that can open it.
+	/// </summary>
+	[Theory]
+	[InlineData("2025.4", null, null, 2025)]
+	[InlineData("2026", null, null, 2026)]
+	[InlineData("2017.3", null, null, 2025)]
+	[InlineData(null, null, null, 2027)]
+	[InlineData("2025.4", 2026, null, 2026)]
+	[InlineData("2025.4", null, "2026,2027", 2026)]
+	public async Task ThePanelShowsWithNoInventorForASavedFile(string? savedBy, int? chosen, string? listed, int expected)
+	{
+		string part = WriteInventorFile("Grid.ipt", savedBy);
+
+		CallToolResult result = await ViewWithNoInventorAsync(part, chosen, listed);
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.NotNull(result.Meta);
+		Assert.Equal(expected, (int?)result.Meta[ModelViewer.ReleaseKey]);
+		Assert.Equal(part, (string?)result.Meta[ModelViewer.ViewerKey]?["documentName"]);
+		Assert.Equal("part", (string?)result.Meta[ModelViewer.ViewerKey]?["type"]);
+		Assert.True((bool?)result.Meta[ModelViewer.ViewerKey]?["startsInventor"]);
+	}
+
+	/// <summary>
+	/// 	A start makes its release the default one, so the viewer keeps the default one when that can open the file.
+	/// </summary>
+	[Theory]
+	[InlineData("2025.4", 2027, null, 2027)]
+	[InlineData("2026.1", 2025, null, 2026)]
+	[InlineData("2025.4", 2027, "2025,2026", 2025)]
+	[InlineData(null, 2025, null, 2027)]
+	public async Task ThePanelStartsTheDefaultReleaseWhenItCanOpenTheFile(string? savedBy, int defaultYear, string? listed, int expected)
+	{
+		CallToolResult result = await ViewWithNoInventorAsync(WriteInventorFile("Grid.ipt", savedBy), chosen: null, listed, defaultYear);
+
+		Assert.Equal(expected, (int?)result.Meta?[ModelViewer.ReleaseKey]);
+	}
+
+	/// <summary>
+	/// 	An Inventor that loads, has no add-in, or was not chosen can hold unsaved changes of the model.
+	/// </summary>
+	[Fact]
+	public async Task ThePanelDoesNotSayThatNoInventorRunsWhileOneOfTheUserRuns()
+	{
+		CallToolResult result = await ViewWithNoInventorAsync(WriteInventorFile("Grid.ipt", "2025.4"), chosen: null, listed: null, running: Running(isAutomation: false));
+
+		Assert.True(result.IsError);
+		Assert.Null(result.Meta);
+	}
+
+	[Fact]
+	public async Task ThePanelShowsWhileOnlyAnInventorOfAnotherProgramRuns()
+	{
+		CallToolResult result = await ViewWithNoInventorAsync(WriteInventorFile("Grid.ipt", "2025.4"), chosen: null, listed: null, running: Running(isAutomation: true));
+
+		Assert.NotEqual(true, result.IsError);
+	}
+
+	[Fact]
+	public async Task ThePanelStartsNoInventorForAnUnchangedExport()
+	{
+		string part = WriteInventorFile("Grid.ipt", "2025.4");
+		_ = WriteExport(part, files: [part]);
+
+		CallToolResult result = await ViewWithNoInventorAsync(part, chosen: null, listed: null);
+
+		Assert.False((bool?)result.Meta?[ModelViewer.ViewerKey]?["startsInventor"]);
+		Assert.Contains("starts no Inventor", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	No panel that cannot load: an older release cannot open the file, and only a running Inventor knows the others.
+	/// </summary>
+	[Theory]
+	[InlineData("Grid.ipt", "2026.1", 2025)]
+	[InlineData("Grid.ipt", "2028", null)]
+	[InlineData("Grid.idw", "2025.4", null)]
+	[InlineData(null, null, null)]
+	public async Task WithNoInventorTheViewFailsForAModelThatNoReleaseCanShow(string? name, string? savedBy, int? chosen)
+	{
+		CallToolResult result = await ViewWithNoInventorAsync(name is null ? null : WriteInventorFile(name, savedBy), chosen, listed: null);
+
+		Assert.True(result.IsError);
+		Assert.Contains(BridgeErrorCodes.NotRunning, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// 	The text can be across two blocks of the read, at an odd offset, or after other text with the same words.
+	/// </summary>
+	[Theory]
+	[InlineData(0)]
+	[InlineData(4705)]
+	[InlineData((1024 * 1024) - 10)]
+	[InlineData((1024 * 1024) + 5)]
+	[InlineData(3 * 1024 * 1024)]
+	public void TheReleaseOfAFileIsFoundAtAnyPlace(int offset)
+	{
+		string file = Path.Combine(Directory.CreateDirectory(_root).FullName, "Grid.ipt");
+		File.WriteAllBytes(file, [.. new byte[offset], .. Encoding.Unicode.GetBytes("Test (Build 1)"), 0, 0, .. Encoding.Unicode.GetBytes("2026.2 (Build 302288020, 288B)"), .. new byte[100]]);
+
+		Assert.Equal(2026, InventorFileRelease.Read(file));
+	}
+
 	public void Dispose()
 	{
 		ViewerExports.Root = _previousRoot;
@@ -256,6 +520,72 @@ public sealed class ViewerExportsTests : IDisposable
 		if (Directory.Exists(_root))
 			Directory.Delete(_root, recursive: true);
 	}
+
+	/// <summary>
+	/// 	An automatic selection that sees the test pipe, and an Inventor of a different release.
+	/// </summary>
+	private static ReleaseSelection SelectionWithASecondInventor(TestPipeServer inventor, bool hidden) => new(
+		inventor.Prefix,
+		environmentValue: string.Empty,
+		listPipes: () => [inventor.PipeName, BridgeProtocol.PipeNameFor(2027, Environment.ProcessId + 1, inventor.Prefix)],
+		inSession: static _ => true,
+		isAutomation: _ => hidden,
+		isAddInDeployed: static _ => true);
+
+	private static ReleaseSelection SelectionOf(TestPipeServer inventor) => new(
+		inventor.Prefix,
+		environmentValue: string.Empty,
+		listPipes: () => [inventor.PipeName],
+		inSession: static _ => true,
+		isAutomation: static _ => false,
+		isAddInDeployed: static _ => true);
+
+	private static RunningInventor Running(bool isAutomation) => new(1234, ExecutablePath: null, StartTime: null, HasMainWindow: isAutomation is false, ReleaseYear: 2025, isAutomation);
+
+	/// <summary>
+	/// 	The installed releases: 2026 has the add-in, and 2027 does not. The path starts nothing.
+	/// </summary>
+	private static InventorInstallations Installed() => new(
+		NullLogger<InventorInstallations>.Instance,
+		static () => [new InventorRelease(2026, 30, @"C:\Not There\Inventor.exe", AddInDeployed: true), new InventorRelease(2027, 31, @"C:\Not There\Inventor.exe", AddInDeployed: false)],
+		static _ => []);
+
+	private static async Task<CallToolResult> ViewWithNoInventorAsync(string? documentName, int? chosen, string? listed, int? defaultYear = null, RunningInventor? running = null)
+	{
+		ReleaseSelection selection = new(
+			"InventorMcp.Tests.None",
+			environmentValue: listed ?? string.Empty,
+			listPipes: static () => [],
+			isAddInDeployed: static _ => true);
+
+		if (chosen is not null)
+			selection.Choose(chosen);
+
+		InventorInstallations installations = new(
+			NullLogger<InventorInstallations>.Instance,
+			static () => [.. InventorReleases.Years.Select(static year => new InventorRelease(year, year - 1996, @"C:\Not There\Inventor.exe", AddInDeployed: true))],
+			_ => running is null ? [] : [running],
+			() => defaultYear);
+
+		await using BridgeClient client = ClientOf(selection);
+
+		return await InventorTool.ViewAsync(client, selection, installations, documentName, TestContext.Current.CancellationToken);
+	}
+
+	/// <summary>
+	/// 	Writes a file with the text of the release that saved it, or with no such text.
+	/// </summary>
+	private string WriteInventorFile(string name, string? savedBy)
+	{
+		string file = WriteModelFile(Directory.CreateDirectory(_root).FullName, name);
+		File.WriteAllBytes(file, [.. new byte[600], .. Encoding.Unicode.GetBytes(savedBy is null ? "no release" : $"{savedBy} (Build 294407000, 407)")]);
+		File.SetLastWriteTimeUtc(file, DateTime.UtcNow - TimeSpan.FromHours(1));
+
+		return file;
+	}
+
+	private static BridgeClient ClientOf(ReleaseSelection selection) => new(
+		NullLogger<BridgeClient>.Instance, new FakeDialogs(), TimeProvider.System, selection, static () => DialogSettings.Defaults, static _ => null, static _ => [], static _ => true, static _ => true);
 
 	/// <summary>
 	/// 	Writes a file of a model, saved one hour before the export.

@@ -19,7 +19,15 @@ interface ViewRequest {
 	documentName: string;
 	type: string;
 	components: number | null;
-	referencedFiles: number;
+	referencedFiles: number | null;
+	/** True when no Inventor runs and the server has no export to show, so the button must start one. */
+	startsInventor: boolean;
+	/** The Inventor process that holds the document. Null when no Inventor runs, and in a result of an older server. */
+	processId: number | null;
+	/** The Inventor release that had the document open, or null in a result of an older server. */
+	release: number | null;
+	/** The id of this panel, the same when the host builds the panel again. Null in a result of an older server. */
+	viewId: string | null;
 }
 
 /** The result of inventor_view_export. */
@@ -36,8 +44,16 @@ interface ExportResult {
 }
 
 const ViewerKey = "inventormcp/viewer";
+const ReleaseKey = "inventormcp/viewer-release";
+const ViewIdKey = "inventormcp/viewer-id";
 const ExportTool = "inventor_view_export";
 const FileTool = "inventor_view_file";
+
+/** How long the panel waits for an export. The library stops after 60 s, but a large assembly or a start of Inventor can take longer. */
+const ExportTimeout = 10 * 60 * 1000;
+
+/** The errors that mean that the Inventor with the model is gone, so the panel offers to start one. */
+const NoInventorCodes = new Set(["inventor-not-running", "release-required", "instance-required"]);
 
 function element<T extends HTMLElement>(id: string): T {
 	const found = document.getElementById(id);
@@ -71,14 +87,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function readRequest(value: unknown): ViewRequest | null {
+function readRequest(value: unknown, release: unknown, viewId: unknown): ViewRequest | null {
 	return isRecord(value) && typeof value.document === "string" && typeof value.documentName === "string" && typeof value.type === "string"
 		? {
 			document: value.document,
 			documentName: value.documentName,
 			type: value.type,
 			components: typeof value.components === "number" ? value.components : null,
-			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : 0,
+			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : null,
+			startsInventor: value.startsInventor === true,
+			processId: typeof value.processId === "number" ? value.processId : null,
+			release: typeof release === "number" ? release : null,
+			viewId: typeof viewId === "string" ? viewId : null,
 		}
 		: null;
 }
@@ -127,10 +147,11 @@ function failureForUser(error: unknown): string {
 
 	switch (error.code) {
 		case "inventor-not-running":
-		case "release-required":
-		case "instance-required":
 		case "addin-not-deployed":
 			return `The export needs Inventor, and the Inventor release that this chat uses is not running. Start it, or ask Claude to start it. ${retry}`;
+		case "release-required":
+		case "instance-required":
+			return "More than one Inventor runs, and the one that had this model is closed. Ask Claude to show the model again.";
 		case "inventor-starting-or-no-bridge":
 			return `Inventor is still starting. Wait until it is ready. ${retry}`;
 		case "blocked-by-dialog":
@@ -228,8 +249,21 @@ async function readFile(exportId: string, path: string): Promise<Uint8Array<Arra
 	return base64ToBytes(firstText(result));
 }
 
-async function exportModel(documentName: string): Promise<ExportResult> {
-	const result = await app.callServerTool({ name: ExportTool, arguments: { documentName } });
+/**
+ * Exports the model in the Inventor process that inventor_view used. The host can send this call to a second server
+ * process, which does not know the Inventor that the chat uses.
+ */
+async function exportModel(shown: ViewRequest, source: "running" | "start" | "earlier"): Promise<ExportResult> {
+	const result = await app.callServerTool({
+		name: ExportTool,
+		arguments: {
+			documentName: shown.documentName,
+			...(shown.processId === null ? {} : { processId: shown.processId }),
+			...(shown.viewId === null ? {} : { viewId: shown.viewId }),
+			...(source === "start" ? { release: shown.release, startInventor: true } : {}),
+			...(source === "earlier" ? { reopen: true } : {}),
+		},
+	}, { timeout: ExportTimeout });
 
 	if (result.isError === true) {
 		throw failure(result);
@@ -252,19 +286,88 @@ async function exportModel(documentName: string): Promise<ExportResult> {
 	throw new Error("The export gave no model.");
 }
 
-async function load(): Promise<void> {
-	if (request === null) {
+/** True after the panel offered to start Inventor, so the next click permits it. */
+let mayStartInventor = false;
+
+/**
+ * Exports from an Inventor that runs. When none has the model and the user permitted it, a hidden Inventor starts for
+ * the export. The running one comes first, because the user can have opened the model since the offer.
+ */
+async function exportOrStart(shown: ViewRequest): Promise<ExportResult> {
+	try {
+		return await exportModel(shown, "running");
+	} catch (error) {
+		if (mayStartInventor === false || needsInventor(shown, error) === false) {
+			throw error;
+		}
+	}
+
+	showStatus(`Starting a hidden Inventor ${shown.release} to export ${shown.document}. This can take a minute...`);
+
+	return exportModel(shown, "start");
+}
+
+function needsInventor(shown: ViewRequest, error: unknown): boolean {
+	return shown.release !== null && error instanceof ToolFailure && NoInventorCodes.has(error.code);
+}
+
+/** Changes Load to a button that also starts Inventor, so the user does not have to go back to the chat. */
+function offerStart(shown: ViewRequest, reason: string): void {
+	mayStartInventor = true;
+	page.load.textContent = "Start Inventor and Load";
+	showStatus(`${reason} "Start Inventor and Load" starts a hidden Inventor ${shown.release} for the export, and closes it after. It shows the model as it was last saved.`);
+}
+
+/**
+ * Loads the model again after the host built the panel again, ex. when the user comes back to the chat. It uses the
+ * export from before, so it needs no Inventor and no click: the user clicked Load in this panel already.
+ */
+async function restore(shown: ViewRequest): Promise<void> {
+	let exported: ExportResult;
+
+	try {
+		exported = await exportModel(shown, "earlier");
+	} catch (error) {
+		if (error instanceof ToolFailure && error.code === "model-changed" && page.load.disabled === false) {
+			showStatus(error.message);
+		}
+
+		// The user did not load it, or the server started again since. The panel waits for a click.
 		return;
 	}
 
-	const shown = request;
+	// A chat can have many of these panels, and each viewer takes graphics memory.
+	await inView();
+
+	if (page.load.disabled === false) {
+		await load(shown, exported);
+	}
+}
+
+/** Waits until the user can see the panel. */
+function inView(): Promise<void> {
+	return new Promise((resolve) => {
+		const observer = new IntersectionObserver((entries) => {
+			if (entries.some((entry) => entry.isIntersecting)) {
+				observer.disconnect();
+				resolve();
+			}
+		});
+		observer.observe(document.body);
+	});
+}
+
+async function load(shown: ViewRequest, earlier: ExportResult | null = null): Promise<void> {
 	const started = performance.now();
 	page.load.disabled = true;
 	page.cancel.disabled = true;
 
 	try {
-		showStatus(`Exporting ${shown.document} in Inventor...`);
-		const exported = await exportModel(shown.documentName);
+		if (earlier === null) {
+			showStatus(`Exporting ${shown.document} in Inventor...`);
+		}
+
+		const exported = earlier ?? await exportOrStart(shown);
 
 		showStatus(`Loading the Autodesk Viewer (${exported.files} files, ${sizeText(exported.bytes)})...`);
 		const viewing = await loadViewer();
@@ -281,6 +384,12 @@ async function load(): Promise<void> {
 			applyViewerTheme();
 			const loaded = `${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
 			showStatus(exported.reused ? `${loaded} No changes since the export from ${exportTime(exported.exportedAt)}.` : loaded);
+
+			if (earlier !== null) {
+				// The model knows it from the first load.
+				return;
+			}
+
 			app.updateModelContext({
 				content: [{
 					type: "text",
@@ -305,7 +414,12 @@ async function load(): Promise<void> {
 				page.cancel.disabled = false;
 			});
 	} catch (error) {
-		showStatus(failureForUser(error));
+		if (needsInventor(shown, error)) {
+			offerStart(shown, shown.processId === null ? "No Inventor that can open this model is running." : "The Inventor that had this model is closed.");
+		} else {
+			showStatus(failureForUser(error));
+		}
+
 		page.load.disabled = viewer !== null;
 		page.cancel.disabled = viewer !== null;
 	}
@@ -330,8 +444,10 @@ function expandView(): void {
 }
 
 page.load.addEventListener("click", () => {
-	expandView();
-	void load();
+	if (request !== null) {
+		expandView();
+		void load(request);
+	}
 });
 
 // Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
@@ -349,7 +465,7 @@ page.cancel.addEventListener("click", () => {
 // The handlers are set before connect, because the host can send the result as soon as the handshake ends.
 app.ontoolresult = (result) => {
 	const meta: Record<string, unknown> = result._meta ?? {};
-	request = readRequest(meta[ViewerKey]);
+	request = readRequest(meta[ViewerKey], meta[ReleaseKey], meta[ViewIdKey]);
 
 	if (request === null) {
 		showStatus(result.isError === true ? failure(result).message : "No model to show.");
@@ -357,13 +473,23 @@ app.ontoolresult = (result) => {
 	}
 
 	page.document.textContent = request.document;
-	page.facts.textContent = request.type === "assembly"
-		? `Assembly, ${request.components ?? 0} components, ${request.referencedFiles} referenced files.`
-		: "Part.";
+	const kind = request.type === "assembly" ? "Assembly" : "Part";
+	page.facts.textContent = request.type === "assembly" && request.components !== null
+		? `Assembly, ${request.components} components, ${request.referencedFiles ?? 0} referenced files.`
+		: `${kind}.`;
 	page.request.hidden = false;
 	page.load.disabled = false;
 	page.cancel.disabled = false;
-	showStatus("Nothing loads until you click Load.");
+
+	if (request.startsInventor && request.release !== null) {
+		offerStart(request, "Inventor is not running.");
+	} else {
+		showStatus("Nothing loads until you click Load.");
+	}
+
+	if (request.viewId !== null) {
+		void restore(request);
+	}
 };
 
 app.onhostcontextchanged = (context) => applyHostContext(context);

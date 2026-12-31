@@ -37,7 +37,9 @@ Checked with 19.28495.1 and 19.39161.7:
 - **Desktop decides from `tools/list` whether a tool has a panel.** `_meta.ui` only in a result shows none.
 - **Desktop starts the server two times.** One process gets the model's calls, and the other gets the panel's calls. State
 	in memory is lost between them, so it is in files. A tool that needs the state of the first process (ex. `inventor_stop`) must
-	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`.
+	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`. The chosen Inventor is such state: the panel's process has
+	`selection automatic`, which skips a hidden Inventor. So a panel tool that needs Inventor gets the process id from the
+	result of the model's call (see `ViewerBridge`).
 - **`callServerTool` of the panel library stops after 60 s**, and the call still runs in the server. Give a `timeout` for a call that
 	can take longer. Desktop let a panel call run for 124 s.
 - **Desktop stops a call of the model after 180 s** with `Request timed out`, and cancels it in the server. So the time after
@@ -51,7 +53,9 @@ Checked with 19.28495.1 and 19.39161.7:
 - `ui/update-model-context` answers `ok`, but the model did not know about the click. So the panel sends a message to
 	the chat, and that text does not say that the model has the result. Desktop asks the user before it sends it.
 - Desktop builds a panel again from the first result when the user comes back to the chat, so a panel must ask the server
-	if its question is closed (`inventor_question_state`).
+	if its question is closed (`inventor_question_state`). The viewer asks too (`inventor_view_export` with `reopen`), and loads
+	the earlier export when the user loaded that panel. The page and its graphics memory are gone when the user leaves.
+- One server process of Desktop gets the panel calls of all chats, and it stays when the user leaves a chat.
 - The model repeats a button name from the result. Name only the buttons that the panel shows.
 - A panel must report its height again when its content changes, or it shows a scroll bar.
 - On a theme change, Desktop sends only the `theme`. The page must set `color-scheme`, or `light-dark()` keeps the old

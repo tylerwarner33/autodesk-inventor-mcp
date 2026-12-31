@@ -6,6 +6,15 @@ The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
+## [5.3.1] - 2026-12-31
+
+### Fixed
+- **Load** in the viewer of Claude Desktop exports the model from the Inventor that Claude uses. Before, it failed when Inventor was hidden or when more than one Inventor was open, because the panel did not know which one has the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- When the Inventor that had the model is closed, the viewer panel offers **Start Inventor and Load**. It starts a hidden Inventor for the export, closes it after, and shows the model in the same panel. Before, you had to go back to the chat, and the panel could not load the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- When no Inventor is running, `inventor_view` shows the viewer panel for the full path of a saved part or assembly, with **Start Inventor and Load**. It starts your default Inventor release when that can open the file, or else the oldest installed one that can. Before, the call failed and showed no panel. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- When you come back to a chat, the viewer panel loads its model again by itself. Before, it showed **Load** again. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- The viewer panel waits up to 10 minutes for the export of a large model. Before, it stopped after 1 minute. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+
 ## [5.3.0] - 2026-12-30
 
 ### Added
