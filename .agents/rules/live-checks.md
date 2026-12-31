@@ -111,6 +111,12 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 - **Claude Desktop chat, with the confirmation off.** **Expect:** after about 2 minutes, Claude asks in the chat. When you say to end
 	it, the panel of `inventor_stop` shows End Inventor and Keep It.
 
+## The viewer with a chosen Inventor
+
+- **Claude Desktop chat, with two Inventors open** (ex. 2025 hidden and 2027 hidden). Ask Claude to show a part from one of them, and click
+	Load. **Expect:** the model shows. Before 5.2.3, the panel said that Inventor does not run. Two server processes over stdio showed
+	the same error and the fix on 2025, but no run in Claude Desktop did.
+
 ## Not covered by a test yet
 
 These are built, and no live run has shown them. Each can be a test of the `Live` level that makes and closes its own

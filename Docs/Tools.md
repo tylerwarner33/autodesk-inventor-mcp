@@ -59,7 +59,9 @@ panels (ex. Claude Desktop). A client that shows no panel does not list the tool
 
 1. The model calls `inventor_view`. The panel shows the document, and **Load** and **Cancel**. Nothing is exported yet,
 	because a large model takes time. Cancel exports nothing, and tells Claude that you canceled.
-2. When you click **Load**, the panel calls `inventor_view_export`. The SVF translator of Inventor exports the
+2. When you click **Load**, the panel calls `inventor_view_export`. The call goes to the Inventor process
+	that `inventor_view` used, also when it is hidden or when more than one Inventor runs. If that process is closed, the
+	call goes to the Inventor that the server uses. The SVF translator of Inventor exports the
 	document to `%LOCALAPPDATA%\TylerWarner\InventorMcp\Viewer\<export ID>\`. The export changes no document. The export ID
 	comes from the document name, so a new export of a model replaces the earlier one. An export of a document with
 	unsaved changes is never used again, because those changes can be gone at the next Load.

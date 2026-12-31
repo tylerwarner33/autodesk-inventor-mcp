@@ -20,6 +20,8 @@ interface ViewRequest {
 	type: string;
 	components: number | null;
 	referencedFiles: number;
+	/** The Inventor process that holds the document. Null in a result of an older server. */
+	processId: number | null;
 }
 
 /** The result of inventor_view_export. */
@@ -79,6 +81,7 @@ function readRequest(value: unknown): ViewRequest | null {
 			type: value.type,
 			components: typeof value.components === "number" ? value.components : null,
 			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : 0,
+			processId: typeof value.processId === "number" ? value.processId : null,
 		}
 		: null;
 }
@@ -127,10 +130,11 @@ function failureForUser(error: unknown): string {
 
 	switch (error.code) {
 		case "inventor-not-running":
-		case "release-required":
-		case "instance-required":
 		case "addin-not-deployed":
 			return `The export needs Inventor, and the Inventor release that this chat uses is not running. Start it, or ask Claude to start it. ${retry}`;
+		case "release-required":
+		case "instance-required":
+			return "More than one Inventor runs, and the one that had this model is closed. Ask Claude to show the model again.";
 		case "inventor-starting-or-no-bridge":
 			return `Inventor is still starting. Wait until it is ready. ${retry}`;
 		case "blocked-by-dialog":
@@ -228,8 +232,15 @@ async function readFile(exportId: string, path: string): Promise<Uint8Array<Arra
 	return base64ToBytes(firstText(result));
 }
 
-async function exportModel(documentName: string): Promise<ExportResult> {
-	const result = await app.callServerTool({ name: ExportTool, arguments: { documentName } });
+/**
+ * Exports the model in the Inventor process that inventor_view used. The host can send this call to a second server
+ * process, which does not know the Inventor that the chat uses.
+ */
+async function exportModel(shown: ViewRequest): Promise<ExportResult> {
+	const result = await app.callServerTool({
+		name: ExportTool,
+		arguments: { documentName: shown.documentName, ...(shown.processId === null ? {} : { processId: shown.processId }) },
+	});
 
 	if (result.isError === true) {
 		throw failure(result);
@@ -264,7 +275,7 @@ async function load(): Promise<void> {
 
 	try {
 		showStatus(`Exporting ${shown.document} in Inventor...`);
-		const exported = await exportModel(shown.documentName);
+		const exported = await exportModel(shown);
 
 		showStatus(`Loading the Autodesk Viewer (${exported.files} files, ${sizeText(exported.bytes)})...`);
 		const viewing = await loadViewer();

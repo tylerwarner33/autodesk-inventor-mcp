@@ -82,7 +82,8 @@ internal static partial class InventorTool
 				documentName = document.FullDocumentName,
 				type,
 				components = document is AssemblyDocument assembly ? assembly.ComponentDefinition.Occurrences.Count : (int?)null,
-				referencedFiles = document.AllReferencedDocuments.Count
+				referencedFiles = document.AllReferencedDocuments.Count,
+				processId = System.Environment.ProcessId
 			});
 			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
 
@@ -113,9 +114,10 @@ internal static partial class InventorTool
 	[McpServerTool(Name = ModelViewer.ExportTool, Title = "Export a model for the viewer", ReadOnly = true, OpenWorld = false)]
 	[Description("Only the viewer panel calls this tool, after the user clicks Load. A model must never call it.")]
 	public static async Task<CallToolResult> ViewExportAsync(
-		BridgeClient bridge,
+		ViewerBridge viewerBridge,
 		TimeProvider time,
 		[Description("The full document name that inventor_view gave the panel.")] string documentName,
+		[Description("The id of the Inventor process that inventor_view gave the panel.")] int? processId = null,
 		CancellationToken cancellationToken = default)
 	{
 		ViewerExports.DeleteOld(time.GetUtcNow());
@@ -125,7 +127,7 @@ internal static partial class InventorTool
 
 		// The snippet exports only when there is no earlier export of the unchanged files, or Inventor has unsaved changes
 		// in the model, because Inventor exports from memory and the files on disk do not show those changes.
-		object result = await SafeAsync(async () => await RunJsonSnippetAsync(bridge, ToolDocument + FindSvfTranslator + $$"""
+		object result = await SafeAsync(async () => await viewerBridge.RunAsync(processId, bridge => RunJsonSnippetAsync(bridge, ToolDocument + FindSvfTranslator + $$"""
 			Document document = ToolDocument();
 			List<Document> modelDocuments = [document, .. document.AllReferencedDocuments.Cast<Document>()];
 
@@ -162,7 +164,7 @@ internal static partial class InventorTool
 				unsaved,
 				files = modelDocuments.Select(static item => item.FullFileName).Where(static file => file.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
 			});
-			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
+			""", cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
 		// SafeAsync gives a bridge failure as an object, and a snippet result as JSON, so the code is read from the JSON
 		// that the panel gets.

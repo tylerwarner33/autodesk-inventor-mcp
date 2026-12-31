@@ -34,7 +34,9 @@ Checked with 19.28495.1 and 19.39161.7:
 - **Desktop decides from `tools/list` whether a tool has a panel.** `_meta.ui` only in a result shows none.
 - **Desktop starts the server two times.** One process gets the model's calls, and the other gets the panel's calls. State
 	in memory is lost between them, so it is in files. A tool that needs the state of the first process (ex. `inventor_stop`) must
-	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`.
+	not run in the panel: see `ToolPipeline.RunsAgainAfterAnswer`. The chosen Inventor is such state: the panel's process has
+	`selection automatic`, which skips a hidden Inventor. So a panel tool that needs Inventor gets the process id from the
+	result of the model's call (see `ViewerBridge`).
 - **`callServerTool` of the panel library stops after 60 s**, and the call still runs in the server. Give a `timeout` for a call that
 	can take longer. Desktop let a panel call run for 124 s.
 - **Desktop stops a call of the model after 180 s** with `Request timed out`, and cancels it in the server. So the time after

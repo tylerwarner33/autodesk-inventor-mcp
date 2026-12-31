@@ -1,5 +1,10 @@
+using TylerWarner.InventorMcp.Contracts;
+using TylerWarner.InventorMcp.Contracts.Models;
+using TylerWarner.InventorMcp.Server.Bridge;
 using TylerWarner.InventorMcp.Server.McpTools;
 using TylerWarner.InventorMcp.Server.Services;
+
+using Microsoft.Extensions.Logging.Abstractions;
 
 using ModelContextProtocol.Protocol;
 
@@ -249,6 +254,54 @@ public sealed class ViewerExportsTests : IDisposable
 		Assert.Contains("export-not-found", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
 	}
 
+	/// <summary>
+	/// 	The panel of Claude Desktop calls a server process that chose no Inventor, so the panel names the process.
+	/// </summary>
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task TheExportGoesToTheProcessOfThePanelAndKeepsTheChoiceOfTheOtherTools(bool hidden)
+	{
+		string assembly = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.iam");
+		string exportId = WriteExport(assembly, files: [assembly]);
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer);
+
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, TimeProvider.System, assembly, Environment.ProcessId, TestContext.Current.CancellationToken);
+		TestConnection connection = await inventor.AcceptAsync();
+		TestRequest request = await connection.ReadRequestAsync();
+		await connection.RespondAsync(request.Id, new ExecutionResult(true, "{\"reuse\":true}", "String", [], [], null, null, 1));
+		CallToolResult result = await export;
+
+		Assert.NotEqual(true, result.IsError);
+		Assert.Contains(exportId, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+		Assert.Null(shared.Chosen);
+		Assert.Null(shared.ChosenProcessId);
+		Assert.False(sharedClient.IsConnected);
+	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData(int.MaxValue)]
+	public async Task TheExportUsesTheInventorOfTheOtherToolsWhenTheProcessOfThePanelIsNotKnownOrClosed(int? processId)
+	{
+		await using TestPipeServer inventor = new();
+		inventor.Listen();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden: false);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden: false);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer);
+
+		CallToolResult result = await InventorTool.ViewExportAsync(bridge, TimeProvider.System, @"C:\Models\Grid.iam", processId, TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("release-required", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
 	public void Dispose()
 	{
 		ViewerExports.Root = _previousRoot;
@@ -256,6 +309,20 @@ public sealed class ViewerExportsTests : IDisposable
 		if (Directory.Exists(_root))
 			Directory.Delete(_root, recursive: true);
 	}
+
+	/// <summary>
+	/// 	An automatic selection that sees the test pipe, and an Inventor of a different release.
+	/// </summary>
+	private static ReleaseSelection SelectionWithASecondInventor(TestPipeServer inventor, bool hidden) => new(
+		inventor.Prefix,
+		environmentValue: string.Empty,
+		listPipes: () => [inventor.PipeName, BridgeProtocol.PipeNameFor(2027, Environment.ProcessId + 1, inventor.Prefix)],
+		inSession: static _ => true,
+		isAutomation: _ => hidden,
+		isAddInDeployed: static _ => true);
+
+	private static BridgeClient ClientOf(ReleaseSelection selection) => new(
+		NullLogger<BridgeClient>.Instance, new FakeDialogs(), TimeProvider.System, selection, static () => DialogSettings.Defaults, static _ => null, static _ => [], static _ => true, static _ => true);
 
 	/// <summary>
 	/// 	Writes a file of a model, saved one hour before the export.

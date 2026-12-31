@@ -1067,7 +1067,10 @@ Code execution inside a CAD process is the most dangerous capability here, and i
 	computer. The export folder name is the only state, because the two Desktop processes share no memory. The name
 	comes from the document name, so each model has one export, which the server start and each export delete after
 	one day. The export tool sends the earlier export again when no file in its list of model files changed and
-	Inventor has no unsaved changes in the model, also when no Inventor runs. See
+	Inventor has no unsaved changes in the model, also when no Inventor runs. The export needs the Inventor of the
+	model's process, which the panel's process does not know. So the result of `inventor_view` gives the panel the process
+	id, and the panel sends it with the export. `ViewerBridge` uses its own selection and connection for it, so a click
+	in a panel never changes the Inventor that the other tools use. See
 	`Docs/Tools.md`, "See a model in the viewer", and `.agents/rules/model-viewer.md`.
 - An execution result is cut in the server, at 40,000 characters of JSON text (10,000 for a failure), below the
 	limits of Claude Code. It keeps the start (70 %) and the end (30 %), because a snippet writes its summary last. The
