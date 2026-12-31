@@ -476,6 +476,36 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of the process then ends it.
 
+### A session closes the hidden Inventor that it leaves
+
+A session uses one Inventor. No user can see the hidden one that it leaves, so it would stay until the server ends.
+`inventor_start` and `inventor_use_release` close it (`ClosePreviousAsync`).
+
+- Only a hidden Inventor that this server started closes. One that the user sees stays.
+- The close comes after the switch, and only when the new Inventor answers. A start that fails closes nothing. When the
+	new one still loads, `inventor_session` lists the other one in `previous`, and the next switch closes it.
+- A hidden Inventor that has no bridge yet (ex. it still loads) stays, because its unsaved changes cannot be read. The result
+	names it.
+- All closes of one call get 8 s together. With the 45 s of a start, the call stays under the common client limit of 60 s. An
+	Inventor that needs longer to end is `still-closing`.
+- The request to quit has a deadline, 1 s before the end of the 8 s. A busy Inventor (ex. one that just loaded) runs a
+	request later, also when the server no longer waits. With no deadline, it quit some seconds after the result said that it
+	stays open. After the deadline it ignores the request, and the result is `not-closed`.
+- A start that returns `session-moved` closes nothing, because its result tells how to use the new Inventor. The call that
+	moved the session did the close. When that call closed the new Inventor, the result says so.
+- One switch and its close run at a time (`_switchGate`). Else a parallel switch could choose an Inventor that closes.
+- One snippet does the check for unsaved changes and the quit, so no document can change between them. With unsaved
+	changes it stays open and hidden, and the result tells the model to ask the user.
+- `PreviousInventorBridge` has its own selection and connection. With those of the session, a parallel write could
+	reach the wrong Inventor.
+- `keepPrevious` applies to one call. A mark that stays would also keep an Inventor that nobody asked to keep, because the
+	steps for unsaved changes use it.
+- Another session that chose this hidden Inventor by its `processId` loses it. Not selected: a check for other
+	connections. Claude Desktop runs two server processes, and the second one can stay connected to the same Inventor.
+- All chats of Claude Desktop use one server process for the tools, so they are one session here. A switch in one chat closes
+	the hidden Inventor of another chat, also after `keepPrevious` there. Not selected: a mark that stays, for the reason above.
+- Not selected: a question of the server. The new Inventor is in use then, and the model can ask in the chat of each client.
+
 ### The viewer starts its own Inventor
 
 When the Inventor of the model is closed, the user can click **Start Inventor and Load** in the viewer panel. The

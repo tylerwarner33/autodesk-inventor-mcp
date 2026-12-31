@@ -150,6 +150,17 @@ When a session ends with unsaved changes in its hidden Inventor, the window open
 close the documents, then click the close button: Inventor ends. With unsaved changes, the close button does not end
 it, and the window comes back.
 
+A session uses one Inventor. When Claude moves to another one (ex. from 2027 to 2025), the hidden Inventor that it used
+before closes. It stays open when a document in it has unsaved changes, and Claude asks you what to do. It also stays
+open when you see its window, or when it still loads. To work with both, tell Claude to keep both open. An Inventor that you
+or another session opened never closes. If you told another session to use the hidden Inventor of this one, that session loses it.
+
+In Claude Desktop, all chats are one session. So a chat that starts or selects another Inventor also closes the hidden one that
+another chat used, also when you told that chat to keep both open. An Inventor with unsaved changes stays open.
+
+To learn which Inventor a session uses, ask Claude. `inventor_session` gives the process in use, and `startedHere` lists
+the ones that this session started.
+
 A program that starts Inventor through COM (ex. a script with `Inventor.Application`) can get the hidden Inventor while
 it loads. The session then does not use it, and does not close it: `inventor_start` returns `inventor-taken`, and Claude
 starts another one. After the start, such a program gets its own Inventor. This needs the add-in of 4.1.0 or later.

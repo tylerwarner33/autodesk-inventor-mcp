@@ -133,6 +133,19 @@ internal static class ToolPipeline
 				dialogSettings))
 			.AddSingleton(provider =>
 			{
+				ReleaseSelection previousSelection = new();
+
+				return new PreviousInventorBridge(
+					new BridgeClient(
+						provider.GetRequiredService<ILogger<BridgeClient>>(),
+						provider.GetRequiredService<IBlockingDialogs>(),
+						provider.GetRequiredService<TimeProvider>(),
+						previousSelection,
+						dialogSettings),
+					previousSelection);
+			})
+			.AddSingleton(provider =>
+			{
 				ReleaseSelection viewerSelection = new();
 
 				return new ViewerBridge(

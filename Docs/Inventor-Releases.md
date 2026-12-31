@@ -46,6 +46,7 @@ and that this session uses. It never closes an Inventor that you or another sess
 	Claude can end it only after you confirm, and its unsaved changes are lost. Claude Desktop chat cannot do this: end that
 	`Inventor.exe` in Task Manager.
 - Other sessions that use the same Inventor lose it.
+- A hidden Inventor that a session started also closes when the session moves to another one. See `Docs/Tools.md`, "Start Inventor hidden or visible".
 - With `confirmWriteTools` (on by default), you confirm each call.
 - When the client restarts the server, the server forgets which Inventors it started. Close those yourself.
 

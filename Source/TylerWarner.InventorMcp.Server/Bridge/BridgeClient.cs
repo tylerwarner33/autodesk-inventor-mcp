@@ -236,6 +236,14 @@ internal sealed partial class BridgeClient(
 	internal bool IsConnected => HasLiveConnection;
 
 	/// <summary>
+	/// 	True when the pipe is connected to the Inventor that the session chose last.
+	/// </summary>
+	/// <remarks>
+	/// 	A change of the choice leaves the old connection open until the next call.
+	/// </remarks>
+	internal bool IsConnectedToChoice => HasLiveConnection && _connectedGeneration == _selection.Generation;
+
+	/// <summary>
 	/// 	True when the pipe is connected and the Inventor that hosts it still runs.
 	/// </summary>
 	/// <remarks>

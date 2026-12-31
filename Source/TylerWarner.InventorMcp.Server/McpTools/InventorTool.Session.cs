@@ -120,6 +120,9 @@ internal static partial class InventorTool
 
 		release says how this session picked its Inventor release (selection: chosen, environment or automatic), which
 		release it chose, and which releases run now. Change the release with inventor_use_release.
+		startedHere lists the processes that this session started: the user or another session opened each other one.
+		previous lists the hidden ones that this session left and that are still open. No user can see them, so tell the
+		user. To close one, choose it with inventor_use_release and keepPrevious true, call inventor_stop, and go back.
 
 		To wait for an Inventor that is still starting, set waitSeconds: the server polls the bridge for you, and never
 		starts Inventor. The wait stops early with blocked-by-dialog when a dialog holds the start, ex. a Vault sign-in:
@@ -153,7 +156,7 @@ internal static partial class InventorTool
 				return (object)new
 				{
 					session,
-					release = new { selection = selection.Source, chosen = selection.Chosen, chosenProcessId = selection.ChosenProcessId, running = selection.RunningReleases(), instances = Instances(selection) },
+					release = new { selection = selection.Source, chosen = selection.Chosen, chosenProcessId = selection.ChosenProcessId, running = selection.RunningReleases(), instances = Instances(selection), startedHere = started.Running(), previous = bridge.InventorProcessId is int inUse ? PreviousInventors(selection, started, inUse).Select(static instance => instance.ProcessId) : [] },
 					state
 				};
 			}),

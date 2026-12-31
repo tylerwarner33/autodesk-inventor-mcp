@@ -168,11 +168,16 @@ internal static partial class InventorTool
 	/// <summary>
 	/// 	Finds a hidden Inventor that this server started and that hosts the bridge.
 	/// </summary>
-	private static PipeInstance? FindHidden(ReleaseSelection selection, StartedInventors started, int? releaseYear, int? onlyProcess = null) =>
+	/// <remarks>
+	/// 	A start skips an Inventor that was told to quit. The cleanup at the end of the server does not, because a dialog can
+	/// 	hold that quit.
+	/// </remarks>
+	private static PipeInstance? FindHidden(ReleaseSelection selection, StartedInventors started, int? releaseYear, int? onlyProcess = null, bool skipClosing = false) =>
 		selection.RunningInstances().FirstOrDefault(instance =>
 			instance.IsAutomation
 			&& (onlyProcess is null || instance.ProcessId == onlyProcess)
 			&& started.Contains(instance.ProcessId)
+			&& (skipClosing is false || started.IsClosing(instance.ProcessId) is false)
 			&& (releaseYear is null || instance.ReleaseYear == releaseYear));
 
 	/// <summary>
