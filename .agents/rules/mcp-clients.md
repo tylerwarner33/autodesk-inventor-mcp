@@ -50,7 +50,9 @@ Checked with 19.28495.1 and 19.39161.7:
 - `ui/update-model-context` answers `ok`, but the model did not know about the click. So the panel sends a message to
 	the chat, and that text does not say that the model has the result. Desktop asks the user before it sends it.
 - Desktop builds a panel again from the first result when the user comes back to the chat, so a panel must ask the server
-	if its question is closed (`inventor_question_state`).
+	if its question is closed (`inventor_question_state`). The viewer asks too (`inventor_view_export` with `reopen`), and loads
+	the earlier export when the user loaded that panel. The page and its graphics memory are gone when the user leaves.
+- One server process of Desktop gets the panel calls of all chats, and it stays when the user leaves a chat.
 - The model repeats a button name from the result. Name only the buttons that the panel shows.
 - A panel must report its height again when its content changes, or it shows a scroll bar.
 - On a theme change, Desktop sends only the `theme`. The page must set `color-scheme`, or `light-dark()` keeps the old

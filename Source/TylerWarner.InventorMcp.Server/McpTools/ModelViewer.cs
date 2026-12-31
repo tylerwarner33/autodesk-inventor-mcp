@@ -52,6 +52,12 @@ internal static class ModelViewer
 	/// </summary>
 	public const string ReleaseKey = "inventormcp/viewer-release";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that holds the id of the panel. The host keeps the result, so a panel that it
+	/// 	builds again has the same id.
+	/// </summary>
+	public const string ViewIdKey = "inventormcp/viewer-id";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Viewer.html";
 
 	/// <summary>
@@ -143,7 +149,8 @@ internal static class ModelViewer
 	{
 		["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
 		[ViewerKey] = JsonSerializer.SerializeToNode(document),
-		[ReleaseKey] = releaseYear
+		[ReleaseKey] = releaseYear,
+		[ViewIdKey] = Guid.NewGuid().ToString("N")
 	};
 
 	private static string ReadHtml()

@@ -271,7 +271,7 @@ public sealed class ViewerExportsTests : IDisposable
 		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden);
 		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
 
-		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, assembly, Environment.ProcessId, cancellationToken: TestContext.Current.CancellationToken);
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, assembly, Environment.ProcessId, viewId: "panel", cancellationToken: TestContext.Current.CancellationToken);
 		TestConnection connection = await inventor.AcceptAsync();
 		TestRequest request = await connection.ReadRequestAsync();
 		await connection.RespondAsync(request.Id, new ExecutionResult(true, "{\"reuse\":true}", "String", [], [], null, null, 1));
@@ -282,6 +282,25 @@ public sealed class ViewerExportsTests : IDisposable
 		Assert.Null(shared.Chosen);
 		Assert.Null(shared.ChosenProcessId);
 		Assert.False(sharedClient.IsConnected);
+
+		// The host builds the panel again. The model comes back with no Inventor, until one of its files changes.
+		CallToolResult again = await ReopenAsync(bridge, assembly, "panel");
+		Assert.NotEqual(true, again.IsError);
+		Assert.Contains(exportId, Assert.IsType<TextContentBlock>(Assert.Single(again.Content)).Text, StringComparison.Ordinal);
+
+		AssertRefused("not-loaded", await ReopenAsync(bridge, assembly, "another panel"));
+
+		File.SetLastWriteTimeUtc(assembly, DateTime.UtcNow + TimeSpan.FromMinutes(1));
+		AssertRefused("model-changed", await ReopenAsync(bridge, assembly, "panel"));
+
+		static Task<CallToolResult> ReopenAsync(ViewerBridge bridge, string documentName, string viewId) =>
+			InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, documentName, viewId: viewId, reopen: true, cancellationToken: TestContext.Current.CancellationToken);
+
+		static void AssertRefused(string code, CallToolResult result)
+		{
+			Assert.True(result.IsError);
+			Assert.Contains(code, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+		}
 	}
 
 	[Theory]

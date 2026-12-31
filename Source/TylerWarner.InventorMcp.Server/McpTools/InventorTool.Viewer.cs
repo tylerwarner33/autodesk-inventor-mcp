@@ -122,9 +122,39 @@ internal static partial class InventorTool
 		[Description("The id of the Inventor process that inventor_view gave the panel.")] int? processId = null,
 		[Description("The Inventor release that inventor_view gave the panel. Only for startInventor.")] int? release = null,
 		[Description("True to start a hidden Inventor for this export and close it after, when the user clicked the button for it.")] bool startInventor = false,
+		[Description("The id that inventor_view gave the panel.")] string? viewId = null,
+		[Description("True when the host built the panel again: gives the earlier export only if the user loaded it in this panel, and never uses Inventor.")] bool reopen = false,
 		CancellationToken cancellationToken = default)
 	{
 		ViewerExports.DeleteOld(time.GetUtcNow());
+
+		if (reopen)
+		{
+			if (viewId is null || viewerBridge.WasLoaded(viewId) is false)
+				return PanelFailure("not-loaded", "The user did not load the model in this panel.");
+
+			return ViewerExports.FindUnchanged(documentName) is { } shown
+				? ViewerReady(shown, exportMilliseconds: 0, reused: true)
+				: PanelFailure("model-changed", "The model can have changed after the user loaded it. Click Load to show it again.");
+		}
+
+		CallToolResult result = await ExportForViewerAsync(viewerBridge, installations, documentName, processId, release, startInventor, cancellationToken).ConfigureAwait(false);
+
+		if (viewId is not null && result.IsError is not true)
+			viewerBridge.RememberLoaded(viewId);
+
+		return result;
+	}
+
+	private static async Task<CallToolResult> ExportForViewerAsync(
+		ViewerBridge viewerBridge,
+		InventorInstallations installations,
+		string documentName,
+		int? processId,
+		int? release,
+		bool startInventor,
+		CancellationToken cancellationToken)
+	{
 		string exportId = ViewerExports.ExportIdFor(documentName);
 		string folder = ViewerExports.NewWorkFolder(exportId);
 		ViewerModel? earlier = ViewerExports.FindUnchanged(documentName);

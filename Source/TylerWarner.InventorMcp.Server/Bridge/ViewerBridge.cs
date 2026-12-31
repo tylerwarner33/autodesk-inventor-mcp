@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 using TylerWarner.InventorMcp.Server.Services;
 
 namespace TylerWarner.InventorMcp.Server.Bridge;
@@ -31,6 +33,8 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 	/// 	Lets one panel call run at a time, because a change of the process closes the connection.
 	/// </summary>
 	private readonly SemaphoreSlim _gate = new(1, 1);
+
+	private readonly ConcurrentDictionary<string, bool> _loaded = new(StringComparer.Ordinal);
 
 	/// <summary>
 	/// 	Runs a call in the Inventor process of the panel.
@@ -66,6 +70,29 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 			},
 			cancellationToken).ConfigureAwait(false);
 	}
+
+	/// <summary>
+	/// 	Records that the user loaded the model of a panel.
+	/// </summary>
+	/// <remarks>
+	/// 	A host builds the panel again when the user comes back to the chat, and the new page knows nothing of the click.
+	/// 	See <c>.agents/rules/mcp-clients.md</c>.
+	/// </remarks>
+	/// <param name="viewId">
+	/// 	The id that the result of <c>inventor_view</c> gave the panel.
+	/// </param>
+	public void RememberLoaded(string viewId) => _ = _loaded.TryAdd(viewId, true);
+
+	/// <summary>
+	/// 	Tells if <see cref="RememberLoaded"/> recorded the panel in this server process.
+	/// </summary>
+	/// <param name="viewId">
+	/// 	The id of the panel.
+	/// </param>
+	/// <returns>
+	/// 	True when it did.
+	/// </returns>
+	public bool WasLoaded(string viewId) => _loaded.ContainsKey(viewId);
 
 	/// <summary>
 	/// 	The jobs of the Inventors that the viewer starts.

@@ -24,6 +24,8 @@ interface ViewRequest {
 	processId: number | null;
 	/** The Inventor release that had the document open, or null in a result of an older server. */
 	release: number | null;
+	/** The id of this panel, the same when the host builds the panel again. Null in a result of an older server. */
+	viewId: string | null;
 }
 
 /** The result of inventor_view_export. */
@@ -41,6 +43,7 @@ interface ExportResult {
 
 const ViewerKey = "inventormcp/viewer";
 const ReleaseKey = "inventormcp/viewer-release";
+const ViewIdKey = "inventormcp/viewer-id";
 const ExportTool = "inventor_view_export";
 const FileTool = "inventor_view_file";
 
@@ -82,7 +85,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function readRequest(value: unknown, release: unknown): ViewRequest | null {
+function readRequest(value: unknown, release: unknown, viewId: unknown): ViewRequest | null {
 	return isRecord(value) && typeof value.document === "string" && typeof value.documentName === "string" && typeof value.type === "string"
 		? {
 			document: value.document,
@@ -92,6 +95,7 @@ function readRequest(value: unknown, release: unknown): ViewRequest | null {
 			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : 0,
 			processId: typeof value.processId === "number" ? value.processId : null,
 			release: typeof release === "number" ? release : null,
+			viewId: typeof viewId === "string" ? viewId : null,
 		}
 		: null;
 }
@@ -246,13 +250,15 @@ async function readFile(exportId: string, path: string): Promise<Uint8Array<Arra
  * Exports the model in the Inventor process that inventor_view used. The host can send this call to a second server
  * process, which does not know the Inventor that the chat uses.
  */
-async function exportModel(shown: ViewRequest, startInventor: boolean): Promise<ExportResult> {
+async function exportModel(shown: ViewRequest, source: "running" | "start" | "earlier"): Promise<ExportResult> {
 	const result = await app.callServerTool({
 		name: ExportTool,
 		arguments: {
 			documentName: shown.documentName,
 			...(shown.processId === null ? {} : { processId: shown.processId }),
-			...(startInventor ? { release: shown.release, startInventor } : {}),
+			...(shown.viewId === null ? {} : { viewId: shown.viewId }),
+			...(source === "start" ? { release: shown.release, startInventor: true } : {}),
+			...(source === "earlier" ? { reopen: true } : {}),
 		},
 	}, { timeout: ExportTimeout });
 
@@ -286,7 +292,7 @@ let mayStartInventor = false;
  */
 async function exportOrStart(shown: ViewRequest): Promise<ExportResult> {
 	try {
-		return await exportModel(shown, false);
+		return await exportModel(shown, "running");
 	} catch (error) {
 		if (mayStartInventor === false || needsInventor(shown, error) === false) {
 			throw error;
@@ -295,7 +301,7 @@ async function exportOrStart(shown: ViewRequest): Promise<ExportResult> {
 
 	showStatus(`Starting a hidden Inventor ${shown.release} to export ${shown.document}. This can take a minute...`);
 
-	return exportModel(shown, true);
+	return exportModel(shown, "start");
 }
 
 function needsInventor(shown: ViewRequest, error: unknown): boolean {
@@ -309,19 +315,56 @@ function offerStart(shown: ViewRequest): void {
 	showStatus(`The Inventor that had this model is closed. "Start Inventor and Load" starts a hidden Inventor ${shown.release} for the export, and closes it after. It shows the model as it was last saved.`);
 }
 
-async function load(): Promise<void> {
-	if (request === null) {
+/**
+ * Loads the model again after the host built the panel again, ex. when the user comes back to the chat. It uses the
+ * export from before, so it needs no Inventor and no click: the user clicked Load in this panel already.
+ */
+async function restore(shown: ViewRequest): Promise<void> {
+	let exported: ExportResult;
+
+	try {
+		exported = await exportModel(shown, "earlier");
+	} catch (error) {
+		if (error instanceof ToolFailure && error.code === "model-changed" && page.load.disabled === false) {
+			showStatus(error.message);
+		}
+
+		// The user did not load it, or the server started again since. The panel waits for a click.
 		return;
 	}
 
-	const shown = request;
+	// A chat can have many of these panels, and each viewer takes graphics memory.
+	await inView();
+
+	if (page.load.disabled === false) {
+		await load(shown, exported);
+	}
+}
+
+/** Waits until the user can see the panel. */
+function inView(): Promise<void> {
+	return new Promise((resolve) => {
+		const observer = new IntersectionObserver((entries) => {
+			if (entries.some((entry) => entry.isIntersecting)) {
+				observer.disconnect();
+				resolve();
+			}
+		});
+		observer.observe(document.body);
+	});
+}
+
+async function load(shown: ViewRequest, earlier: ExportResult | null = null): Promise<void> {
 	const started = performance.now();
 	page.load.disabled = true;
 	page.cancel.disabled = true;
 
 	try {
-		showStatus(`Exporting ${shown.document} in Inventor...`);
-		const exported = await exportOrStart(shown);
+		if (earlier === null) {
+			showStatus(`Exporting ${shown.document} in Inventor...`);
+		}
+
+		const exported = earlier ?? await exportOrStart(shown);
 
 		showStatus(`Loading the Autodesk Viewer (${exported.files} files, ${sizeText(exported.bytes)})...`);
 		const viewing = await loadViewer();
@@ -338,6 +381,12 @@ async function load(): Promise<void> {
 			applyViewerTheme();
 			const loaded = `${shown.document}: ${exported.files} files, ${sizeText(exported.bytes)}, loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
 			showStatus(exported.reused ? `${loaded} No changes since the export from ${exportTime(exported.exportedAt)}.` : loaded);
+
+			if (earlier !== null) {
+				// The model knows it from the first load.
+				return;
+			}
+
 			app.updateModelContext({
 				content: [{
 					type: "text",
@@ -392,8 +441,10 @@ function expandView(): void {
 }
 
 page.load.addEventListener("click", () => {
-	expandView();
-	void load();
+	if (request !== null) {
+		expandView();
+		void load(request);
+	}
 });
 
 // Cancel exports nothing. The model does not see the panel, so a host that supports it gets the answer as context.
@@ -411,7 +462,7 @@ page.cancel.addEventListener("click", () => {
 // The handlers are set before connect, because the host can send the result as soon as the handshake ends.
 app.ontoolresult = (result) => {
 	const meta: Record<string, unknown> = result._meta ?? {};
-	request = readRequest(meta[ViewerKey], meta[ReleaseKey]);
+	request = readRequest(meta[ViewerKey], meta[ReleaseKey], meta[ViewIdKey]);
 
 	if (request === null) {
 		showStatus(result.isError === true ? failure(result).message : "No model to show.");
@@ -426,6 +477,10 @@ app.ontoolresult = (result) => {
 	page.load.disabled = false;
 	page.cancel.disabled = false;
 	showStatus("Nothing loads until you click Load.");
+
+	if (request.viewId !== null) {
+		void restore(request);
+	}
 };
 
 app.onhostcontextchanged = (context) => applyHostContext(context);

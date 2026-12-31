@@ -84,6 +84,10 @@ export. With no such export, the panel shows **Start Inventor and Load**. It
 starts a hidden Inventor of the same release, exports the saved file, and closes that Inventor. Changes that you did not
 save do not show. When you opened the model in Inventor before the click, the export uses that Inventor.
 
+When you leave the chat and come back, the client builds the panel again, and the model loads by itself from the same
+export. It shows **Load** instead when a file of the model changed, the export had unsaved changes, or the client
+started again.
+
 The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
 in the read-only tool set, and they do not ask for a confirmation.
 
