@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 
+using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Services;
 
 namespace TylerWarner.InventorMcp.Server.Bridge;
@@ -42,6 +43,9 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 	/// <param name="processId">
 	/// 	The process from the result of <c>inventor_view</c>, or null for a panel from before this value existed.
 	/// </param>
+	/// <param name="documentName">
+	/// 	The full document name of the model.
+	/// </param>
 	/// <param name="call">
 	/// 	The call. It gets the connection to use.
 	/// </param>
@@ -54,12 +58,19 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 	/// <returns>
 	/// 	The result of the call.
 	/// </returns>
-	public async Task<TResult> RunAsync<TResult>(int? processId, Func<BridgeClient, Task<TResult>> call, CancellationToken cancellationToken)
+	/// <exception cref="InventorBridgeException">
+	/// 	No Inventor that can open the model runs.
+	/// </exception>
+	public async Task<TResult> RunAsync<TResult>(int? processId, string documentName, Func<BridgeClient, Task<TResult>> call, CancellationToken cancellationToken)
 	{
 		// The user can restart Inventor while the panel stays in the chat. The export only reads, and it names the document
 		// in full, so it can then go to the Inventor that the other tools use.
 		if (processId is not int process || selection.RunningInstances().FirstOrDefault(instance => instance.ProcessId == process) is not { } inventor)
+		{
+			await RequireReleaseThatOpensAsync(documentName, cancellationToken).ConfigureAwait(false);
+
 			return await call(shared).ConfigureAwait(false);
+		}
 
 		return await RunExclusiveAsync(
 			viewer =>
@@ -69,6 +80,28 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 				return call(viewer);
 			},
 			cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	Refuses the Inventor of the other tools when it is older than the release that saved the model.
+	/// </summary>
+	/// <remarks>
+	/// 	It cannot open the file, so for this model no Inventor runs. With that code, the panel offers to start one.
+	/// 	When the release of the file is not known, the call runs and Inventor decides.
+	/// </remarks>
+	private async Task RequireReleaseThatOpensAsync(string documentName, CancellationToken cancellationToken)
+	{
+		if (Path.IsPathFullyQualified(documentName) is false || InventorFileRelease.Read(documentName) is not int savedYear)
+			return;
+
+		await shared.RequireConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+		if (shared.ReleaseYear is int runningYear && runningYear < savedYear)
+		{
+			throw new InventorBridgeException(
+				BridgeErrorCodes.NotRunning,
+				$"Inventor {runningYear} runs, but it cannot open this model, because Inventor {savedYear} saved it.");
+		}
 	}
 
 	/// <summary>

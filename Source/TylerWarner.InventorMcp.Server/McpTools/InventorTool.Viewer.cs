@@ -94,7 +94,11 @@ internal static partial class InventorTool
 
 		string? error = ErrorCodeOf(result);
 
-		if (error == BridgeErrorCodes.NotRunning && FactsOfClosedModel(selection, installations, documentName) is { } closed)
+		// The bridge gives the same code for an Inventor that still loads, that has no add-in, or that this session did not
+		// choose. The user can have the model open there with unsaved changes, so the model then gets the message of the bridge.
+		if (error == BridgeErrorCodes.NotRunning
+			&& installations.Running(releaseYear: null).All(static inventor => inventor.IsAutomation)
+			&& FactsOfClosedModel(selection, installations, documentName) is { } closed)
 		{
 			return ViewerPanel(
 				closed.Facts,
@@ -240,7 +244,7 @@ internal static partial class InventorTool
 
 		object result = await SafeAsync(async () => startInventor
 			? await RunInViewerInventorAsync(viewerBridge, ReleaseForViewer(installations, documentName, release), snippet, documentName, cancellationToken).ConfigureAwait(false)
-			: await viewerBridge.RunAsync(processId, bridge => RunJsonSnippetAsync(bridge, snippet, cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+			: await viewerBridge.RunAsync(processId, documentName, bridge => RunJsonSnippetAsync(bridge, snippet, cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
 		string? error = ErrorCodeOf(result);
 

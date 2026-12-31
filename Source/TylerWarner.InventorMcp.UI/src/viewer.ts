@@ -415,7 +415,7 @@ async function load(shown: ViewRequest, earlier: ExportResult | null = null): Pr
 			});
 	} catch (error) {
 		if (needsInventor(shown, error)) {
-			offerStart(shown, shown.processId === null ? "Inventor is not running." : "The Inventor that had this model is closed.");
+			offerStart(shown, shown.processId === null ? "No Inventor that can open this model is running." : "The Inventor that had this model is closed.");
 		} else {
 			showStatus(failureForUser(error));
 		}

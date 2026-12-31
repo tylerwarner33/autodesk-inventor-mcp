@@ -106,9 +106,13 @@ internal static partial class InventorTool
 	}
 
 	/// <summary>
-	/// 	Chooses the release for a file: the one of the session, or else the oldest one that can open the file, because a
-	/// 	newer release must migrate it first. When the release of the file is not known, the newest one can open it.
+	/// 	Chooses the release for a file: the one of the session, or else the default one of Windows, or else the oldest one.
+	/// 	It must be able to open the file. When the release of the file is not known, the newest one can open it.
 	/// </summary>
+	/// <remarks>
+	/// 	Each start makes its release the default for Inventor files and for COM, also a hidden start. So the default one
+	/// 	comes first, and the view of an old file does not change it. See <c>.agents/rules/hidden-inventor.md</c>.
+	/// </remarks>
 	private static int? ReleaseForClosedModel(ReleaseSelection selection, InventorInstallations installations, int? savedYear)
 	{
 		List<int> years =
@@ -125,7 +129,13 @@ internal static partial class InventorTool
 		if (selection.EnvironmentReleases is { } listed)
 			years = [.. years.Where(listed.Contains)];
 
-		return years.Count == 0 ? null : savedYear is null ? years[^1] : years[0];
+		if (years.Count == 0)
+			return null;
+
+		if (savedYear is null)
+			return years[^1];
+
+		return installations.DefaultYear() is int defaultYear && years.Contains(defaultYear) ? defaultYear : years[0];
 	}
 
 	/// <summary>

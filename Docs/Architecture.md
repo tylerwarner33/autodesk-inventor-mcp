@@ -488,10 +488,15 @@ panel's server process then starts a hidden Inventor, exports, and closes it (`I
 - `inventor_view` shows the panel also when no Inventor runs, from the file alone, like the panel of `inventor_start`. The
 	release comes from the text "2025.4 (Build ...)" in the file (`InventorFileRelease`). It was in each of 44 sample files
 	from 2017 to 2027, one time. When it is not found, the newest release starts, because it can open each file.
-- The oldest release that can open the file is better than the newest one, which migrates the file in memory first. That
+- The default release of Windows comes first when it can open the file. Each start, also a hidden one, makes its release the
+	default for Inventor files and for COM, so another choice would change it for the user and for other programs.
+- Else, the oldest release that can open the file is better than the newest one. A newer release migrates the file in memory, which
 	marks the file as changed, so an export in this Inventor ignores the mark. If not, no later Load could use the export again.
 - When more than one Inventor runs and the session chose none, the call still fails, and the model asks the user which one.
-	The model can have unsaved changes in one of them.
+	The model can have unsaved changes in one of them. The same is true for an Inventor that still loads, or that has no
+	add-in: the bridge reports it as `inventor-not-running` too, so `inventor_view` also reads the process list.
+- An Inventor older than the release that saved the file cannot open it. For the panel it counts as not running, so the
+	panel offers the start.
 - Not selected: a message to the chat that asks the model for `inventor_start`. The new Inventor belongs to the other
 	server process, and the old panel cannot find it.
 
