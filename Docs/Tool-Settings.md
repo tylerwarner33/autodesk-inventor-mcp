@@ -73,6 +73,108 @@ minutes.
 
 </details>
 
+## A write call in each client
+
+The path to Inventor is the same in each client. Only the question before a write is different. A read has no question. The client can
+also show its own permission prompt before the call reaches the server.
+
+<details>
+<summary><b>Claude Code</b> (a question in the terminal)</summary>
+
+The server asks through MCP elicitation, and the call waits for your answer.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant C as Claude Code
+    participant S as MCP server
+    participant A as Add-in in Inventor
+    C->>S: Tool call
+    S->>C: Question (elicitation)
+    C->>U: Question in the terminal
+    alt You allow the call
+        U->>C: Yes
+        C->>S: Accept
+        S->>A: Request
+        A-->>S: Response
+        S-->>C: Tool result
+    else You deny the call
+        U->>C: No
+        C->>S: Decline
+        S-->>C: Denied, nothing was done
+    end
+```
+
+</details>
+
+<details>
+<summary><b>Claude Desktop chat</b> (a panel under the call)</summary>
+
+Claude Desktop does not offer elicitation to a local server, so the server shows an MCP App panel. The first call ends when the panel
+shows. Claude Desktop runs the server two times: one process gets the calls of Claude, and the other gets the clicks in the panel.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant C as Claude Desktop
+    participant S1 as MCP server<br/>(calls of Claude)
+    participant S2 as MCP server<br/>(clicks in the panel)
+    participant A as Add-in in Inventor
+    C->>S1: Tool call
+    S1-->>C: The call waits for you (MCP App panel)
+    C->>U: Panel under the call
+    alt You allow the call
+        U->>C: Allow Once or Always Allow
+        C->>S2: Your answer
+        S2->>A: Request
+        A-->>S2: Response
+        S2-->>C: Result in the panel
+    else You deny the call
+        U->>C: Deny
+        C->>S2: Your answer
+        S2-->>C: Denied, nothing was done
+    end
+    note over U,C: The panel sends a short message<br/>to the chat, so Claude continues
+```
+
+</details>
+
+<details>
+<summary><b>Visual Studio Code</b> (a form of Visual Studio Code)</summary>
+
+The server asks through MCP elicitation, as in Claude Code. Visual Studio Code also has MCP App panels, but the server uses a panel for the
+question only when the client has no elicitation. In Autopilot, Visual Studio Code cancels the question, so the write does not run.
+This is from the [Visual Studio Code documentation](https://code.visualstudio.com/api/extension-guides/ai/mcp). It was not tested with this
+server.
+
+```mermaid
+sequenceDiagram
+    actor U as You
+    participant C as Visual Studio Code
+    participant S as MCP server
+    participant A as Add-in in Inventor
+    C->>S: Tool call
+    S->>C: Question (elicitation)
+    alt You allow the call
+        C->>U: Form
+        U->>C: Yes
+        C->>S: Accept
+        S->>A: Request
+        A-->>S: Response
+        S-->>C: Tool result
+    else You deny the call
+        C->>U: Form
+        U->>C: No
+        C->>S: Decline
+        S-->>C: Denied, nothing was done
+    else Autopilot
+        C->>S: Cancel, with no form
+        S-->>C: Denied, nothing was done
+    end
+```
+
+</details>
+
 ## Always Allow
 
 Always Allow lets one tool run with no question, in each client. To be asked again, remove its name from

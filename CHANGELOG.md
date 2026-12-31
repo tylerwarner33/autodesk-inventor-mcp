@@ -2,11 +2,11 @@
 
 The changes to the TylerWarner Inventor MCP Server that users see.
 Each pull request adds one section with a new version, so many versions can have the same date.
-The version is also `<Version>` in `Directory.Build.props`, which the README version badge reads.
+The version is also `<Version>` in `Directory.Build.props`.
 The newest version is first. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/): a `Breaking` entry bumps the major version, an `Added` entry the minor version, and other entries the patch version.
 See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
-## [5.2.3] - 2026-12-31
+## [5.3.1] - 2026-12-31
 
 ### Fixed
 - **Load** in the viewer of Claude Desktop exports the model from the Inventor that Claude uses. Before, it failed when Inventor was hidden or when more than one Inventor was open, because the panel did not know which one has the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
@@ -14,6 +14,24 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - When no Inventor is running, `inventor_view` shows the viewer panel for the full path of a saved part or assembly, with **Start Inventor and Load**. It starts the oldest installed release that can open the file. Before, the call failed and showed no panel. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
 - When you come back to a chat, the viewer panel loads its model again by itself. Before, it showed **Load** again. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
 - The viewer panel waits up to 10 minutes for the export of a large model. Before, it stopped after 1 minute. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+
+## [5.3.0] - 2026-12-30
+
+### Added
+- Each GitHub release has the MSI, for a PC with no .NET SDK. It needs no .NET and no administrator rights. It is not signed, so Windows can warn about it. See `Docs/Install-With-MSI.md`. ([PR #92](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/92))
+
+## [5.2.3] - 2026-12-30
+
+### Changed
+- nuget.org and GitHub show the same README. It is shorter, and has the install, update and uninstall commands first. The version badge shows the version on nuget.org. The full privacy text is now in `PRIVACY.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+- `Docs/Tool-Settings.md` has a diagram of a write call for Claude Code, Claude Desktop chat and Visual Studio Code. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+- The MSI guide is now `Docs/Install-With-MSI.md`. It was `Docs/Installer.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+
+### Fixed
+- The nuget.org page no longer shows a warning about a missing `server.json` file. The "MCP Server" tab now shows an entry for Visual Studio Code. That entry does not install the Inventor add-in, so run the `install` command first. See `Docs/Install-With-NuGet.md`. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
+
+### Removed
+- `Docs/Migrating-To-4.0.md`, the guide to move a 3.x install to 4.0. The 4.0.0 entry below links to the last copy. ([PR #91](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/91))
 
 ## [5.2.2] - 2026-12-30
 
@@ -108,7 +126,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 - The server no longer answers the iLogic Security Alert or the iLogic Security Advisor. The values `"Run the rule"`, `"Don't run the rule"` and `"OK"` of `iLogicSecurityAlert` and `iLogicSecurityAdvisor` in `DialogSettings.json` are gone. If your own file has them, remove them, and answer these dialogs in Inventor. See `Docs/Dialog-Settings.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
 ### Added
-- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Installer.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
+- An installer (MSI) for a PC with no .NET SDK, no Node.js and no administrator rights. It installs the server and the add-in for the Inventor releases that you select, and can add the server to Claude Code and Claude Desktop. It is not signed yet, so it is for testing only. See `Docs/Install-With-MSI.md`. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - `TylerWarner.InventorMcp.Server.exe register` and `unregister` add and remove the server in Claude Code and Claude Desktop. An entry that starts another command stays, unless you give `--force`. The last page of the installer shows the result, and can try again (ex. after you quit Claude Desktop). ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 - A [code signing policy](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/601745d1d381ea2ea6de210bad2dca6517c78ae8/CODE_SIGNING_POLICY.md), and a privacy section in the README. ([PR #73](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/73))
 
@@ -184,7 +202,7 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [4.0.0] - 2026-12-18
 
 ### Breaking
-- The server is now `TylerWarner.InventorMcp`. To move a 3.x install, follow `Docs/Migrating-To-4.0.md`. No 4.0 code reads a 3.x name. The tools and the `INVENTORMCP_*` variables keep their names. ([PR #68](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/68))
+- The server is now `TylerWarner.InventorMcp`. To move a 3.x install, follow the [migration guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/6becb48/Docs/Migrating-To-4.0.md). No 4.0 code reads a 3.x name. The tools and the `INVENTORMCP_*` variables keep their names. ([PR #68](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/68))
 	- The package is `TylerWarner.InventorMcp.Server`. Change `InventorMcp.Server` in each client entry.
 	- The add-in is `TylerWarner.InventorMcp.AddIn`, "TylerWarner Inventor MCP Bridge". Remove the 3.x add-in, and deploy the add-in again.
 	- The settings, the logs and the local feed are in `%LOCALAPPDATA%\TylerWarner\InventorMcp`. Move your own `ToolSettings.json` and `DialogSettings.json` there.

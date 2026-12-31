@@ -78,9 +78,16 @@ You can close and open Inventor again without a restart of Claude.
 | Properties | "Show the iProperties", "Set the part number" |
 | Health | "Is anything sick?", "Why did that feature fail?" |
 | Activity | "What did my automation just do?" |
-| Geometry | "Add four holes on the top face", "Fillet the vertical edges" |
+| Geometry | "Add four 9 mm holes on the top face, one in each corner, 20 mm from the edges", "Fillet the vertical edges by 5 mm" |
+| Viewer | "Show me `C:\Temp\Mounting Plate.ipt` in the chat" (Claude Desktop) |
+| Drawings | "Auto-balloon the isometric view, and correct balloons that overlap" |
+| iLogic | "Explain the iLogic rules of this assembly: what starts each one, and what it changes" |
+| Test copies | "Make a test copy of this assembly, set Width to 80 in on the copy, and list what is different" |
 | API help | "What arguments does `AddDrilledByDistanceExtent2` take?" |
 | Plugin development | "Run my plugin's build against these payloads", "Measure the balloons on that drawing" |
+
+The README has a full example for most of these. When a model uses library parts, name its project (`.ipj`) in the request: with
+another project active, Inventor does not find those parts, and a rule or a balloon can fail with no clear message.
 
 For work that no tool covers (ex. geometry), Claude writes and runs a C# snippet against the Inventor API.
 

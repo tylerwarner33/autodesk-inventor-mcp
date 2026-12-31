@@ -25,7 +25,7 @@ Get the server only from [nuget.org](https://www.nuget.org/packages/TylerWarner.
 - **From a release.** GitHub records the commit and the workflow that built the file:
 
 ```powershell
-gh attestation verify <file>.nupkg --repo tylerwarner33/autodesk-inventor-mcp
+gh attestation verify <file> --repo tylerwarner33/autodesk-inventor-mcp
 ```
 
 The second check does not work for a file from nuget.org, because the signature of nuget.org changes the file.

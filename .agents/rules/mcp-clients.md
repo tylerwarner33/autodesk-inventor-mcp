@@ -22,6 +22,9 @@ and its version here. The checks to repeat are in `.agents/rules/live-checks.md`
 | Claude Code 2.1.355, interactive | Shows the question, with Decline selected by default. It can answer two input requests in one call (the release form, then the window question) |
 | Claude Code, `claude -p` | Declares elicitation, but answers `cancel` in 2 to 3 ms. See `.agents/rules/hidden-inventor.md`, "How a run with no person differs" |
 | Claude Desktop 19.28495.1, chat | Does not declare it for a local server, so the server shows a panel. It sends only `initialize` at 2025-11-25, and disconnects from a server that answers 2026-07-28 |
+| Visual Studio Code, Copilot | Not tested. Its documentation of 2026-12-15 says that it shows a form, cancels the question in Autopilot, and declines it with no active turn |
+
+`Docs/Tool-Settings.md`, "A write call in each client", has a diagram for each client. Change it with this table.
 
 **Claude Code 2.1.358 moves a call to a background task after 120 s**, and the model goes on. A question of that call still shows,
 also after the turn of the model ended. After the answer, the result goes to the model, which then starts a new turn. So the

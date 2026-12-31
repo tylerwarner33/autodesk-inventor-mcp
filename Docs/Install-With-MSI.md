@@ -3,8 +3,10 @@
 The installer puts the server and the add-in on a PC with Autodesk Inventor 2025, 2026 or 2027.
 It needs no .NET SDK, no Node.js, no copy of this repository and no administrator rights.
 
-> **The installer has no release.** Build it with the steps at the end of this page. It is not signed, so Windows SmartScreen and
-> security software can warn about it or block it. To install from nuget.org, see `Docs/Install-With-NuGet.md`.
+Download it from the [releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/releases). To check the file, see
+`SECURITY.md`, "Check a download". To install from nuget.org, see `Docs/Install-With-NuGet.md`.
+
+> **The installer is not signed.** Windows SmartScreen and security software can warn about it or block it.
 
 ## Install
 
@@ -33,7 +35,7 @@ The installer changes nothing when one of these is true, and says which one:
 
 ## Update, change and remove
 
-- **Update:** run the MSI of the newer version. It keeps the selected releases, the settings and the client entries.
+- **Update:** run the MSI of the newer version. Claude does not tell you about a newer version, so look at the releases. The MSI keeps the selected releases, the settings and the client entries.
 - **Change the releases:** Windows Settings, Apps, Installed apps, Modify. If Windows shows no Modify, run the same MSI again.
 - **Remove:** Windows Settings, Apps, Installed apps, Uninstall. It removes the client entries that start this server. The logs
 	and the settings stay. Delete that folder by hand if you do not need them.

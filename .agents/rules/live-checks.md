@@ -114,7 +114,7 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 ## The viewer with a chosen Inventor
 
 - **Claude Desktop chat, with a hidden Inventor.** Let Claude start Inventor hidden, ask for an assembly, and click Load. **Expect:** the
-	model shows. Before 5.2.3, the panel said that Inventor does not run. A run on 2025 with 95 referenced files showed the model.
+	model shows. Before 5.3.1, the panel said that Inventor does not run. A run on 2025 with 95 referenced files showed the model.
 - **Claude Desktop chat, after a Load.** Look at another chat, and come back. **Expect:** the model shows again with no click. The panel
 	page in a browser and Claude Desktop did this.
 - **Claude Desktop chat, with no Inventor.** Close each Inventor, and ask Claude to show the full path of a saved assembly.
