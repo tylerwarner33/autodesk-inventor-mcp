@@ -471,6 +471,21 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of the process then ends it.
 
+### A session closes the hidden Inventor that it leaves
+
+A session uses one Inventor. No user can see the hidden one that it leaves, so it would stay until the server ends.
+`inventor_start` and `inventor_use_release` close it (`ClosePreviousAsync`).
+
+- Only a hidden Inventor that this server started closes. One that the user sees stays.
+- The close comes after the switch, and only when the new Inventor answers. A start that fails closes nothing. When the
+	new one still loads, `inventor_session` lists the other one in `previous`, and the next switch closes it.
+- One snippet does the check for unsaved changes and the quit, so no document can change between them. With unsaved
+	changes it stays open and hidden, and the result tells the model to ask the user.
+- `PreviousInventorBridge` has its own selection and connection. With those of the session, a parallel write could
+	reach the wrong Inventor.
+- `keepPrevious` keeps each Inventor that the session started, also after a later switch, for work with two releases.
+- Not selected: a question of the server. The new Inventor is in use then, and the model can ask in the chat of each client.
+
 ### A hidden Inventor ends with the server
 
 `HiddenInventorJobs` puts each hidden Inventor in its own job object with `KILL_ON_JOB_CLOSE`. Only the server holds the

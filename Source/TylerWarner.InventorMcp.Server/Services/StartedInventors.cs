@@ -22,6 +22,7 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 	private readonly Dictionary<int, DateTime> _started = [];
 	private readonly HashSet<int> _shielded = [];
 	private readonly HashSet<int> _hung = [];
+	private readonly HashSet<int> _kept = [];
 	private readonly Lock _gate = new();
 
 	/// <summary>
@@ -40,7 +41,35 @@ internal sealed class StartedInventors(Func<int, DateTime?>? readStartTime = nul
 			_started[processId] = startTime;
 			_ = _shielded.Remove(processId);
 			_ = _hung.Remove(processId);
+			_ = _kept.Remove(processId);
 		}
+	}
+
+	/// <summary>
+	/// 	Records that the user wants the process to stay open when the session uses another one.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void Keep(int processId)
+	{
+		lock (_gate)
+			_ = _kept.Add(processId);
+	}
+
+	/// <summary>
+	/// 	Tells if <see cref="Keep"/> recorded the process.
+	/// </summary>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	/// <returns>
+	/// 	True when it did.
+	/// </returns>
+	public bool IsKept(int processId)
+	{
+		lock (_gate)
+			return _kept.Contains(processId);
 	}
 
 	/// <summary>

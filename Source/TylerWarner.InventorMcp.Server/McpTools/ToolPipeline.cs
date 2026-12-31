@@ -131,6 +131,19 @@ internal static class ToolPipeline
 				provider.GetRequiredService<TimeProvider>(),
 				provider.GetRequiredService<ReleaseSelection>(),
 				dialogSettings))
+			.AddSingleton(provider =>
+			{
+				ReleaseSelection previousSelection = new();
+
+				return new PreviousInventorBridge(
+					new BridgeClient(
+						provider.GetRequiredService<ILogger<BridgeClient>>(),
+						provider.GetRequiredService<IBlockingDialogs>(),
+						provider.GetRequiredService<TimeProvider>(),
+						previousSelection,
+						dialogSettings),
+					previousSelection);
+			})
 			// Singleton because it indexes a 12 MB documentation file once and holds the result.
 			.AddSingleton<ApiReferenceService>()
 			.AddSingleton(skillCatalog)

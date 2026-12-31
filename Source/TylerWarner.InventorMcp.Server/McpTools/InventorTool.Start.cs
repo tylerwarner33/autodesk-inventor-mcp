@@ -53,7 +53,11 @@ internal static partial class InventorTool
 
 		Set newInstance only when the user asks for one more Inventor of a release that already runs (ex. a second
 		Inventor 2026). It always starts a new process, and this session then uses that process only. The Inventor
-		processes that already run, and the sessions that use them, do not change.
+		processes of the user and of other sessions do not change.
+
+		A session uses one Inventor. When this call moves the session to another one, it closes the hidden Inventor that
+		this session started before, and previousInventors tells the result. One with unsaved changes stays open: ask the
+		user. Set keepPrevious only when the user wants to work with both.
 
 		Leave hidden out unless the user says how Inventor must start. The user's setting then decides, and can ask the user.
 		Set hidden to true when the user wants Inventor in the background, with no window and no Vault sign-in prompt, and
@@ -85,6 +89,7 @@ internal static partial class InventorTool
 		InventorInstallations installations,
 		StartedInventors started,
 		HiddenInventorJobs jobs,
+		PreviousInventorBridge previous,
 		SafetySettings settings,
 		ClientSession session,
 		RequestContext<CallToolRequestParams> context,
@@ -92,7 +97,31 @@ internal static partial class InventorTool
 		[Description("Release year to start, ex. 2025. Omit to start the release this session uses, or the only release with the add-in deployed, or to let the user choose.")] int? version = null,
 		[Description("True to start one more Inventor process even when the release already runs. Only when the user asks for it. Default false.")] bool newInstance = false,
 		[Description("True to start a separate Inventor with no window, for this session only. A hidden Inventor that this server started and that still runs is used again. False to start Inventor with its window. Omit it to let the user's setting decide.")] bool? hidden = null,
+		[Description(KeepPreviousDescription)] bool keepPrevious = false,
 		CancellationToken cancellationToken = default)
+	{
+		object result = await StartOrUseAsync(bridge, selection, installations, started, jobs, settings, session, context, progress, version, newInstance, hidden, cancellationToken).ConfigureAwait(false);
+
+		return await ClosePreviousAsync(result, bridge, selection, started, previous, keepPrevious, cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	Starts an Inventor, or uses one that runs. It closes nothing.
+	/// </summary>
+	private static async Task<object> StartOrUseAsync(
+		BridgeClient bridge,
+		ReleaseSelection selection,
+		InventorInstallations installations,
+		StartedInventors started,
+		HiddenInventorJobs jobs,
+		SafetySettings settings,
+		ClientSession session,
+		RequestContext<CallToolRequestParams> context,
+		IProgress<ProgressNotificationValue> progress,
+		int? version,
+		bool newInstance,
+		bool? hidden,
+		CancellationToken cancellationToken)
 	{
 		// A release that is named, or already chosen, is the one that this call is about.
 		int? requested = version ?? selection.Chosen;

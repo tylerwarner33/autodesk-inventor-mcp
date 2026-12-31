@@ -2,6 +2,7 @@ using System.ComponentModel;
 
 using TylerWarner.InventorMcp.Contracts;
 using TylerWarner.InventorMcp.Server.Bridge;
+using TylerWarner.InventorMcp.Server.Services;
 
 using ModelContextProtocol.Server;
 
@@ -26,12 +27,20 @@ internal static partial class InventorTool
 		with the id, the start time and the window title of each process. Ask the user which one to use, then call this
 		with the version and its processId. inventor_session lists the processes. The session then reaches that process
 		only.
+
+		startedHere lists the processes that this session started. The user or another session opened each other one.
+		A session uses one Inventor: when this call moves the session to another one, it closes the hidden Inventor that
+		this session started before, and previousInventors tells the result. One with unsaved changes stays open: ask the
+		user. Set keepPrevious only when the user wants to work with both.
 		""")]
 	public static async Task<object> UseReleaseAsync(
 		BridgeClient bridge,
 		ReleaseSelection selection,
+		StartedInventors started,
+		PreviousInventorBridge previous,
 		[Description("Release year, ex. 2025. Use 0 or omit it to clear the choice.")] int? version = null,
 		[Description("The id of the Inventor process to use, when more than one Inventor of the release runs. Needs a version.")] int? processId = null,
+		[Description(KeepPreviousDescription)] bool keepPrevious = false,
 		CancellationToken cancellationToken = default)
 	{
 		if (processId is int process)
@@ -53,7 +62,7 @@ internal static partial class InventorTool
 
 			selection.ChooseProcess(releaseOfProcess, process);
 
-			return await DescribeChoiceAsync(bridge, selection, cancellationToken).ConfigureAwait(false);
+			return await DescribeSwitchAsync().ConfigureAwait(false);
 		}
 
 		if (version is int year and not 0 && InventorReleases.TryGetSoftwareVersion(year, out _) is false)
@@ -68,10 +77,19 @@ internal static partial class InventorTool
 
 		selection.Choose(version is 0 ? null : version);
 
-		return await DescribeChoiceAsync(bridge, selection, cancellationToken).ConfigureAwait(false);
+		return await DescribeSwitchAsync().ConfigureAwait(false);
+
+		async Task<object> DescribeSwitchAsync() => await ClosePreviousAsync(
+			await DescribeChoiceAsync(bridge, selection, started, cancellationToken).ConfigureAwait(false),
+			bridge,
+			selection,
+			started,
+			previous,
+			keepPrevious,
+			cancellationToken).ConfigureAwait(false);
 	}
 
-	private static async Task<object> DescribeChoiceAsync(BridgeClient bridge, ReleaseSelection selection, CancellationToken cancellationToken)
+	private static async Task<object> DescribeChoiceAsync(BridgeClient bridge, ReleaseSelection selection, StartedInventors started, CancellationToken cancellationToken)
 	{
 		bool bridgeAnswers = false;
 		string? problem = null;
@@ -96,6 +114,7 @@ internal static partial class InventorTool
 			bridgeAnswers,
 			runningReleases = selection.RunningReleases(),
 			runningInstances = Instances(selection),
+			startedHere = started.Running(),
 			problem
 		};
 	}

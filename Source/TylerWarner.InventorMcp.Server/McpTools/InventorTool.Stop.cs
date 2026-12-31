@@ -88,7 +88,7 @@ internal static partial class InventorTool
 			{
 				error = "not-this-session",
 				message = $"This session uses {(sessionProcess is int used ? $"the Inventor process {used}" : "no Inventor process")}, not {processId}. " +
-					$"Nothing was closed. To close {processId}, ask the user, then call inventor_use_release with its release and processId, and call inventor_stop again.",
+					$"Nothing was closed. To close {processId}, ask the user, then call inventor_use_release with its release, its processId and keepPrevious true, and call inventor_stop again.",
 				startedHere = started.Running()
 			};
 		}
