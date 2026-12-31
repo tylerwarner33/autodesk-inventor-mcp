@@ -480,6 +480,13 @@ panel's server process then starts a hidden Inventor, exports, and closes it (`I
 - It has its own `HiddenInventorJobs`, whose flag never goes off, so Windows ends it with the server. It holds no work of
 	the user, so the server also ends it when it does not quit.
 - The panel first tries an Inventor that runs, and starts one only after a click on that button.
+- `inventor_view` shows the panel also when no Inventor runs, from the file alone, like the panel of `inventor_start`. The
+	release comes from the text "2025.4 (Build ...)" in the file (`InventorFileRelease`). It was in each of 44 sample files
+	from 2017 to 2027, one time. When it is not found, the newest release starts, because it can open each file.
+- The oldest release that can open the file is better than the newest one, which migrates the file in memory first. That
+	marks the file as changed, so an export in this Inventor ignores the mark. If not, no later Load could use the export again.
+- When more than one Inventor runs and the session chose none, the call still fails, and the model asks the user which one.
+	The model can have unsaved changes in one of them.
 - Not selected: a message to the chat that asks the model for `inventor_start`. The new Inventor belongs to the other
 	server process, and the old panel cannot find it.
 

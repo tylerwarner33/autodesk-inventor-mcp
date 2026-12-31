@@ -64,6 +64,71 @@ internal static partial class InventorTool
 	}
 
 	/// <summary>
+	/// 	The document of the panel when no Inventor runs. The panel then offers to start one.
+	/// </summary>
+	/// <param name="selection">
+	/// 	The release that the session chose, and the releases that the environment lists.
+	/// </param>
+	/// <param name="installations">
+	/// 	The installed releases.
+	/// </param>
+	/// <param name="documentName">
+	/// 	The document that the model named.
+	/// </param>
+	/// <returns>
+	/// 	The facts and the release that opens the file, or null when only a running Inventor can show the document: it is
+	/// 	not the full path of a saved part or assembly, or no release with the add-in can open it.
+	/// </returns>
+	internal static (JsonElement Facts, int ReleaseYear)? FactsOfClosedModel(ReleaseSelection selection, InventorInstallations installations, string? documentName)
+	{
+		if (documentName is null || Path.IsPathFullyQualified(documentName) is false || File.Exists(documentName) is false)
+			return null;
+
+		string? type = Path.GetExtension(documentName).ToUpperInvariant() switch
+		{
+			".IPT" => "part",
+			".IAM" => "assembly",
+			_ => null
+		};
+
+		if (type is null || ReleaseForClosedModel(selection, installations, InventorFileRelease.Read(documentName)) is not int releaseYear)
+			return null;
+
+		JsonElement facts = JsonSerializer.SerializeToElement(new
+		{
+			document = Path.GetFileName(documentName),
+			documentName,
+			type,
+			startsInventor = ViewerExports.FindUnchanged(documentName) is null
+		});
+
+		return (facts, releaseYear);
+	}
+
+	/// <summary>
+	/// 	Chooses the release for a file: the one of the session, or else the oldest one that can open the file, because a
+	/// 	newer release must migrate it first. When the release of the file is not known, the newest one can open it.
+	/// </summary>
+	private static int? ReleaseForClosedModel(ReleaseSelection selection, InventorInstallations installations, int? savedYear)
+	{
+		List<int> years =
+		[
+			.. installations.FindInstalled()
+				.Where(release => release.AddInDeployed && (savedYear is null || release.Year >= savedYear))
+				.Select(static release => release.Year)
+				.Order()
+		];
+
+		if (selection.Chosen is int chosen)
+			return years.Contains(chosen) ? chosen : null;
+
+		if (selection.EnvironmentReleases is { } listed)
+			years = [.. years.Where(listed.Contains)];
+
+		return years.Count == 0 ? null : savedYear is null ? years[^1] : years[0];
+	}
+
+	/// <summary>
 	/// 	Starts a hidden Inventor, runs a snippet on a file in it, and closes it.
 	/// </summary>
 	/// <param name="viewerBridge">

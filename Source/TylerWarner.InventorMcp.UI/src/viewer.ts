@@ -19,8 +19,10 @@ interface ViewRequest {
 	documentName: string;
 	type: string;
 	components: number | null;
-	referencedFiles: number;
-	/** The Inventor process that holds the document. Null in a result of an older server. */
+	referencedFiles: number | null;
+	/** True when no Inventor runs and the server has no export to show, so the button must start one. */
+	startsInventor: boolean;
+	/** The Inventor process that holds the document. Null when no Inventor runs, and in a result of an older server. */
 	processId: number | null;
 	/** The Inventor release that had the document open, or null in a result of an older server. */
 	release: number | null;
@@ -92,7 +94,8 @@ function readRequest(value: unknown, release: unknown, viewId: unknown): ViewReq
 			documentName: value.documentName,
 			type: value.type,
 			components: typeof value.components === "number" ? value.components : null,
-			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : 0,
+			referencedFiles: typeof value.referencedFiles === "number" ? value.referencedFiles : null,
+			startsInventor: value.startsInventor === true,
 			processId: typeof value.processId === "number" ? value.processId : null,
 			release: typeof release === "number" ? release : null,
 			viewId: typeof viewId === "string" ? viewId : null,
@@ -309,10 +312,10 @@ function needsInventor(shown: ViewRequest, error: unknown): boolean {
 }
 
 /** Changes Load to a button that also starts Inventor, so the user does not have to go back to the chat. */
-function offerStart(shown: ViewRequest): void {
+function offerStart(shown: ViewRequest, reason: string): void {
 	mayStartInventor = true;
 	page.load.textContent = "Start Inventor and Load";
-	showStatus(`The Inventor that had this model is closed. "Start Inventor and Load" starts a hidden Inventor ${shown.release} for the export, and closes it after. It shows the model as it was last saved.`);
+	showStatus(`${reason} "Start Inventor and Load" starts a hidden Inventor ${shown.release} for the export, and closes it after. It shows the model as it was last saved.`);
 }
 
 /**
@@ -412,7 +415,7 @@ async function load(shown: ViewRequest, earlier: ExportResult | null = null): Pr
 			});
 	} catch (error) {
 		if (needsInventor(shown, error)) {
-			offerStart(shown);
+			offerStart(shown, shown.processId === null ? "Inventor is not running." : "The Inventor that had this model is closed.");
 		} else {
 			showStatus(failureForUser(error));
 		}
@@ -470,13 +473,19 @@ app.ontoolresult = (result) => {
 	}
 
 	page.document.textContent = request.document;
-	page.facts.textContent = request.type === "assembly"
-		? `Assembly, ${request.components ?? 0} components, ${request.referencedFiles} referenced files.`
-		: "Part.";
+	const kind = request.type === "assembly" ? "Assembly" : "Part";
+	page.facts.textContent = request.type === "assembly" && request.components !== null
+		? `Assembly, ${request.components} components, ${request.referencedFiles ?? 0} referenced files.`
+		: `${kind}.`;
 	page.request.hidden = false;
 	page.load.disabled = false;
 	page.cancel.disabled = false;
-	showStatus("Nothing loads until you click Load.");
+
+	if (request.startsInventor && request.release !== null) {
+		offerStart(request, "Inventor is not running.");
+	} else {
+		showStatus("Nothing loads until you click Load.");
+	}
 
 	if (request.viewId !== null) {
 		void restore(request);

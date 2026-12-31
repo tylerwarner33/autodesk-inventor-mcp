@@ -81,8 +81,11 @@ of the model changed after it, and Inventor has no unsaved changes in the model.
 model (the document and each file that it references), because an assembly file does not change when one of its parts
 changes. The panel shows the time of the export that it uses. When Inventor is not running, Load can still use such an
 export. With no such export, the panel shows **Start Inventor and Load**. It
-starts a hidden Inventor of the same release, exports the saved file, and closes that Inventor. Changes that you did not
-save do not show. When you opened the model in Inventor before the click, the export uses that Inventor.
+shows that button at once when no Inventor runs at the call of `inventor_view`. The call then needs the full path of a
+saved file, because the server reads the facts from the file and not from Inventor. The button
+starts a hidden Inventor, exports the saved file, and closes that Inventor. Changes that you did not
+save do not show. The release is the one that had the model, or that the chat uses. If there is none, it is the oldest
+installed release that can open the file. When you opened the model in Inventor before the click, the export uses that Inventor.
 
 When you leave the chat and come back, the client builds the panel again, and the model loads by itself from the same
 export. It shows **Load** instead when a file of the model changed, the export had unsaved changes, or the client

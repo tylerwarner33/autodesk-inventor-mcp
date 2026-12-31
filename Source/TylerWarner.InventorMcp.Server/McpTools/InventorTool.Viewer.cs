@@ -58,11 +58,16 @@ internal static partial class InventorTool
 		Then the panel exports the model to SVF files in the server's folder and loads it. The model files stay on this
 		computer; the panel loads only the viewer program from Autodesk.
 
+		Inventor does not have to run when documentName is the full path of a saved file: the panel then has a button that
+		starts a hidden Inventor for the export and closes it after. So call this tool first, and do not start Inventor for it.
+
 		Changes no document. Needs Inventor 2025 or later. Only a client that shows MCP App panels lists this tool.
 		Call it once for each model to show, and tell the user to click Load.
 		""")]
 	public static async Task<CallToolResult> ViewAsync(
 		BridgeClient bridge,
+		ReleaseSelection selection,
+		InventorInstallations installations,
 		[Description("A display name, a full path, or a full document name (the path with the model state) of an open part or assembly, or the full path of a file. Omit for the active document: during an edit in place, that is the document in edit.")] string? documentName = null,
 		CancellationToken cancellationToken = default)
 	{
@@ -87,10 +92,45 @@ internal static partial class InventorTool
 			});
 			""", cancellationToken, documentName).ConfigureAwait(false)).ConfigureAwait(false);
 
-		if (result is not JsonElement { ValueKind: JsonValueKind.Object } facts || facts.TryGetProperty("error", out _))
-			return new CallToolResult { Content = [Text(result)], IsError = true };
+		string? error = ErrorCodeOf(result);
 
-		return new CallToolResult
+		if (error == BridgeErrorCodes.NotRunning && FactsOfClosedModel(selection, installations, documentName) is { } closed)
+		{
+			return ViewerPanel(
+				closed.Facts,
+				closed.ReleaseYear,
+				(closed.Facts.GetProperty("startsInventor").GetBoolean()
+					? "Inventor is not running, and the panel under this call does not need it: its button Start Inventor and Load starts a hidden Inventor for the export and closes it after. " +
+						"Nothing starts until the user clicks it. Tell the user to click that button. "
+					: "Inventor is not running, and the panel under this call does not need it: the model did not change after an earlier export, so the panel loads that export and starts no Inventor. " +
+						"Tell the user to click Load. ") +
+				"Do not call inventor_start for this, and do not call the tool again for the same model.");
+		}
+
+		return result is JsonElement { ValueKind: JsonValueKind.Object } facts && error is null
+			? ViewerPanel(
+				facts,
+				bridge.ReleaseYear,
+				"The panel under this call shows the model after the user clicks Load. Nothing is exported until then. " +
+				"Tell the user to click Load, and do not call the tool again for the same model. " +
+				"Only when Inventor was started again after this call and the model did not load, call it again, so the user gets a panel that loads.")
+			: new CallToolResult { Content = [Text(result)], IsError = true };
+	}
+
+	/// <summary>
+	/// 	The error code of a result of <c>SafeAsync</c>, which gives a bridge failure as an object and a snippet result as
+	/// 	JSON, so the code is read from the JSON that the client gets.
+	/// </summary>
+	private static string? ErrorCodeOf(object result) =>
+		JsonSerializer.SerializeToElement(result, BridgeProtocol.SerializerOptions) is { ValueKind: JsonValueKind.Object } json && json.TryGetProperty("error", out JsonElement code)
+			? code.GetString()
+			: null;
+
+	/// <summary>
+	/// 	The result of <c>inventor_view</c> that shows the panel.
+	/// </summary>
+	private static CallToolResult ViewerPanel(JsonElement facts, int? releaseYear, string message) =>
+		new()
 		{
 			Content =
 			[
@@ -101,16 +141,13 @@ internal static partial class InventorTool
 						{
 							status = "waiting-for-user",
 							facts,
-							message = "The panel under this call shows the model after the user clicks Load. Nothing is exported until then. " +
-								"Tell the user to click Load, and do not call the tool again for the same model. " +
-								"Only when Inventor was started again after this call and the model did not load, call it again, so the user gets a panel that loads."
+							message
 						},
 						ToolPipeline.ResultSerializerOptions)
 				}
 			],
-			Meta = ModelViewer.ResultMeta(facts, bridge.ReleaseYear)
+			Meta = ModelViewer.ResultMeta(facts, releaseYear)
 		};
-	}
 
 	[McpServerTool(Name = ModelViewer.ExportTool, Title = "Export a model for the viewer", ReadOnly = true, OpenWorld = false)]
 	[Description("Only the viewer panel calls this tool, after the user clicks Load. A model must never call it.")]
@@ -161,11 +198,12 @@ internal static partial class InventorTool
 
 		// The snippet exports only when there is no earlier export of the unchanged files, or Inventor has unsaved changes
 		// in the model, because Inventor exports from memory and the files on disk do not show those changes.
+		// The Inventor of the viewer has no changes of the user. It marks a file of an older release as changed.
 		string snippet = ToolDocument + FindSvfTranslator + $$"""
 			Document document = ToolDocument();
 			List<Document> modelDocuments = [document, .. document.AllReferencedDocuments.Cast<Document>()];
 
-			bool unsaved = modelDocuments.Any(static item => item.Dirty);
+			bool unsaved = {{(startInventor ? "false" : "modelDocuments.Any(static item => item.Dirty)")}};
 
 			if ({{(earlier is null ? "false" : "true")}} && unsaved is false)
 				return System.Text.Json.JsonSerializer.Serialize(new { reuse = true });
@@ -204,10 +242,7 @@ internal static partial class InventorTool
 			? await RunInViewerInventorAsync(viewerBridge, ReleaseForViewer(installations, documentName, release), snippet, documentName, cancellationToken).ConfigureAwait(false)
 			: await viewerBridge.RunAsync(processId, bridge => RunJsonSnippetAsync(bridge, snippet, cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
-		// SafeAsync gives a bridge failure as an object, and a snippet result as JSON, so the code is read from the JSON
-		// that the panel gets.
-		JsonElement json = JsonSerializer.SerializeToElement(result, BridgeProtocol.SerializerOptions);
-		string? error = json.ValueKind is JsonValueKind.Object && json.TryGetProperty("error", out JsonElement code) ? code.GetString() : null;
+		string? error = ErrorCodeOf(result);
 
 		if (result is not JsonElement { ValueKind: JsonValueKind.Object } export || error is not null)
 		{
