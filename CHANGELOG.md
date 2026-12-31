@@ -9,11 +9,11 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.3.0] - 2026-12-31
 
 ### Added
-- `keepPrevious` in `inventor_start` and `inventor_use_release` keeps the hidden Inventor that the session used before open, ex. to compare two releases.
-- `inventor_session` and `inventor_use_release` list the Inventors that this session started (`startedHere`), so Claude can tell you if an Inventor is its own or was opened by you or another session.
+- `keepPrevious` in `inventor_start` and `inventor_use_release` keeps the hidden Inventor that the session used before open, ex. to compare two releases. ([PR #94](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/94))
+- `inventor_session` and `inventor_use_release` list the Inventors that this session started (`startedHere`), so Claude can tell you if an Inventor is its own or was opened by you or another session. ([PR #94](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/94))
 
 ### Changed
-- When a session moves to another Inventor, it closes the hidden Inventor that it started before. Before, that one stayed open with no window until the session ended. With unsaved changes it stays open, and Claude asks you what to do.
+- When a session moves to another Inventor, it closes the hidden Inventor that it started before. Before, that one stayed open with no window until the session ended. With unsaved changes it stays open, and Claude asks you what to do. ([PR #94](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/94))
 
 ## [5.2.2] - 2026-12-30
 
