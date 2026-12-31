@@ -1,7 +1,7 @@
 # TylerWarner Inventor MCP Server
 
 An MCP server that exposes a live Autodesk Inventor session, 2025 through 2027.
-See `README.md` for the quick start, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work (the folder exists only while there is some).
+See `README.md` for the install commands, `Docs/` for the guides, `Docs/Architecture.md` for the decisions, and `Docs/Tasks/` for outstanding work (the folder exists only while there is some).
 
 These are the instructions for a coding agent that works on this repository (ex. Claude Code, GitHub Copilot).
 The rules a model needs to *use* the Inventor tools travel with the server instead, in

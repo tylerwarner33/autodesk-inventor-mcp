@@ -188,6 +188,11 @@ which runs the highest version from its own cache folder, the same pattern as `n
 - The server targets `net10.0`, not `net10.0-windows`, because `PackAsTool` rejects a platform target framework
 	(NETSDK1146). An assembly level `SupportedOSPlatform("windows")` satisfies CA1416.
 - `PackageType` is `McpServer`. `PackAsTool` adds `DotnetTool` itself.
+- The package has `.mcp/server.json`, because nuget.org shows a warning on the page of an `McpServer` package without it. nuget.org
+	makes a `dnx` entry for Visual Studio Code from it. That entry installs no add-in, and it runs the server in the job object
+	below, so the README tells the user to run `install`. The target `WriteServerJson` puts the package version in the file.
+- The package holds the `README.md` of the repository, so nuget.org and GitHub show the same page. Its links are full URLs and its
+	diagram is a PNG, because nuget.org removes a relative link and shows a Mermaid diagram as code. `Build-Package.ps1` checks it.
 
 `dotnet tool exec` runs the server in a job object that kills its processes when the job closes, so a client that
 kills only its child still stops the server. An Inventor that the server started is in the same job (see "The server
@@ -619,8 +624,8 @@ then stops the host after 5 minutes with no work, which cancels the call:
 
 ### The installer
 
-The MSI has no release. It stays in the repository for a PC with no .NET SDK, and CI builds and tests it. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
-`Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
+Each GitHub release has the MSI, for a PC with no .NET SDK. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
+`Docs/Install-With-MSI.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
 - **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
 	2026.4 update and 2027 bring .NET 10, and that setup ignores a failed runtime install. We must then release each .NET
@@ -644,8 +649,10 @@ The MSI has no release. It stays in the repository for a PC with no .NET SDK, an
 	the old version is removed. The feature checks are after `MigrateFeatureStates`, where an upgrade gets the old selection.
 - **Four ICE checks are off**, with the reasons in `Build-Installer.ps1`. `wix build` does not run ICE checks, so the script does.
 - **Stage and Package are separate**, so the upgrade test gets a second MSI with no second build of the files.
-- **The release has 3 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The test needs a
-	runner with no data folder, and tests the package that the last job publishes. A version on nuget.org cannot be deleted, so the
+- **The MSI of a preview has the version with no preview number**, because Windows Installer has only numbers. The file name has the
+	preview number. The final version then installs over the preview, because the same version is an upgrade.
+- **The release has 4 jobs.** The build runs code of many packages, so it holds no token that can write or publish. The package and the
+	MSI each have a test job, because each needs a runner with no data folder, and they test the files that the last job publishes. A version on nuget.org cannot be deleted, so the
 	publishing comes after the test.
 
 ### The server waits for Inventor, not the model

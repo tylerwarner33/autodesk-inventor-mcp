@@ -14,7 +14,7 @@ globs:
 Each pull request is one new version of the server. The version is in 2 places, and they must be the same:
 
 - The newest section of `CHANGELOG.md`, where users see what changed.
-- `<Version>` in `Directory.Build.props`. It is the version of every package and assembly, and the README version badge reads it from `master`.
+- `<Version>` in `Directory.Build.props`. It is the version of every package and assembly.
 
 A change that users do not see (ex. a docs fix) is still a patch version with a short entry.
 Many pull requests can merge on the same day. Each one has its own version.

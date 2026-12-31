@@ -7,6 +7,7 @@ triggers:
   - An analyzer or style error in the build (ex. CA1305, MA0009, IDE1006)
   - A file lock during a build
   - Reading logs or driving TylerWarner.InventorMcp.Server with a test client
+  - Editing `README.md` or its diagram
   - Changing or building the installer or the package (`Installer/`), the install command, or the release workflow
 ---
 
@@ -47,14 +48,14 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 
 ## The installer
 
-`pwsh Installer/Build-Installer.ps1` builds the MSI to `artifacts\installer`. `Docs/Installer.md` is the guide, and
+`pwsh Installer/Build-Installer.ps1` builds the MSI to `artifacts\installer`. `Docs/Install-With-MSI.md` is the guide, and
 `Docs/Architecture.md`, "The installer", has the decisions.
 
 - Do not run `Installer/Test-Installer.ps1` on a developer machine. It uses the real add-in folder and the real Claude Desktop
 	file, and stops when they exist. The `Installer` job of `Build.yml` runs it on a clean runner.
 - `-p:InventorBundleDir=<folder>` redirects the bundle. Without it, `DeployBundle` replaces the bundle that you use.
 - A new Inventor release needs its parts in `Installer/Package.wxs`. `InstallerPackageTests` names what is missing.
-- The MSI has no release. The package does.
+- `Release.yml` builds the MSI from the staging folder of the package, tests it, and attaches it to the GitHub release.
 
 ## The package
 
@@ -67,6 +68,22 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 - A check before a change must be in `Setup/PackageSetup.cs` and in `Installer/Package.wxs`.
 - `.github/workflows/Release.yml` starts by hand or on a branch `releases/v<version>`, and publishes the package after the tests. See
 	`.agents/rules/release-signing.md`.
+
+## The README and its diagram
+
+The package holds `README.md`, so nuget.org shows it too. nuget.org removes a relative link, blocks HTML, and shows Mermaid as code.
+Use only Markdown and full `https` URLs. `Build-Package.ps1` stops on a relative link and on a Mermaid diagram.
+
+The diagram is `Docs/Images/Overview.png`, and its source is `Overview.mmd` in the same folder. After a change to the source, make the
+PNG again with the installed Chrome, in PowerShell, and commit both files:
+
+```powershell
+$env:PUPPETEER_SKIP_DOWNLOAD = 'true'
+$env:PUPPETEER_EXECUTABLE_PATH = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+npx --yes @mermaid-js/mermaid-cli@12.2.0 -i Docs/Images/Overview.mmd -o Docs/Images/Overview.png -b white -s 2
+```
+
+The README links to the PNG on `master`, so a new image shows only after the merge.
 
 ## Analyzer and style errors
 

@@ -1,0 +1,24 @@
+{
+	"$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+	"name": "io.github.tylerwarner33/autodesk-inventor-mcp",
+	"title": "TylerWarner Inventor MCP Server",
+	"description": "Read and change a live Autodesk Inventor session. Run the install command of the package first.",
+	"version": "__VERSION__",
+	"packages": [
+		{
+			"registryType": "nuget",
+			"registryBaseUrl": "https://api.nuget.org/v3/index.json",
+			"identifier": "TylerWarner.Inventor.Mcp",
+			"version": "__VERSION__",
+			"transport": {
+				"type": "stdio"
+			},
+			"packageArguments": [],
+			"environmentVariables": []
+		}
+	],
+	"repository": {
+		"url": "https://github.com/tylerwarner33/autodesk-inventor-mcp",
+		"source": "github"
+	}
+}

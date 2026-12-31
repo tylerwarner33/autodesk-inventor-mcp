@@ -1,4 +1,4 @@
-# Builds the package, publishes it to nuget.org after the tests, and makes the GitHub release. GitHub then makes the tag
+# Builds the package and the MSI, publishes the package to nuget.org after the tests, and makes the GitHub release with both. GitHub then makes the tag
 # (ex. v5.1.0) on the same commit. A tag starts no build, or each release would build two times.
 # The GitHub release of a preview is a prerelease, which never becomes the "Latest" release.
 # A manual start publishes the version from master, or the next preview (ex. 5.1.0-preview.1) from any branch.
@@ -115,6 +115,16 @@ jobs:
           Move-Item artifacts/installer/*.nupkg artifacts/release
           Copy-Item artifacts/installer/staging/Server/THIRD-PARTY-NOTICES.txt artifacts/release
 
+      # From the staging folder of the package, so both hold the same add-in. Windows Installer has no prerelease version, so the
+      # MSI of a preview has the version of the repository, and only its file name has the preview number.
+      - name: Build the MSI
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./Installer/Build-Installer.ps1 -Stage Package
+          Move-Item artifacts/installer/*.msi "artifacts/release/TylerWarner.InventorMcp-$env:VERSION.msi"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -130,6 +140,23 @@ jobs:
         with:
           name: update-test
           path: artifacts/installer/*.99.0.0.nupkg
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Build newer versions for the upgrade test of the MSI
+        shell: pwsh
+        run: |
+          # Two builds: the second one has the same version, for the test of a rebuilt MSI.
+          foreach ($name in 'newer', 'rebuilt') {
+            ./Installer/Build-Installer.ps1 -Stage Package -PackageVersion 99.0.0
+            $folder = New-Item "artifacts/upgrade/$name" -ItemType Directory -Force
+            Move-Item artifacts/installer/*-99.0.0.msi $folder
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-test
+          path: artifacts/upgrade
           retention-days: 7
           if-no-files-found: error
 
@@ -163,11 +190,45 @@ jobs:
         shell: pwsh
         run: ./Installer/Test-Package.ps1 -Package artifacts/release/*.nupkg -UpgradePackage artifacts/update/*.nupkg
 
+  # Not in the job above: the MSI and the package refuse each other, and each test needs a clean PC.
+  test-installer:
+    name: Install, upgrade and uninstall the MSI
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: artifacts/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: upgrade-test
+          path: artifacts/upgrade
+
+      - name: Test the MSI
+        shell: pwsh
+        run: |
+          ./Installer/Test-Installer.ps1 -Msi artifacts/release/*.msi -UpgradeMsi artifacts/upgrade/newer/*.msi `
+            -RebuiltMsi artifacts/upgrade/rebuilt/*.msi -LogFolder artifacts/logs
+
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-logs
+          path: artifacts/logs
+
   # A separate job, so the build steps and the packages that they run never hold a token that can write or publish.
   # nuget.org trusts only this workflow. No person approves this job: the start of the workflow is the decision to publish.
   publish:
     name: Publish to nuget.org and GitHub
-    needs: [build, test-package]
+    needs: [build, test-package, test-installer]
     runs-on: windows-latest
     timeout-minutes: 15
     permissions:
@@ -201,10 +262,12 @@ jobs:
           name: release
           path: release
 
-      - name: Attest the package
+      - name: Attest the package and the MSI
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: release/*.nupkg
+          subject-path: |
+            release/*.nupkg
+            release/*.msi
 
       # Gives a key that is valid for one hour. No key is stored.
       - name: Sign in to nuget.org
@@ -224,6 +287,11 @@ jobs:
           if ($package.Count -ne 1) {
             throw "Expected 1 package, and found $($package.Count)."
           }
+          # Before the push, because a version on nuget.org cannot be deleted, and the GitHub release needs the MSI.
+          $installer = @(Get-Item release/*.msi)
+          if ($installer.Count -ne 1) {
+            throw "Expected 1 MSI, and found $($installer.Count)."
+          }
           dotnet nuget push $package.FullName --api-key $env:NUGET_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
 
       - name: Make the GitHub release
@@ -235,5 +303,5 @@ jobs:
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          gh release create $env:TAG (Get-Item release/*.nupkg).FullName release/THIRD-PARTY-NOTICES.txt `
+          gh release create $env:TAG (Get-Item release/*.nupkg).FullName (Get-Item release/*.msi).FullName release/THIRD-PARTY-NOTICES.txt `
             --target $env:GITHUB_SHA --prerelease=$env:PRERELEASE --title $env:TAG --notes-file release/release-notes.md

@@ -43,6 +43,13 @@ if (-not $SkipStage) {
 	& (Join-Path $PSScriptRoot 'Build-Installer.ps1') -Stage Stage -OutputFolder $OutputFolder
 }
 
+# nuget.org shows the same README, and there a relative link or a Mermaid diagram does not work.
+$readme = Get-Content (Join-Path $repository 'README.md') -Raw
+
+if ($readme -match '\]\((?!https://|#)[^)]*\)|```mermaid') {
+	throw "README.md holds '$($Matches[0])'. Use a full https URL, or a PNG for a diagram, because nuget.org shows this file too."
+}
+
 foreach ($path in $bundle, $notices) {
 	if (-not (Test-Path $path)) {
 		throw "$path does not exist. Run this script without -SkipStage."
@@ -64,9 +71,30 @@ $archive = [IO.Compression.ZipFile]::OpenRead($package)
 
 try {
 	$entries = @($archive.Entries.FullName)
+	$serverJson = $archive.GetEntry('.mcp/server.json')
+
+	if (-not $serverJson) {
+		throw 'The package does not hold: .mcp/server.json.'
+	}
+
+	$reader = [IO.StreamReader]::new($serverJson.Open())
+
+	try {
+		$server = $reader.ReadToEnd() | ConvertFrom-Json
+	}
+	finally {
+		$reader.Dispose()
+	}
 }
 finally {
 	$archive.Dispose()
+}
+
+# nuget.org makes the client entry of the package page from these values.
+$listed = $server.packages[0]
+
+if ($server.version -cne $PackageVersion -or $listed.version -cne $PackageVersion -or $listed.identifier -cne 'TylerWarner.Inventor.Mcp') {
+	throw "server.json names $($listed.identifier) $($listed.version) (server $($server.version)), not TylerWarner.Inventor.Mcp $PackageVersion."
 }
 
 $root = 'tools/net10.0/any'

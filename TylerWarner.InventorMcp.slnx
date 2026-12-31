@@ -8,6 +8,7 @@
     <File Path="global.json" />
     <File Path="LICENSE" />
     <File Path="nuget.config" />
+    <File Path="PRIVACY.md" />
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Solution Items/.agents/">
