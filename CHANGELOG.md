@@ -9,8 +9,8 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 ## [5.4.1] - 2026-12-31
 
 ### Changed
-- `Installer/Test-InstallerOnPC.ps1` tests the MSI on a PC that you use, and puts the server of the `install` command back at the end. See `Docs/Install-With-MSI.md`, "Test the MSI on your PC".
-- The test of the MSI in each build also checks an install with no Inventor release, an added release, and an install, upgrade or uninstall while Inventor or the server runs.
+- `Installer/Test-InstallerOnPC.ps1` tests the MSI on a PC that you use, and puts the server of the `install` command back at the end. See `Docs/Install-With-MSI.md`, "Test the MSI on your PC". ([PR #96](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/96))
+- The test of the MSI in each build also checks an install with no Inventor release, an added release, and an install, upgrade or uninstall while Inventor or the server runs. ([PR #96](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/96))
 
 ## [5.4.0] - 2026-12-31
 
