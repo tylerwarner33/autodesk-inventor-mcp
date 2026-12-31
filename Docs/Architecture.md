@@ -610,7 +610,7 @@ then stops the host after 5 minutes with no work, which cancels the call:
 ### The installer
 
 Each GitHub release has the MSI, for a PC with no .NET SDK. One MSI for each user, with the server as one self-contained file and the add-in for each release. The guide is
-`Docs/Installer.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
+`Docs/Install-With-MSI.md`. The steps of a release and of the code signing are in `.agents/rules/release-signing.md`.
 
 - **Self-contained**, because the setup of Inventor does not guarantee .NET 10. Inventor 2025 and 2026 bring .NET 8, only the
 	2026.4 update and 2027 bring .NET 10, and that setup ignores a failed runtime install. We must then release each .NET

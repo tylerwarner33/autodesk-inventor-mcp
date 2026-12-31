@@ -48,7 +48,7 @@ dotnet tool exec TylerWarner.Inventor.Mcp@$PackageVersion install
 
 The command gets the package from [nuget.org](https://www.nuget.org/packages/TylerWarner.Inventor.Mcp/$PackageVersion). The package below is a copy of it.
 
-**MSI:** download and run [TylerWarner.InventorMcp-$PackageVersion.msi]($site/releases/download/v$PackageVersion/TylerWarner.InventorMcp-$PackageVersion.msi). It needs no .NET. See the [guide]($source/Docs/Installer.md).
+**MSI:** download and run [TylerWarner.InventorMcp-$PackageVersion.msi]($site/releases/download/v$PackageVersion/TylerWarner.InventorMcp-$PackageVersion.msi). It needs no .NET. See the [guide]($source/Docs/Install-With-MSI.md).
 
 The files are not signed, so Windows and security software can warn about them.
 

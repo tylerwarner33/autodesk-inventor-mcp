@@ -67,7 +67,7 @@ The command changes nothing when one of these is true, and says which one:
 - No supported Inventor release is on the PC, or not the one that you selected.
 - A development copy of the add-in, or an add-in folder that this command did not make, exists. Inventor would load the add-in two
 	times.
-- The server is installed with the MSI (`Docs/Installer.md`). Uninstall it first.
+- The server is installed with the MSI (`Docs/Install-With-MSI.md`). Uninstall it first.
 - The terminal is in an app that has a private copy of the application data (ex. Claude Desktop from the Microsoft Store). Inventor
 	would not see the add-in. Use PowerShell or Windows Terminal.
 

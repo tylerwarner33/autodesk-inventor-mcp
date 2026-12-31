@@ -51,20 +51,26 @@ Open Windows `Settings` => `Apps` => `Installed apps`, and uninstall `TylerWarne
 
 ## Usage
 
-Start Inventor and a new session of the client, then ask. Examples:
+Start a new session of the client, then ask in your own words. Examples:
 
-- "Which documents are open?"
-- "Set width to 6 in"
-- "Why did that feature fail?"
-- "Add four holes on the top face"
+- **Work in the background:** "Start a hidden Inventor 2027. Create a 100 x 60 x 10 mm plate with a 6 mm hole in each corner, 10 mm from the edges. Check the health, save it to my Documents folder as Plate.ipt, and show me the window."
+- **See a model in the chat (Claude Desktop):** "Show me the active assembly in the 3D viewer." Click Load, then turn, section and measure it in the chat.
+- **Review a model:** "Review the active assembly. List the suppressed parts, the sick features and the parts with no part number, and tell me what to fix first."
+- **Find a problem:** "Why did the last feature fail? Explain the cause, and suggest a fix before you change anything."
+- **Change a design:** "Set Width to 24 in and Height to 36 in with one rebuild. Then tell me which features or constraints broke."
+- **Check a drawing:** "Look at each sheet of this drawing. Find overlapping balloons and dimensions, balloon the assembly view again, and show me an image before and after."
+- **Work with iLogic:** "Read all iLogic rules in this assembly, explain what each one does, and find the rule that sets the material."
+- **Test an automation safely:** "Make a test copy of this assembly, run the Configure rule on the copy, and list everything that Inventor did, in order."
+- **Develop a plugin:** "Build my plugin, run it in Inventor against this part, and correct the code until the drawing has no overlaps."
+- **Learn the API:** "How do I create a drilled hole with the Inventor API? Look it up, then try it in a new part."
 
-See the [Setup and Usage Guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#what-you-can-ask-for) for more.
+See the [Setup and Usage Guide](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#what-you-can-ask-for) and [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md) for more.
 
 ## Resources
 
-- Use: [NuGet Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md), [MSI Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Installer.md), [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md), [Inventor Releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md), [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
+- Use: [NuGet Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-NuGet.md), [MSI Install](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Install-With-MSI.md), [Clients](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Connecting-Clients.md), [Inventor Releases](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Inventor-Releases.md), [Tools](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tools.md)
 - Configure: [Tool Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Tool-Settings.md), [Dialog Settings](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Dialog-Settings.md), [Telemetry](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Telemetry.md)
-- Develop: [Build From Source](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#requirements-to-build), [Development](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Development.md), [Plugin Development Loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md), [Architecture](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Architecture.md)
+- Develop: [Architecture](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Architecture.md), [Build From Source](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Setup-and-Usage-Guide.md#requirements-to-build), [Development](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Development.md), [Plugin Development Loop](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/Docs/Plugin-Development-Loop.md)
 - Project: [Changelog](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/CHANGELOG.md), [Security](https://github.com/tylerwarner33/autodesk-inventor-mcp/blob/master/SECURITY.md), [Report a Problem](https://github.com/tylerwarner33/autodesk-inventor-mcp/issues)
 
 ## Privacy
