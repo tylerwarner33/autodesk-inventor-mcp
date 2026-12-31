@@ -155,6 +155,9 @@ before closes. It stays open when a document in it has unsaved changes, and Clau
 open when you see its window, or when it still loads. To work with both, tell Claude to keep both open. An Inventor that you
 or another session opened never closes. If you told another session to use the hidden Inventor of this one, that session loses it.
 
+In Claude Desktop, all chats are one session. So a chat that starts or selects another Inventor also closes the hidden one that
+another chat used, also when you told that chat to keep both open. An Inventor with unsaved changes stays open.
+
 To learn which Inventor a session uses, ask Claude. `inventor_session` gives the process in use, and `startedHere` lists
 the ones that this session started.
 

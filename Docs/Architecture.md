@@ -500,6 +500,8 @@ A session uses one Inventor. No user can see the hidden one that it leaves, so i
 	steps for unsaved changes use it.
 - Another session that chose this hidden Inventor by its `processId` loses it. Not selected: a check for other
 	connections. Claude Desktop runs two server processes, and the second one can stay connected to the same Inventor.
+- All chats of Claude Desktop use one server process for the tools, so they are one session here. A switch in one chat closes
+	the hidden Inventor of another chat, also after `keepPrevious` there. Not selected: a mark that stays, for the reason above.
 - Not selected: a question of the server. The new Inventor is in use then, and the model can ask in the chat of each client.
 
 ### The viewer starts its own Inventor
