@@ -269,9 +269,9 @@ public sealed class ViewerExportsTests : IDisposable
 		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden);
 		await using BridgeClient sharedClient = ClientOf(shared);
 		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden);
-		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
 
-		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, TimeProvider.System, assembly, Environment.ProcessId, TestContext.Current.CancellationToken);
+		Task<CallToolResult> export = InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, assembly, Environment.ProcessId, cancellationToken: TestContext.Current.CancellationToken);
 		TestConnection connection = await inventor.AcceptAsync();
 		TestRequest request = await connection.ReadRequestAsync();
 		await connection.RespondAsync(request.Id, new ExecutionResult(true, "{\"reuse\":true}", "String", [], [], null, null, 1));
@@ -294,12 +294,52 @@ public sealed class ViewerExportsTests : IDisposable
 		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden: false);
 		await using BridgeClient sharedClient = ClientOf(shared);
 		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden: false);
-		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
 
-		CallToolResult result = await InventorTool.ViewExportAsync(bridge, TimeProvider.System, @"C:\Models\Grid.iam", processId, TestContext.Current.CancellationToken);
+		CallToolResult result = await InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, @"C:\Models\Grid.iam", processId, cancellationToken: TestContext.Current.CancellationToken);
 
 		Assert.True(result.IsError);
 		Assert.Contains("release-required", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
+	}
+
+	[Fact]
+	public void TheViewerStartsTheReleaseThatHadTheModel()
+	{
+		string part = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.ipt");
+
+		Assert.Equal(2026, InventorTool.ReleaseForViewer(Installed(), part, 2026).Year);
+	}
+
+	/// <summary>
+	/// 	An older release cannot open the file, and a release with no add-in cannot export it.
+	/// </summary>
+	[Theory]
+	[InlineData(null)]
+	[InlineData(2024)]
+	[InlineData(2027)]
+	public void TheViewerStartsNoOtherRelease(int? release)
+	{
+		string part = WriteModelFile(Directory.CreateDirectory(_root).FullName, "Grid.ipt");
+
+		InventorBridgeException exception = Assert.Throws<InventorBridgeException>(() => InventorTool.ReleaseForViewer(Installed(), part, release));
+		Assert.Equal("viewer-inventor-failed", exception.Code);
+	}
+
+	[Theory]
+	[InlineData("Part1")]
+	[InlineData(@"C:\Models\Not There.ipt")]
+	public async Task TheViewerStartsNoInventorForAModelThatIsNotAFile(string documentName)
+	{
+		await using TestPipeServer inventor = new();
+		ReleaseSelection shared = SelectionWithASecondInventor(inventor, hidden: false);
+		await using BridgeClient sharedClient = ClientOf(shared);
+		ReleaseSelection viewer = SelectionWithASecondInventor(inventor, hidden: false);
+		await using ViewerBridge bridge = new(sharedClient, ClientOf(viewer), viewer, new HiddenInventorJobs(NullLogger<HiddenInventorJobs>.Instance));
+
+		CallToolResult result = await InventorTool.ViewExportAsync(bridge, Installed(), TimeProvider.System, documentName, processId: null, release: 2026, startInventor: true, cancellationToken: TestContext.Current.CancellationToken);
+
+		Assert.True(result.IsError);
+		Assert.Contains("viewer-inventor-failed", Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text, StringComparison.Ordinal);
 	}
 
 	public void Dispose()
@@ -320,6 +360,14 @@ public sealed class ViewerExportsTests : IDisposable
 		inSession: static _ => true,
 		isAutomation: _ => hidden,
 		isAddInDeployed: static _ => true);
+
+	/// <summary>
+	/// 	The installed releases: 2026 has the add-in, and 2027 does not. The path starts nothing.
+	/// </summary>
+	private static InventorInstallations Installed() => new(
+		NullLogger<InventorInstallations>.Instance,
+		static () => [new InventorRelease(2026, 30, @"C:\Not There\Inventor.exe", AddInDeployed: true), new InventorRelease(2027, 31, @"C:\Not There\Inventor.exe", AddInDeployed: false)],
+		static _ => []);
 
 	private static BridgeClient ClientOf(ReleaseSelection selection) => new(
 		NullLogger<BridgeClient>.Instance, new FakeDialogs(), TimeProvider.System, selection, static () => DialogSettings.Defaults, static _ => null, static _ => [], static _ => true, static _ => true);

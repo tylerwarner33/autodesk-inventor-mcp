@@ -116,6 +116,9 @@ that sleeps for 10 minutes (`System.Threading.Thread.Sleep(600000);`).
 - **Claude Desktop chat, with two Inventors open** (ex. 2025 hidden and 2027 hidden). Ask Claude to show a part from one of them, and click
 	Load. **Expect:** the model shows. Before 5.2.3, the panel said that Inventor does not run. Two server processes over stdio showed
 	the same error and the fix on 2025, but no run in Claude Desktop did.
+- **Claude Desktop chat, with the Inventor of the model closed.** Ask Claude to show a saved part, close that Inventor, and click Load.
+	**Expect:** the button changes to "Start Inventor and Load". Click it. **Expect:** the model shows in the same panel, and no
+	new `Inventor.exe` stays in Task Manager. The panel page in a browser, with two server processes, did this on 2025.
 
 ## Not covered by a test yet
 

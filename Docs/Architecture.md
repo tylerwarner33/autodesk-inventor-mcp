@@ -471,6 +471,18 @@ layers of the other tool settings, so a project can set its own mode with `INVEN
 	Not selected: a new server that closes an Inventor of an ended one, because it cannot prove who owns it. A client
 	that kills the server skips this, and the job of the process then ends it.
 
+### The viewer starts its own Inventor
+
+When the Inventor of the model is closed, the user can click **Start Inventor and Load** in the viewer panel. The
+panel's server process then starts a hidden Inventor, exports, and closes it (`InventorTool.ViewerStart.cs`).
+
+- It is not in `StartedInventors`, and no other tool uses it, because the model's process does not know it.
+- It has its own `HiddenInventorJobs`, whose flag never goes off, so Windows ends it with the server. It holds no work of
+	the user, so the server also ends it when it does not quit.
+- The panel first tries an Inventor that runs, and starts one only after a click on that button.
+- Not selected: a message to the chat that asks the model for `inventor_start`. The new Inventor belongs to the other
+	server process, and the old panel cannot find it.
+
 ### A hidden Inventor ends with the server
 
 `HiddenInventorJobs` puts each hidden Inventor in its own job object with `KILL_ON_JOB_CLOSE`. Only the server holds the

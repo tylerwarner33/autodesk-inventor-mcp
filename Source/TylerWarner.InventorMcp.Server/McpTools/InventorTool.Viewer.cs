@@ -102,12 +102,13 @@ internal static partial class InventorTool
 							status = "waiting-for-user",
 							facts,
 							message = "The panel under this call shows the model after the user clicks Load. Nothing is exported until then. " +
-								"Tell the user to click Load, and do not call the tool again for the same model."
+								"Tell the user to click Load, and do not call the tool again for the same model. " +
+								"Only when Inventor was started again after this call and the model did not load, call it again, so the user gets a panel that loads."
 						},
 						ToolPipeline.ResultSerializerOptions)
 				}
 			],
-			Meta = ModelViewer.ResultMeta(facts)
+			Meta = ModelViewer.ResultMeta(facts, bridge.ReleaseYear)
 		};
 	}
 
@@ -115,9 +116,12 @@ internal static partial class InventorTool
 	[Description("Only the viewer panel calls this tool, after the user clicks Load. A model must never call it.")]
 	public static async Task<CallToolResult> ViewExportAsync(
 		ViewerBridge viewerBridge,
+		InventorInstallations installations,
 		TimeProvider time,
 		[Description("The full document name that inventor_view gave the panel.")] string documentName,
 		[Description("The id of the Inventor process that inventor_view gave the panel.")] int? processId = null,
+		[Description("The Inventor release that inventor_view gave the panel. Only for startInventor.")] int? release = null,
+		[Description("True to start a hidden Inventor for this export and close it after, when the user clicked the button for it.")] bool startInventor = false,
 		CancellationToken cancellationToken = default)
 	{
 		ViewerExports.DeleteOld(time.GetUtcNow());
@@ -127,7 +131,7 @@ internal static partial class InventorTool
 
 		// The snippet exports only when there is no earlier export of the unchanged files, or Inventor has unsaved changes
 		// in the model, because Inventor exports from memory and the files on disk do not show those changes.
-		object result = await SafeAsync(async () => await viewerBridge.RunAsync(processId, bridge => RunJsonSnippetAsync(bridge, ToolDocument + FindSvfTranslator + $$"""
+		string snippet = ToolDocument + FindSvfTranslator + $$"""
 			Document document = ToolDocument();
 			List<Document> modelDocuments = [document, .. document.AllReferencedDocuments.Cast<Document>()];
 
@@ -164,7 +168,11 @@ internal static partial class InventorTool
 				unsaved,
 				files = modelDocuments.Select(static item => item.FullFileName).Where(static file => file.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
 			});
-			""", cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+			""";
+
+		object result = await SafeAsync(async () => startInventor
+			? await RunInViewerInventorAsync(viewerBridge, ReleaseForViewer(installations, documentName, release), snippet, documentName, cancellationToken).ConfigureAwait(false)
+			: await viewerBridge.RunAsync(processId, bridge => RunJsonSnippetAsync(bridge, snippet, cancellationToken, documentName), cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
 
 		// SafeAsync gives a bridge failure as an object, and a snippet result as JSON, so the code is read from the JSON
 		// that the panel gets.

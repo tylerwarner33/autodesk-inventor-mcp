@@ -10,6 +10,8 @@ See [.agents/rules/changelog.md](.agents/rules/changelog.md).
 
 ### Fixed
 - **Load** in the viewer of Claude Desktop exports the model from the Inventor that Claude uses. Before, it failed when Inventor was hidden or when more than one Inventor was open, because the panel did not know which one has the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- When the Inventor that had the model is closed, the viewer panel offers **Start Inventor and Load**. It starts a hidden Inventor for the export, closes it after, and shows the model in the same panel. Before, you had to go back to the chat, and the panel could not load the model. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
+- The viewer panel waits up to 10 minutes for the export of a large model. Before, it stopped after 1 minute. ([PR #93](https://github.com/tylerwarner33/autodesk-inventor-mcp/pull/93))
 
 ## [5.2.2] - 2026-12-30
 

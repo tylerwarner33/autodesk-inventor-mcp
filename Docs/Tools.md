@@ -80,7 +80,9 @@ Load uses the earlier export of the model again, and does not export, when the e
 of the model changed after it, and Inventor has no unsaved changes in the model. Each export lists the files of the
 model (the document and each file that it references), because an assembly file does not change when one of its parts
 changes. The panel shows the time of the export that it uses. When Inventor is not running, Load can still use such an
-export. With no such export, the panel tells you to start Inventor and click Load again.
+export. With no such export, the panel shows **Start Inventor and Load**. It
+starts a hidden Inventor of the same release, exports the saved file, and closes that Inventor. Changes that you did not
+save do not show. When you opened the model in Inventor before the click, the export uses that Inventor.
 
 The export changes no document and writes only to the server's own folder, so the viewer tools are read-only: they are
 in the read-only tool set, and they do not ask for a confirmation.

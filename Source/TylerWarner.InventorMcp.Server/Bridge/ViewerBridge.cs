@@ -1,3 +1,5 @@
+using TylerWarner.InventorMcp.Server.Services;
+
 namespace TylerWarner.InventorMcp.Server.Bridge;
 
 /// <summary>
@@ -19,7 +21,11 @@ namespace TylerWarner.InventorMcp.Server.Bridge;
 /// <param name="selection">
 /// 	The selection of the viewer. No other tool uses it.
 /// </param>
-internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, ReleaseSelection selection) : IAsyncDisposable
+/// <param name="jobs">
+/// 	Ends an Inventor that the viewer started with this object. Not the jobs of the other tools, because the cleanup of
+/// 	the server turns those off for an Inventor that can hold work of the user. This object disposes it.
+/// </param>
+internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, ReleaseSelection selection, HiddenInventorJobs jobs) : IAsyncDisposable
 {
 	/// <summary>
 	/// 	Lets one panel call run at a time, because a change of the process closes the connection.
@@ -51,11 +57,53 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 		if (processId is not int process || selection.RunningInstances().FirstOrDefault(instance => instance.ProcessId == process) is not { } inventor)
 			return await call(shared).ConfigureAwait(false);
 
+		return await RunExclusiveAsync(
+			viewer =>
+			{
+				Choose(inventor.ReleaseYear, inventor.ProcessId);
+
+				return call(viewer);
+			},
+			cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	/// 	The jobs of the Inventors that the viewer starts.
+	/// </summary>
+	public HiddenInventorJobs Jobs { get; } = jobs;
+
+	/// <summary>
+	/// 	Sets the Inventor process of the viewer. Call it only in <see cref="RunExclusiveAsync"/>.
+	/// </summary>
+	/// <param name="releaseYear">
+	/// 	The release of the process.
+	/// </param>
+	/// <param name="processId">
+	/// 	The id of the process.
+	/// </param>
+	public void Choose(int releaseYear, int processId) => selection.ChooseProcess(releaseYear, processId);
+
+	/// <summary>
+	/// 	Runs a call on the connection of the viewer, with no other panel call at the same time.
+	/// </summary>
+	/// <param name="call">
+	/// 	The call. It chooses the process, and gets the connection.
+	/// </param>
+	/// <param name="cancellationToken">
+	/// 	Cancels the wait for an earlier panel call.
+	/// </param>
+	/// <typeparam name="TResult">
+	/// 	The type of the result.
+	/// </typeparam>
+	/// <returns>
+	/// 	The result of the call.
+	/// </returns>
+	public async Task<TResult> RunExclusiveAsync<TResult>(Func<BridgeClient, Task<TResult>> call, CancellationToken cancellationToken)
+	{
 		await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
 		try
 		{
-			selection.ChooseProcess(inventor.ReleaseYear, inventor.ProcessId);
 			client.ClientName = shared.ClientName;
 
 			return await call(client).ConfigureAwait(false);
@@ -69,6 +117,7 @@ internal sealed class ViewerBridge(BridgeClient shared, BridgeClient client, Rel
 	public async ValueTask DisposeAsync()
 	{
 		await client.DisposeAsync().ConfigureAwait(false);
+		Jobs.Dispose();
 		_gate.Dispose();
 	}
 }

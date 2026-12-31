@@ -143,7 +143,8 @@ internal static class ToolPipeline
 						provider.GetRequiredService<TimeProvider>(),
 						viewerSelection,
 						dialogSettings),
-					viewerSelection);
+					viewerSelection,
+					new HiddenInventorJobs(provider.GetRequiredService<ILogger<HiddenInventorJobs>>()));
 			})
 			// Singleton because it indexes a 12 MB documentation file once and holds the result.
 			.AddSingleton<ApiReferenceService>()

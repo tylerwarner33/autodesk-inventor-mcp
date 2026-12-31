@@ -47,6 +47,11 @@ internal static class ModelViewer
 	/// </summary>
 	public const string ViewerKey = "inventormcp/viewer";
 
+	/// <summary>
+	/// 	The key of the result <c>_meta</c> that holds the Inventor release of the document.
+	/// </summary>
+	public const string ReleaseKey = "inventormcp/viewer-release";
+
 	private const string ResourceName = "TylerWarner.InventorMcp.Server.Panels.Viewer.html";
 
 	/// <summary>
@@ -128,13 +133,17 @@ internal static class ModelViewer
 	/// <param name="document">
 	/// 	The facts of the document, from the snippet of the tool.
 	/// </param>
+	/// <param name="releaseYear">
+	/// 	The release that has the document open, for a Load after that Inventor closed.
+	/// </param>
 	/// <returns>
 	/// 	The <c>_meta</c> of the result.
 	/// </returns>
-	public static JsonObject ResultMeta(JsonElement document) => new()
+	public static JsonObject ResultMeta(JsonElement document, int? releaseYear) => new()
 	{
 		["ui"] = JsonSerializer.SerializeToNode(new McpUiToolMeta { ResourceUri = ResourceUri }, McpApps.SerializerOptions),
-		[ViewerKey] = JsonSerializer.SerializeToNode(document)
+		[ViewerKey] = JsonSerializer.SerializeToNode(document),
+		[ReleaseKey] = releaseYear
 	};
 
 	private static string ReadHtml()
