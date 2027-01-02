@@ -67,6 +67,8 @@ VM with a snapshot for each row, with no .NET, no Visual Studio and no Node.js, 
 For a quick check on a PC that you use, `Installer/Test-InstallerOnPC.ps1` installs the MSI, starts Inventor from it, removes it, and
 puts the server of the install command back. It does not show the pages of the installer, and it does not replace the rows below.
 
+**With the next pre-release or release**, also do `Docs/Tasks/Verify-Upgrade-Replaces-Files.md`.
+
 | VM | What it proves |
 | --- | --- |
 | Windows only, no Inventor | The server starts, lists its tools, and `inventor_start` gives a clear error |
