@@ -53,6 +53,9 @@ during the build (the only package with one is `fsevents`, for macOS, which the 
 
 - Do not run `Installer/Test-Installer.ps1` on a developer machine. It uses the real add-in folder and the real Claude Desktop
 	file, and stops when they exist. The `Installer` job of `Build.yml` runs it on a clean runner.
+- On a developer machine, use `Installer/Test-InstallerOnPC.ps1`. See `Docs/Install-With-MSI.md`, "Test the MSI on your PC".
+	An agent can run each phase only from Claude Code in a terminal that `claude --strict-mcp-config` started, with Claude Desktop
+	closed. Any other session runs the server, or is in Claude Desktop, so it can run only the `Check` phase.
 - `-p:InventorBundleDir=<folder>` redirects the bundle. Without it, `DeployBundle` replaces the bundle that you use.
 - A new Inventor release needs its parts in `Installer/Package.wxs`. `InstallerPackageTests` names what is missing.
 - `Release.yml` builds the MSI from the staging folder of the package, tests it, and attaches it to the GitHub release.

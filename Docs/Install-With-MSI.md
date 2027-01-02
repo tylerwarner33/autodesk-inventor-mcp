@@ -74,3 +74,38 @@ add-in or the server that you use.
 
 `Installer/Test-Installer.ps1` installs, changes, upgrades and removes the real MSI. It runs in the `Build` workflow. Run
 it by hand only on a virtual machine: it uses the real folders of the user, and stops when they already exist.
+
+## Test the MSI on your PC
+
+`Installer/Test-InstallerOnPC.ps1` tests an MSI on a PC that you use, with your Inventor and your Claude apps. It removes the server of
+the `install` command first, and puts the same version back at the end, also after a failure.
+
+1. Put the MSI in `artifacts\installer-test`. To test an upgrade too, put another build with the same or a higher version in
+	`artifacts\installer-test\upgrade`. Git ignores both folders.
+2. Compare the MSIs, and see what stops the test on this PC. This changes nothing:
+
+	```powershell
+	pwsh Installer/Test-InstallerOnPC.ps1
+	```
+
+3. Close Inventor and each AI client, also each Claude Code session in a terminal. Quit Claude Desktop from the tray. Then
+	run all phases in PowerShell or Windows Terminal, not as administrator:
+
+	```powershell
+	pwsh Installer/Test-InstallerOnPC.ps1 -Phase All -StartInventor 2025,2026,2027
+	```
+
+`-StartInventor` starts each named release hidden, and checks that the add-in loads. To try the installed server yourself, run the
+phases one at a time (`Install`, `Upgrade`, `Uninstall`, `Restore`), and use Inventor and Claude after `Install`. If the test stops in the
+middle, run `-Phase Restore`. It puts back the package and the client entries, with their `env`. It changes nothing when no test
+waits, so an MSI that you installed yourself stays.
+
+Claude Code can also run the test. Close the programs of step 3, start Claude Code with no MCP server in a terminal in the repository
+folder, and ask it to run the command of step 3:
+
+```powershell
+claude --strict-mcp-config
+```
+
+If your Claude Code entry has its own `env`, Claude Code cannot put it back from its own session. The test then says so, and you run
+`-Phase Restore` in a terminal outside Claude Code.

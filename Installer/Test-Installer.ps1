@@ -1,11 +1,12 @@
-#Requires -Version 7.4
+﻿#Requires -Version 7.4
 <#
 .SYNOPSIS
 	Installs, changes, upgrades and uninstalls the real MSI, and checks the result of each step.
 .DESCRIPTION
 	For a PC that holds nothing to lose, ex. a GitHub-hosted runner or a virtual machine. It writes to the real add-in
 	folder and the real Claude Desktop configuration of the user, so it stops when one of them already exists.
-	It needs no Inventor. A copy of ping.exe with the name Inventor.exe stands for a running Inventor.
+	It needs no Inventor. A copy of ping.exe with the name Inventor.exe stands for a running Inventor, and one with the name of the
+	server for a running server.
 .PARAMETER Msi
 	The MSI to install.
 .PARAMETER UpgradeMsi
@@ -75,6 +76,22 @@ function Assert([bool] $Condition, [string] $Text) {
 	Write-Host "  ok: $Text"
 }
 
+# Runs an MSI that must stop, while a copy of ping.exe with the given name runs. Windows Installer finds a program by its name only.
+function Invoke-MsiWhileRunning([string] $Program, [string] $Name, [string[]] $Arguments) {
+	$fake = Join-Path $work $Program
+	Copy-Item "$env:SystemRoot\System32\ping.exe" $fake
+	$running = Start-Process $fake -ArgumentList '-n 300 127.0.0.1' -PassThru -WindowStyle Hidden
+
+	try {
+		Invoke-Msi $Name $Arguments 1603
+		Assert (-not $running.HasExited) "the installer does not end $Program"
+	}
+	finally {
+		if (-not $running.HasExited) { $running.Kill() }
+		$running.WaitForExit()
+	}
+}
+
 function Get-RegisteredCommand {
 	(Get-Content $claudeConfig -Raw | ConvertFrom-Json).mcpServers.'tylerwarner-inventor-mcp'.command
 }
@@ -117,20 +134,17 @@ function Get-ServerAnswer {
 }
 
 Write-Host 'Checks that stop the install'
-$fakeInventor = Join-Path $work 'Inventor.exe'
-Copy-Item "$env:SystemRoot\System32\ping.exe" $fakeInventor
-$running = Start-Process $fakeInventor -ArgumentList '-n 300 127.0.0.1' -PassThru -WindowStyle Hidden
+$log = Invoke-MsiWhileRunning 'Inventor.exe' 'inventor-runs' '/i', "`"$Msi`""
+Assert ($log -match 'Autodesk Inventor is running') 'a running Inventor stops the install with a message'
+Assert (-not (Test-Path $server)) 'nothing is installed'
 
-try {
-	$log = Invoke-Msi 'inventor-runs' '/i', "`"$Msi`"" 1603
-	Assert ($log -match 'Autodesk Inventor is running') 'a running Inventor stops the install with a message'
-	Assert (-not $running.HasExited) 'the installer does not end Inventor'
-	Assert (-not (Test-Path $server)) 'nothing is installed'
-}
-finally {
-	if (-not $running.HasExited) { $running.Kill() }
-	$running.WaitForExit()
-}
+$log = Invoke-MsiWhileRunning (Split-Path $server -Leaf) 'server-runs' '/i', "`"$Msi`""
+Assert ($log -match 'The Inventor MCP server is running') 'a running server stops the install with a message'
+Assert (-not (Test-Path $server)) 'nothing is installed'
+
+$log = Invoke-Msi 'no-release' '/i', "`"$Msi`"", 'ADDLOCAL=Product' 1603
+Assert ($log -match 'Select the add-in for at least one Inventor release') 'an install with no Inventor release stops with a message'
+Assert (-not (Test-Path $server)) 'nothing is installed'
 
 $null = New-Item $developmentFolder -ItemType Directory -Force
 Set-Content $developmentManifest '<Addin />'
@@ -162,18 +176,33 @@ Assert ($answer -match '"serverInfo"') 'the server answers with no .NET on the P
 Assert (Test-Path $dataFolder) 'the server made its data folder'
 
 Write-Host 'Change'
-$null = Invoke-Msi 'remove-2025' '/i', "`"$Msi`"", 'REMOVE=AddIn2025'
+$null = Invoke-Msi 'remove-2025-2027' '/i', "`"$Msi`"", 'REMOVE=AddIn2025,AddIn2027'
 Assert (-not (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2025.addin")) 'the add-in of 2025 is removed'
+Assert (-not (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2027.addin")) 'the add-in of 2027 is removed'
 Assert (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2026.addin") 'the add-in of 2026 stays'
 Assert (Test-Path $server) 'the server stays'
 
+$null = Invoke-Msi 'add-2027' '/i', "`"$Msi`"", 'ADDLOCAL=AddIn2027'
+Assert (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2027.addin") 'the add-in of 2027 is added'
+Assert ([bool](Get-ChildItem "$bundle\Contents\2027" -File)) 'the files of 2027 are added'
+Assert (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2026.addin") 'the add-in of 2026 stays'
+Assert (-not (Test-Path "$bundle\TylerWarner.InventorMcp.AddIn.2025.addin")) 'the add-in of 2025 is not added'
+
 Write-Host 'Upgrade'
 $before = Get-InstalledVersion
+# After this action, a stopped upgrade can leave no version.
+$removesOld = 'Doing action: RemoveExistingProducts'
+$log = Invoke-MsiWhileRunning 'Inventor.exe' 'upgrade-inventor-runs' '/i', "`"$UpgradeMsi`""
+Assert ($log -match 'Autodesk Inventor is running') 'a running Inventor stops the upgrade with a message'
+Assert ($log -notmatch $removesOld) 'the upgrade stops before it removes the old version'
+Assert ((Get-InstalledVersion) -eq $before -and (Test-Path $server)) 'the old version stays'
+
 # The upgrade does not install 2025, so a development manifest of 2025 must not stop it.
 $null = New-Item "$env:APPDATA\Autodesk\Inventor 2025\Addins" -ItemType Directory -Force
 $manifest2025 = "$env:APPDATA\Autodesk\Inventor 2025\Addins\TylerWarner.InventorMcp.AddIn.addin"
 Set-Content $manifest2025 '<Addin />'
-$null = Invoke-Msi 'upgrade' '/i', "`"$UpgradeMsi`""
+$log = Invoke-Msi 'upgrade' '/i', "`"$UpgradeMsi`""
+Assert ($log -match $removesOld) 'the upgrade removes the old version'
 Remove-Item $manifest2025
 $after = Get-InstalledVersion
 Assert (@($after).Count -eq 1 -and $after -ne $before) "one version is installed: $before is now $after"
@@ -187,7 +216,15 @@ $null = Invoke-Msi 'rebuilt' '/i', "`"$RebuiltMsi`""
 Assert (@(Get-InstalledVersion).Count -eq 1) 'a second build of the same version replaces the first one'
 
 Write-Host 'Uninstall'
-$null = Invoke-Msi 'uninstall' '/x', "`"$RebuiltMsi`""
+$removesEntries = 'Doing action: UnregisterClients'
+$log = Invoke-MsiWhileRunning (Split-Path $server -Leaf) 'uninstall-server-runs' '/x', "`"$RebuiltMsi`""
+Assert ($log -match 'The Inventor MCP server is running') 'a running server stops the uninstall with a message'
+Assert ($log -notmatch $removesEntries) 'the uninstall stops before it removes the client entries'
+Assert ((Get-RegisteredCommand) -eq $server) 'the Claude Desktop entry stays'
+Assert ((Test-Path $server) -and @(Get-InstalledVersion).Count -eq 1) 'the installed version stays'
+
+$log = Invoke-Msi 'uninstall' '/x', "`"$RebuiltMsi`""
+Assert ($log -match $removesEntries) 'the uninstall removes the client entries'
 Assert (-not (Test-Path $serverFolder)) 'the server folder is gone'
 Assert (-not (Test-Path $bundle)) 'the bundle folder is gone'
 Assert (-not (Get-InstalledVersion)) 'Windows lists no installed version'
