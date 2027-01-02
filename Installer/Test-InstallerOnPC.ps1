@@ -11,7 +11,8 @@
 	           with the client registration, and checks the files, the version, the entries and the answer of the server.
 	Upgrade    Installs UpgradeMsi over it, and checks the same things. Skipped with no UpgradeMsi.
 	Uninstall  Removes the MSI, and checks that only the logs and the settings stay.
-	Restore    Removes the MSI if it is still there, installs the recorded package again, and compares the client entries.
+	Restore    Removes the MSI if it is still there, installs the recorded package again, and puts the client entries back.
+	           It changes nothing when no test waits, so it never removes an MSI that you installed yourself.
 	All        Runs each phase in this order. Restore also runs after a failure.
 
 	Between Install and Uninstall you can start Inventor and a client by hand. Close them before the next phase.
@@ -26,7 +27,7 @@
 .PARAMETER PackageSource
 	The feed of the package to restore. Default: the feeds of .NET, which have nuget.org.
 .PARAMETER LogFolder
-	The folder for the MSI logs and the record. Default: artifacts\installer-test\logs. The logs hold paths of the user.
+	The folder for the MSI logs. Default: artifacts\installer-test\logs. The logs hold paths of the user.
 .EXAMPLE
 	pwsh Installer/Test-InstallerOnPC.ps1
 .EXAMPLE
@@ -64,9 +65,12 @@ $configurations = [ordered]@{
 	'Claude Desktop' = "$env:APPDATA\Claude\claude_desktop_config.json"
 }
 
+$desktopPath = '\\WindowsApps\\Claude_|\\AnthropicClaude\\'
+
 $testFolder = Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts\installer-test'
 $LogFolder = $LogFolder ? [IO.Path]::GetFullPath($LogFolder, $PWD.Path) : (Join-Path $testFolder 'logs')
-$recordFile = Join-Path $LogFolder 'installed-package.json'
+# Not in LogFolder, so each phase finds it with no parameter. It exists from the first change until Restore is done.
+$recordFile = Join-Path $testFolder 'installed-package.json'
 
 $startReleases = @($StartInventor -split ',' | Where-Object { $_ } | ForEach-Object { [int] $_ })
 $unknown = @($startReleases | Where-Object { $_ -notin $releases })
@@ -134,6 +138,11 @@ function Get-InstalledPackageVersion {
 	$link.LinkTarget ? (Split-Path $link.LinkTarget -Leaf) : $null
 }
 
+# With the add-in. The uninstall command removes it before the server.
+function Test-PackageInstalled([string] $Version) {
+	(Get-InstalledPackageVersion) -eq $Version -and (Test-Path "$bundle\install.json")
+}
+
 function Get-ServerProcess {
 	Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'TylerWarner\.InventorMcp\.Server\.(dll|exe)' }
 }
@@ -160,7 +169,7 @@ function Get-ServerClient($Server) {
 
 # Claude Code is also claude.exe, and can stay open when it has no server.
 function Get-ClaudeDesktopProcess {
-	Get-Process claude -ErrorAction Ignore | Where-Object Path -Match '\\WindowsApps\\Claude_|\\AnthropicClaude\\'
+	Get-Process claude -ErrorAction Ignore | Where-Object Path -Match $desktopPath
 }
 
 # What stops the test. The programs are first, because the user can close them.
@@ -174,6 +183,13 @@ function Get-Blocker {
 		"The server runs. Close each AI client that uses it, also each Claude Code session in a terminal: $($clients -join '; ')."
 	}
 	if (Get-ClaudeDesktopProcess) { 'Claude Desktop runs. Quit it from the tray.' }
+
+	# Not the service and its helpers, which have no /i and no /x.
+	$installers = @(Get-CimInstance Win32_Process -Filter "Name = 'msiexec.exe'" | Where-Object CommandLine -Match '\s[/-](i|x|package|uninstall)\b')
+	if ($installers) { "Windows Installer runs (process $($installers.ProcessId -join ', ')). Wait until it ends." }
+
+	# The uninstall command changes Claude Code first, so a file that it cannot read must stop the test before that.
+	try { $null = Get-ClientEntry } catch { $_.Exception.Message }
 
 	if ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) {
 		'This window is elevated. Use a normal window, because the MSI installs for one user.'
@@ -204,18 +220,99 @@ function Assert-Ready {
 	}
 }
 
-# Each entry as text, only of this server, so the record holds no secret of another one.
+# Each entry as JSON, or '' for none. An entry can hold a secret in 'env', so show only its command (see Get-EntryCommand).
 function Get-ClientEntry {
 	$entries = [ordered]@{}
 
 	foreach ($client in $configurations.Keys) {
 		$file = $configurations[$client]
-		$content = (Test-Path $file) ? (Get-Content $file -Raw | ConvertFrom-Json -AsHashtable) : $null
-		$entry = $content.mcpServers.$entryName
-		$entries[$client] = $entry ? "$($entry.command) $($entry.args -join ' ')".Trim() : ''
+		$text = (Test-Path $file) ? (Get-Content $file -Raw) : ''
+		$entries[$client] = ''
+
+		if ([string]::IsNullOrWhiteSpace($text)) { continue }
+
+		# Strict, as the setup of the server: a comment or a second property with the same name throws.
+		try {
+			$servers = [Text.Json.Nodes.JsonNode]::Parse($text)['mcpServers']
+			$entry = $null -eq $servers ? $null : $servers[$entryName]
+		}
+		catch {
+			throw "The configuration of $client is not valid JSON: $file. $($_.Exception.GetBaseException().Message)"
+		}
+
+		if ($null -ne $entry) { $entries[$client] = $entry.ToJsonString() }
 	}
 
 	$entries
+}
+
+function Get-EntryCommand([string] $Entry) {
+	$content = $Entry ? ($Entry | ConvertFrom-Json -AsHashtable) : $null
+	$content ? "$($content.command) $($content.args -join ' ')".Trim() : ''
+}
+
+# Claude Code writes the default values also when the user left them out.
+function Test-SameEntry([string] $First, [string] $Second) {
+	if (-not $First -or -not $Second) { return $First -eq $Second }
+
+	$nodes = foreach ($text in $First, $Second) {
+		$node = [Text.Json.Nodes.JsonNode]::Parse($text)
+
+		foreach ($default in @{ type = '"stdio"'; args = '[]'; env = '{}' }.GetEnumerator()) {
+			if ($null -ne $node[$default.Key] -and $node[$default.Key].ToJsonString() -eq $default.Value) { $null = $node.Remove($default.Key) }
+		}
+
+		$node.ToJsonString()
+	}
+
+	[Text.Json.Nodes.JsonNode]::DeepEquals([Text.Json.Nodes.JsonNode]::Parse($nodes[0]), [Text.Json.Nodes.JsonNode]::Parse($nodes[1]))
+}
+
+# Through its own command, because a session of Claude Code can write the file at the same time.
+function Set-ClaudeCodeEntry([string] $Current, [string] $Entry) {
+	# Claude Desktop also has a claude.exe, which takes no mcp command.
+	$claude = @(Get-Command claude, "$env:USERPROFILE\.local\bin\claude.exe" -All -CommandType Application, ExternalScript -ErrorAction Ignore |
+		Where-Object Source -NotMatch $desktopPath)[0]
+
+	if (-not $claude) { throw 'The claude command was not found.' }
+
+	# Claude Code refuses this in its own session, so that a person sees each new server. Stop before the entry is removed.
+	if ($Entry -and $env:CLAUDECODE) {
+		throw 'The entry has content that a session of Claude Code cannot put back (ex. env). Run -Phase Restore in a terminal outside Claude Code.'
+	}
+
+	if ($Current) {
+		$null = & $claude mcp remove --scope user $entryName 2>&1
+		if ($LASTEXITCODE -ne 0) { throw "'claude mcp remove' ended with $LASTEXITCODE." }
+	}
+
+	if ($Entry) {
+		# From the input, so a value of 'env' is not in the command line.
+		$null = $Entry | & $claude mcp add-json --scope user $entryName - 2>&1
+		if ($LASTEXITCODE -ne 0) { throw "'claude mcp add-json' ended with $LASTEXITCODE." }
+	}
+}
+
+# Claude Desktop is closed in each phase that changes something.
+function Set-ClaudeDesktopEntry([string] $Entry) {
+	$file = $configurations['Claude Desktop']
+	$text = (Test-Path $file) ? (Get-Content $file -Raw) : ''
+	$root = [Text.Json.Nodes.JsonNode]::Parse([string]::IsNullOrWhiteSpace($text) ? '{}' : $text)
+
+	if ($null -eq $root['mcpServers']) { $root['mcpServers'] = [Text.Json.Nodes.JsonObject]::new() }
+
+	$servers = $root['mcpServers']
+	$null = $servers.Remove($entryName)
+
+	if ($Entry) { $servers[$entryName] = [Text.Json.Nodes.JsonNode]::Parse($Entry) }
+
+	$options = [Text.Json.JsonSerializerOptions]::new()
+	$options.WriteIndented = $true
+	$options.Encoder = [Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
+
+	# In one step, so a failure leaves the old file.
+	[IO.File]::WriteAllText("$file.tmp", $root.ToJsonString($options))
+	[IO.File]::Move("$file.tmp", $file, $true)
 }
 
 function Invoke-Msi([string] $Name, [string[]] $Arguments) {
@@ -237,7 +334,7 @@ function Invoke-Msi([string] $Name, [string[]] $Arguments) {
 }
 
 function Invoke-Package([string] $Version, [string[]] $Arguments) {
-	$source = $PackageSource ? @('--source', $PackageSource) : @()
+	$source = $script:PackageSource ? @('--source', $script:PackageSource) : @()
 	dotnet tool exec "$packageName@$Version" --yes @source @Arguments | Out-Host
 
 	if ($LASTEXITCODE -ne 0) {
@@ -312,7 +409,7 @@ function Test-Installed([string] $ExpectedVersion) {
 	foreach ($client in $configurations.Keys) {
 		# The registration skips a client that this user does not have.
 		if (Test-Path $configurations[$client]) {
-			$entry = (Get-ClientEntry)[$client]
+			$entry = Get-EntryCommand (Get-ClientEntry)[$client]
 			Add-Check "$client starts the installed server" ($entry -eq $server) $entry
 		}
 	}
@@ -369,7 +466,7 @@ function Invoke-CheckPhase {
 
 	$products = @(Get-InstalledMsi)
 	Add-Check 'No MSI of the server is installed' ($products.Count -eq 0) ($products.Version -join ', ')
-	Add-Check 'No package waits for the Restore phase' (-not (Test-Path $recordFile)) ((Test-Path $recordFile) ? 'Run -Phase Restore first' : '')
+	Add-Check 'No test waits for the Restore phase' (-not (Test-Path $recordFile)) ((Test-Path $recordFile) ? 'Run -Phase Restore first' : '')
 
 	$blockers = @(Get-Blocker)
 	Add-Check 'Nothing stops the test on this PC' ($blockers.Count -eq 0) ($blockers -join ' ')
@@ -381,23 +478,27 @@ function Invoke-InstallPhase {
 	Write-Phase 'Install'
 
 	if (-not $Msi) { throw "There is no MSI to test. Give -Msi, or put one MSI in $testFolder." }
-	if (Get-InstalledMsi) { throw 'The MSI is already installed. Run the Uninstall phase first.' }
-	if (Test-Path $recordFile) { throw 'A package of an earlier test waits. Run the Restore phase first.' }
+	if (Get-InstalledMsi) { throw 'The MSI is already installed. Run the Restore phase, or uninstall an MSI of your own in the Windows settings.' }
+	if (Test-Path $recordFile) { throw 'An earlier test waits. Run the Restore phase first.' }
 
 	Assert-Ready
 	$version = Get-InstalledPackageVersion
+	$entries = Get-ClientEntry
+	$selected = $version ? (Get-Content "$bundle\install.json" -Raw -ErrorAction Ignore | ConvertFrom-Json).Releases : $null
+
+	# Also with no package, because the record tells Uninstall and Restore that the MSI is from this test.
+	@{ Version = $version; Releases = @($selected); Entries = $entries; PackageSource = $PackageSource } | ConvertTo-Json -Depth 5 | Set-Content $recordFile
 
 	if ($version) {
-		$selected = (Get-Content "$bundle\install.json" -Raw -ErrorAction Ignore | ConvertFrom-Json).Releases
-		@{ Version = $version; Releases = @($selected); Entries = Get-ClientEntry } | ConvertTo-Json -Depth 5 | Set-Content $recordFile
-
 		# The same version as Restore needs, so a package that .NET cannot get stops the test before it removes anything.
 		try {
 			Invoke-Package $version 'uninstall'
 		}
 		catch {
-			# The command changes nothing when it stops early. Without this, a record would stop the next test.
-			if ((Get-InstalledPackageVersion) -and (Test-Path "$bundle\install.json")) { Remove-Item $recordFile }
+			# A record would stop the next test. Keep it when the command stopped after it changed a client.
+			$now = Get-ClientEntry
+			$changed = @($entries.Keys | Where-Object { -not (Test-SameEntry $entries[$_] $now[$_]) })
+			if ((Test-PackageInstalled $version) -and -not $changed) { Remove-Item $recordFile }
 			throw
 		}
 
@@ -420,6 +521,7 @@ function Invoke-UpgradePhase {
 		return
 	}
 
+	if (-not (Test-Path $recordFile)) { throw 'No test runs. Run the Install phase first.' }
 	if (-not (Get-InstalledMsi)) { throw 'The MSI is not installed. Run the Install phase first.' }
 
 	Assert-Ready
@@ -429,6 +531,9 @@ function Invoke-UpgradePhase {
 
 function Invoke-UninstallPhase {
 	Write-Phase 'Uninstall'
+
+	if (-not (Test-Path $recordFile)) { throw 'No test runs, so an installed MSI is not from this test. It stays.' }
+
 	$products = @(Get-InstalledMsi)
 
 	if (-not $products) { throw 'The MSI is not installed.' }
@@ -445,43 +550,86 @@ function Invoke-UninstallPhase {
 	Add-Check 'The logs and the settings stay' (Test-Path $dataFolder) $dataFolder
 
 	foreach ($client in $configurations.Keys) {
-		$entry = (Get-ClientEntry)[$client]
+		$entry = Get-EntryCommand (Get-ClientEntry)[$client]
 		Add-Check "$client has no entry of the MSI" ($entry -ne $server) $entry
 	}
 }
 
 function Invoke-RestorePhase {
-	if (Get-InstalledMsi) {
-		Invoke-UninstallPhase
-	}
-
 	Write-Phase 'Restore'
 
 	if (-not (Test-Path $recordFile)) {
-		Write-Host '  There is no package to put back.'
+		Write-Host "  No test waits, so there is nothing to put back.$((Get-InstalledMsi) ? ' The installed MSI is not from this test, and stays.' : '')"
 		return
 	}
 
+	# Before the look for the MSI, because an msiexec that still runs can add it later.
 	Assert-Ready
-	$record = Get-Content $recordFile -Raw | ConvertFrom-Json -AsHashtable
-	$selection = @($record.Releases | Where-Object { $_ } | ForEach-Object { '--release', "$_" })
-	Invoke-Package $record.Version (@('install') + $selection)
-	$version = Get-InstalledPackageVersion
-	Add-Check "The package $($record.Version) is installed again" ($version -eq $record.Version) $version
-	$entries = Get-ClientEntry
 
-	foreach ($client in $record.Entries.Keys) {
-		Add-Check "$client has the same entry as before" ($entries[$client] -eq $record.Entries[$client]) $entries[$client]
+	if (Get-InstalledMsi) {
+		Invoke-UninstallPhase
+		Write-Phase 'Restore'
+		Assert-Ready
 	}
 
-	Remove-Item $recordFile
+	$record = Get-Content $recordFile -Raw | ConvertFrom-Json -AsHashtable
+	$script:PackageSource = $script:PackageSource ? $script:PackageSource : $record.PackageSource
+
+	if ($record.Version) {
+		# An uninstall command that failed at a client leaves the package.
+		if (-not (Test-PackageInstalled $record.Version)) {
+			$selection = @($record.Releases | Where-Object { $_ } | ForEach-Object { '--release', "$_" })
+			Invoke-Package $record.Version (@('install') + $selection)
+		}
+
+		Add-Check "The package $($record.Version) is installed again" (Test-PackageInstalled $record.Version) (Get-InstalledPackageVersion)
+	}
+
+	$isRestored = -not $record.Version -or (Test-PackageInstalled $record.Version)
+
+	foreach ($client in $configurations.Keys) {
+		$isSame = Restore-ClientEntry $client $record.Entries[$client]
+		$isRestored = $isRestored -and $isSame
+	}
+
+	if ($isRestored) {
+		Remove-Item $recordFile
+	}
+	else {
+		Write-Host "  The record stays: $recordFile. Correct the problem and run Restore again, or put the rest back by hand and delete the record." -ForegroundColor Yellow
+	}
+}
+
+# The install command writes only the command of an entry, and adds the server to each client.
+function Restore-ClientEntry([string] $Client, [string] $Entry) {
+	$problem = ''
+
+	try {
+		$current = (Get-ClientEntry)[$Client]
+
+		if (-not (Test-SameEntry $current $Entry)) {
+			if ($Client -eq 'Claude Code') { Set-ClaudeCodeEntry $current $Entry } else { Set-ClaudeDesktopEntry $Entry }
+		}
+
+		$isSame = Test-SameEntry (Get-ClientEntry)[$Client] $Entry
+	}
+	catch {
+		$isSame = $false
+		$problem = $_.Exception.Message
+	}
+
+	Add-Check "$Client has the same entry as before" $isSame ($problem ? $problem : (Get-EntryCommand $Entry))
+	$isSame
 }
 
 $needsMsi = $Phase -in 'Check', 'Install', 'All'
 $needsUpgrade = $Phase -in 'Check', 'Upgrade', 'All'
 $Msi = $needsMsi ? (Resolve-Msi $Msi $testFolder) : ''
 $UpgradeMsi = $needsUpgrade ? (Resolve-Msi $UpgradeMsi (Join-Path $testFolder 'upgrade')) : ''
-$null = New-Item $LogFolder -ItemType Directory -Force
+$null = New-Item $LogFolder, $testFolder -ItemType Directory -Force
+
+# The record keeps it, and Restore can run in another folder.
+if ($PackageSource -and (Test-Path $PackageSource)) { $PackageSource = (Resolve-Path $PackageSource).Path }
 
 try {
 	switch ($Phase) {
@@ -525,7 +673,7 @@ $failed | ForEach-Object { Write-Host "  FAIL $($_.Phase): $($_.Check). $($_.Det
 Write-Host "$($results.Count - $failed.Count) passed, $($failed.Count) failed. Logs: $LogFolder"
 
 if (Test-Path $recordFile) {
-	Write-Host 'Your package is not back yet. Run this script with -Phase Restore.' -ForegroundColor Yellow
+	Write-Host 'Your setup is not back yet. Run this script with -Phase Restore.' -ForegroundColor Yellow
 }
 
 exit ($failed ? 1 : 0)

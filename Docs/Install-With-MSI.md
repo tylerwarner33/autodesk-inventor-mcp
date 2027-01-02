@@ -97,7 +97,8 @@ the `install` command first, and puts the same version back at the end, also aft
 
 `-StartInventor` starts each named release hidden, and checks that the add-in loads. To try the installed server yourself, run the
 phases one at a time (`Install`, `Upgrade`, `Uninstall`, `Restore`), and use Inventor and Claude after `Install`. If the test stops in the
-middle, run `-Phase Restore`.
+middle, run `-Phase Restore`. It puts back the package and the client entries, with their `env`. It changes nothing when no test
+waits, so an MSI that you installed yourself stays.
 
 Claude Code can also run the test. Close the programs of step 3, start Claude Code with no MCP server in a terminal in the repository
 folder, and ask it to run the command of step 3:
@@ -105,3 +106,6 @@ folder, and ask it to run the command of step 3:
 ```powershell
 claude --strict-mcp-config
 ```
+
+If your Claude Code entry has its own `env`, Claude Code cannot put it back from its own session. The test then says so, and you run
+`-Phase Restore` in a terminal outside Claude Code.
